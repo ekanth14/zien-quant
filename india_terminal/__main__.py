@@ -23,7 +23,10 @@ from . import paperbots, portfolio_replay, service
 from .ledger import Ledger
 from .market import CONFIG, INTERVALS, IST, ROOT, next_session_event, session
 
-PAGES = {"/","/markets","/scanner","/lab","/bots","/system","/pnl"}
+# ZILLERS India pages (same layout and theme as ZILLERS crypto); each page is its own HTML file.
+PAGES = {"/":"desk.html","/live":"live.html","/markets":"markets.html","/scanner":"scanner.html","/lab":"lab.html",
+         "/bots":"bots.html","/system":"system.html","/pnl":"pnl.html"}
+STATIC_TYPES = {".css":"text/css",".js":"text/javascript",".png":"image/png",".txt":"text/plain",".svg":"image/svg+xml"}
 ASSETS = Path(__file__).with_name("static")
 MUTEX = threading.RLock()
 LAB_LOCK = threading.Lock()
@@ -106,7 +109,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control","no-store")
         self.send_header("X-Content-Type-Options","nosniff")
         self.send_header("Referrer-Policy","no-referrer")
-        self.send_header("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+        self.send_header("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
         if cookie:
             self.send_header("Set-Cookie",cookie)
         self.end_headers()
@@ -140,9 +143,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(403,{"error":"Loopback host required"})
         url = urlsplit(self.path)
         path = url.path.rstrip("/") or "/"
-        if path in PAGES or path in ("/terminal.css","/terminal.js","/emblem.png"):
-            name = "terminal.html" if path in PAGES else path[1:]
-            return self.send(200,(ASSETS/name).read_bytes(),mimetypes.guess_type(name)[0] or "text/plain")
+        if path in PAGES:
+            return self.send(200,(ASSETS/PAGES[path]).read_bytes(),"text/html; charset=utf-8")
+        if not path.startswith("/api/"):
+            target = (ASSETS/path.lstrip("/")).resolve()
+            # Only real files inside static/, with a known type: no traversal, no directory listing.
+            if ASSETS.resolve() in target.parents and target.is_file() and target.suffix in STATIC_TYPES:
+                return self.send(200,target.read_bytes(),STATIC_TYPES[target.suffix])
+            return self.send(404,{"error":"Not found"})
         args = {k:v[-1] for k,v in parse_qs(url.query).items()}
         symbol = args.get("symbol","BPCL").upper()
         interval = args.get("interval","1d")
@@ -189,6 +197,11 @@ class Handler(BaseHTTPRequestHandler):
                             "sources":CONFIG["sources"],"live":"Locked","model_mode":"Shadow unless worker enforcement is enabled",
                             "device":{"system":platform.system(),"python":platform.python_version(),"cpus":os.cpu_count()},
                             "risk":CONFIG["risk"],"last_quote":max((q["stamp"] for q in service.read("quotes.json",{}).values()),default=None)}
+            elif path=="/api/candles":
+                response = service.candles(symbol,interval,int(args.get("limit","600")))
+            elif path=="/api/live":
+                positions = ledger.report()["positions"] if self.signed() else []
+                response = {**service.live(positions),"signed_in":self.signed(),"session":session(datetime.now(IST))}
             elif path=="/api/universe":
                 doc = service.read("universe.json",{})
                 limit = min(2000,max(0,int(args.get("limit","100"))))

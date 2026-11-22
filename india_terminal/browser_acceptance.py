@@ -54,41 +54,40 @@ def verify():
                 errors = []
                 page.on("pageerror",lambda exc: errors.append(str(exc)))
                 page.goto(base+"/bots")
-                expect(page.get_by_text("Sign in to view your paper account")).to_be_visible()
-                page.locator("#account").click()
-                page.locator("#password").fill(password)
-                page.locator("#authform .primary").click()
-                expect(page.locator("#botForm")).to_be_visible()
-                for path,selector in [("/","#chart"),("/markets","#listing tbody"),
-                        ("/scanner","#listing tbody"),("/lab","#content tbody"),("/bots","#botForm"),
-                        ("/system","#runMode"),("/pnl","#content .tiles")]:
+                expect(page.get_by_text("Sign in to see your paper bots")).to_be_visible()
+                page.locator("#signin").click()
+                page.locator("#li-pass").fill(password)
+                page.locator("#f-login .primary").click()
+                expect(page.locator("#f-bot")).to_be_visible()
+                # ZILLERS India pages: each one's main content selector
+                for path,selector in [("/","#price canvas"),("/live",".ltile"),("/markets","#wrap tbody tr"),
+                        ("/scanner","#rows tbody tr"),("/lab","#table tbody tr, #table p"),("/bots","#f-bot"),
+                        ("/system","#mode"),("/pnl","#tiles div")]:
                     page.locator(f'nav a[href="{path}"]').click()
                     print(f"Checking {width}px {path}",flush=True)
-                    page.wait_for_function("s => document.querySelector(s) || document.querySelector('#retry')",arg=selector,timeout=240000)
-                    assert not page.locator("#retry").count(), (path,page.locator("#content").inner_text())
+                    page.wait_for_selector(selector,timeout=240000)
                     expect(page.locator(selector).first).to_be_visible()
                     dimensions = page.evaluate("[innerWidth,document.documentElement.scrollWidth]")
                     assert dimensions == [width,width], (path,width,dimensions)
                     if path=="/markets":
                         page.locator("#search").fill("BPCL")
-                        expect(page.locator("#listing").get_by_role("link",name="BPCL",exact=True)).to_be_visible()
+                        expect(page.locator("#wrap").get_by_role("link",name="BPCL",exact=True)).to_be_visible()
                     if path=="/lab":
-                        page.get_by_role("link",name="Portfolio replay").click()
-                        expect(page.get_by_role("heading",name="Portfolio value")).to_be_visible(timeout=18000)
+                        page.locator("#r-model").select_option("lowvol")
+                        page.locator("#r-run").click()
+                        expect(page.locator("#replay svg")).to_be_visible(timeout=18000)
                         assert page.evaluate("[innerWidth,document.documentElement.scrollWidth]")==[width,width]
-                        page.locator('[name="model"]').select_option("lowvol")
-                        page.get_by_role("button",name="Run replay").click()
-                        expect(page.get_by_role("heading",name="Low volatility with trend filter")).to_be_visible(timeout=15000)
                     if path=="/bots" and width==375:
-                        page.get_by_role("button",name="Create bot").click()
+                        page.get_by_role("button",name="CREATE BOT").click()
                         expect(page.get_by_role("link",name="NIFTYBEES")).to_be_visible()
                     if path=="/pnl":
-                        expect(page.get_by_role("heading",name="Recent fills")).to_be_visible()
-                        page.locator("#units").click()
-                page.locator("#account").click()
+                        expect(page.locator("#fills")).to_be_visible()
+                        page.locator('[data-u="full"]').click()
+                page.locator("#signin").click()
+                page.goto(base+"/pnl")
                 expect(page.get_by_text("Sign in to view your paper account")).to_be_visible()
                 assert not errors, errors
-                print(f"{width}px: seven pages, page widths, sign-in and sign-out passed",flush=True)
+                print(f"{width}px: eight pages, page widths, sign-in and sign-out passed",flush=True)
                 context.close()
             browser.close()
     finally:

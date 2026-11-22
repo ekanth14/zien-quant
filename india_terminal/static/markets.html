@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Markets · ZILLERS India</title>
+<link rel="icon" href="/assets/z-app-icon.png">
+<link rel="stylesheet" href="/desk.css">
+<link rel="stylesheet" href="/india.css">
+</head>
+<body>
+<header class="strip" id="strip"></header>
+<main class="page">
+  <section class="panel">
+    <div class="ph"><span><b id="ttl">MARKETS</b> <em id="meta">NSE cash equities · top-2,000 universe</em></span>
+      <span class="tools">
+        <input id="search" type="search" placeholder="Symbol or company" aria-label="Search">
+        <select id="sector" aria-label="Sector"></select>
+        <select id="filter" aria-label="Filter"><option value="universe">Top 2,000</option><option value="all">All NSE EQ</option><option value="fo">F&amp;O only</option><option value="nifty">NIFTY 50</option><option value="clean">No surveillance</option></select>
+        <select id="sort" aria-label="Sort"><option value="rank">Liquidity rank</option><option value="change">Change</option><option value="turnover">Turnover</option><option value="delivery">Delivery %</option><option value="symbol">Symbol</option></select>
+      </span></div>
+    <div class="tiles" id="breadth"></div>
+    <div id="wrap"></div>
+    <p class="note" id="more"></p>
+  </section>
+</main>
+<footer class="foot"><span class="foot-brand"><img src="/assets/z-emblem-large.png" alt="" width="18" height="14"> ZILLERS India · NSE research &amp; paper terminal</span><span>Paper money only · live orders locked · not investment advice</span></footer>
+<script src="/common.js"></script>
+<script src="/markets.js"></script>
+</body>
+</html>

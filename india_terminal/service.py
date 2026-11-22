@@ -35,9 +35,9 @@ def write(name,value):
             temp.unlink(missing_ok=True)
 
 
-def records(symbol,interval):
+def records(symbol,interval,limit=4000,db=None):
     actions = read("corporate_actions.json",{}).get(symbol,{})
-    return data.candles(symbol,interval,actions=actions.get("events",[]))
+    return data.candles(symbol,interval,actions=actions.get("events",[]),limit=limit,db=db)
 
 
 def desk(symbol,interval):
@@ -114,13 +114,41 @@ def _scan(bucket):
     day = now.date() if session(now)["status"]=="Open" else expected
     regime = snap.get("regime",{}) if day and snap.get("session_date")==day.isoformat() else {}
     rows = []
-    for item in markets():
-        # Only instruments with an observed daily close can produce daily factors.
-        daily = records(item["symbol"],"1d")[-252:] if item.get("as_of") else []
-        micro = {**snap.get("symbols",{}).get(item["symbol"],{}),"session_date":snap.get("session_date")}
-        intra = records(item["symbol"],"15m")[-60:] if daily and day and datetime.fromtimestamp(daily[-1]["t"],IST).date()==expected else []
-        rows.append(scanner.factors(item,daily,micro,regime.get("nifty_return_63"),now,intra))
-    return scanner.rank(rows,regime)
+    items = markets()
+    if any(r.get("universe_rank") for r in items):     # scan the top-N universe once it exists
+        items = [r for r in items if r.get("universe_rank")]
+    path = RUNTIME/"candles.db"
+    with (data.readonly(path) if path.exists() else _nullctx()) as db:
+        for item in items:
+            # Only instruments with an observed daily close can produce daily factors.
+            daily = records(item["symbol"],"1d",limit=260,db=db)[-252:] if item.get("as_of") and db else []
+            micro = {**snap.get("symbols",{}).get(item["symbol"],{}),"session_date":snap.get("session_date")}
+            intra = records(item["symbol"],"15m",limit=60,db=db)[-60:] if daily and day and datetime.fromtimestamp(daily[-1]["t"],IST).date()==expected else []
+            rows.append(scanner.factors(item,daily,micro,regime.get("nifty_return_63"),now,intra))
+    result = scanner.rank(rows,regime)
+    _LAST_SCAN.update(value=result,at=time.time())
+    return result
+
+
+_LAST_SCAN = {"value":None,"at":0.0}
+_SCAN_THREAD = {"t":None}
+
+
+class _nullctx:
+    def __enter__(self):
+        return None
+
+    def __exit__(self,*exc):
+        return False
+
+
+def scan_cached():
+    """The last completed scan without waiting (None before the first); refreshes in the background."""
+    t = _SCAN_THREAD["t"]
+    if (t is None or not t.is_alive()) and time.time()-_LAST_SCAN["at"]>75:
+        _SCAN_THREAD["t"] = threading.Thread(target=scan,name="scan-warm",daemon=True)
+        _SCAN_THREAD["t"].start()
+    return _LAST_SCAN["value"]
 
 
 def research(symbol,interval,product):
@@ -154,3 +182,90 @@ def replay_portfolio(symbols, model, start, end, capital, stress):
         series[symbol] = bars
         sectors[symbol] = instrument["sector"]
     return run(series,sectors,model,start,end,capital,stress)
+
+
+# ---------------------------------------------------------------- ZILLERS India pages: chart data and live tiles
+def candles(symbol, interval, limit=600):
+    """Closed bars with EMA 20/50/200, session VWAP (rolling 20 on daily) and RSI 14 for the Desk chart."""
+    bars = records(symbol, interval)[-max(60, min(int(limit), 4000)):]
+    if not bars:
+        raise ValueError("No archived candles for this stock and interval yet")
+    c = [b["c"] for b in bars]
+    series = {f"ema{n}": indicators.ema(c, n) for n in (20, 50, 200)}
+    series["rsi"] = indicators.rsi(c, 14)
+    macd_line, signal, hist = indicators.macd(c)
+    out, pv, vol, day = [], 0.0, 0.0, None
+    for i, b in enumerate(bars):
+        current = datetime.fromtimestamp(b["t"], IST).date()
+        if INTERVALS[interval] >= 1440:
+            window = bars[max(0, i - 19):i + 1]
+            pv = sum((r["h"] + r["l"] + r["c"]) / 3 * r["v"] for r in window)
+            vol = sum(r["v"] for r in window)
+        else:
+            if current != day:
+                pv = vol = 0.0
+            pv += (b["h"] + b["l"] + b["c"]) / 3 * b["v"]
+            vol += b["v"]
+        day = current
+        out.append({"t": b["t"], "o": b["o"], "h": b["h"], "l": b["l"], "c": b["c"], "v": b["v"],
+                    **{k: v[i] for k, v in series.items()}, "vwap": pv / vol if vol else None,
+                    "macd": macd_line[i], "signal": signal[i], "hist": hist[i]})
+    return {"symbol": symbol, "interval": interval, "bars": out, "source": bars[-1]["source"], "count": len(out)}
+
+
+_live_cache = {"at": 0.0, "key": None, "quotes": {}}
+
+
+def _yahoo_quotes(symbols):
+    """Dashboard-side fallback quotes (no key, may be delayed), cached for 20 s."""
+    key = tuple(sorted(symbols))
+    if _live_cache["key"] == key and time.time() - _live_cache["at"] < 20:
+        return _live_cache["quotes"]
+    from .providers.yahoo import Yahoo
+    try:
+        got = Yahoo().quotes(["NSE:" + s + "-EQ" for s in symbols])
+        quotes = {k[4:-3]: {**v, "source": "Yahoo · may be delayed", "delayed": True} for k, v in got.items()}
+    except Exception:
+        quotes = {}
+    _live_cache.update(at=time.time(), key=key, quotes=quotes)
+    return quotes
+
+
+def watchlist():
+    doc = read("watchlist.json", {})
+    return [s for s in doc.get("pinned", []) if isinstance(s, str)]
+
+
+def live(positions=None, picks=8):
+    """Tiles for held positions, pinned stocks and the scanner's top picks: last price (broker quote when
+    the worker's quotes are under 90 s old, else Yahoo marked delayed) and a 15-minute sparkline."""
+    positions = positions or []
+    held = [p["symbol"] for p in positions]
+    pinned = watchlist()
+    cached = scan_cached()                              # never block the Live page on a full scan
+    top = [r["symbol"] for r in (cached or {}).get("picks", [])][:picks]
+    liquid = [u["symbol"] for u in read("universe.json", {}).get("symbols", [])[:12]]
+    symbols = list(dict.fromkeys(held + pinned + top))[:40]
+    if len(symbols) < 8:                                  # nothing held or pinned yet: show the most liquid stocks
+        symbols = list(dict.fromkeys(symbols + liquid))[:12]
+    broker = read("quotes.json", {})
+    fresh = {s: {**q, "source": "Broker quote", "delayed": False} for s, q in broker.items()
+             if s in symbols and q.get("stamp") and time.time() - q["stamp"] < 90}
+    missing = [s for s in symbols if s not in fresh]
+    quotes = {**(_yahoo_quotes(missing) if missing else {}), **fresh}
+    tiles = []
+    for s in symbols:
+        bars = records(s, "15m")[-40:]
+        q = quotes.get(s) or {}
+        pos = next((p for p in positions if p["symbol"] == s), None)
+        price = q.get("price") or (bars[-1]["c"] if bars else None)
+        tile = {"symbol": s, "price": price, "change": (q.get("change") / 100) if q.get("change") is not None else None,
+                "stamp": q.get("stamp") or (bars[-1]["t"] if bars else None),
+                "source": q.get("source") or ("Last archived close" if bars else "No data"), "delayed": q.get("delayed", True),
+                "spark": [b["c"] for b in bars], "why": "held" if pos else "pinned" if s in pinned else "scanner pick" if s in top else "most liquid"}
+        if pos:
+            tile["position"] = {k: pos.get(k) for k in ("qty", "entry", "stop", "target", "tier", "product")}
+            if price:
+                tile["position"]["unrealised"] = (price - pos["entry"]) * pos["qty"] - pos.get("buy_fee", 0)
+        tiles.append(tile)
+    return {"tiles": tiles, "provider": read("provider_status.json", {}), "watchlist": pinned}

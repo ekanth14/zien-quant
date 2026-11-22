@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desk · ZILLERS India</title>
+<link rel="icon" href="/assets/z-app-icon.png">
+<link rel="stylesheet" href="/desk.css">
+<link rel="stylesheet" href="/india.css">
+<style>
+  #price{height:380px}.small-chart{height:110px}
+  .sub-label{font:10px var(--mono);color:var(--muted);letter-spacing:.06em;margin-top:6px}
+  .legend-i{display:flex;flex-wrap:wrap;gap:4px 12px;font:11px var(--mono);color:var(--muted);margin:4px 0}
+  .legend-i i{display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:4px;vertical-align:middle}
+  .bigpx{font:700 26px var(--mono)}
+  @media (max-width:640px){#price{height:280px}.small-chart{height:90px}}
+</style>
+</head>
+<body>
+<header class="strip" id="strip"></header>
+<main class="page">
+  <section class="panel">
+    <div class="ph"><span><b id="title">—</b> <em id="meta">NSE · closed bars</em></span>
+      <span class="tools">
+        <input id="symbol" list="symbols" spellcheck="false" autocomplete="off" aria-label="NSE stock" placeholder="Search 2,000 NSE stocks"><datalist id="symbols"></datalist>
+        <span class="seg" id="intervals"></span>
+      </span></div>
+    <div class="tiles" id="quote"></div>
+    <div class="legend-i"><span><i style="background:#ffc56b"></i>EMA 20</span><span><i style="background:#6aa8ff"></i>EMA 50</span>
+      <span><i style="background:#b18cff"></i>EMA 200</span><span><i style="background:#4fe3ff"></i>VWAP</span></div>
+    <div id="price"></div>
+    <div class="sub-label">VOLUME</div><div id="vol" class="small-chart"></div>
+    <div class="sub-label">RSI 14 <span id="rsi-v"></span></div><div id="rsi" class="small-chart"></div>
+    <div class="sub-label">MACD 12 26 9 <span id="macd-v"></span></div><div id="macd" class="small-chart"></div>
+    <p class="note" id="src"></p>
+  </section>
+  <section class="panel half"><div class="ph"><span><b>RULE-MODEL VOTES</b> <em>closed bar · weighted</em></span></div><div id="votes"></div></section>
+  <section class="panel half"><div class="ph"><span><b>FLOW, SIZING &amp; DECISION</b> <em>VPIN · volatility · veto overlay</em></span></div><div id="flow"></div></section>
+  <section class="panel"><div class="ph"><span><b>FLEET AGENTS</b> <em>paper fleet heartbeat</em></span><a href="/system" class="muted">system →</a></div><div id="agents"></div></section>
+</main>
+<footer class="foot"><span class="foot-brand"><img src="/assets/z-emblem-large.png" alt="" width="18" height="14"> ZILLERS India · NSE research &amp; paper terminal</span><span>Paper money only · live orders locked · not investment advice</span></footer>
+<script src="/assets/lightweight-charts.standalone.production.js"></script>
+<script src="/common.js"></script>
+<script src="/desk.js"></script>
+</body>
+</html>

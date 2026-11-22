@@ -26,6 +26,8 @@ from . import exchange, service
 from .market import CONFIG, IST, RUNTIME, session
 
 DB = RUNTIME / "nse_daily.db"
+# A stock with this many daily bars only needs topping up; fewer -> fetch ~5.5 years (Lab needs >= 400).
+DEEP_BARS = 1000
 DEFAULTS = {"size": 2000, "sessions": 20, "min_sessions": 10, "min_price": 20.0, "intraday_top": 300}
 
 
@@ -163,7 +165,7 @@ def delivery_series(symbol: str) -> Dict[str, float]:
 
 
 # ---------------------------------------------------------------------------------------------- backfill
-def backfill(provider, daily_days: int = 400, intraday_days: int = 55, limit: Optional[int] = None,
+def backfill(provider, daily_days: int = 2000, intraday_days: int = 55, limit: Optional[int] = None,
              progress: Callable[[Dict], None] = lambda d: service.write("backfill.json", d)) -> Dict:
     """Daily bars for every universe stock (skipping ones already current), 15m for the top ranks."""
     from . import data
@@ -178,11 +180,12 @@ def backfill(provider, daily_days: int = 400, intraday_days: int = 55, limit: Op
     for i, sym in enumerate(syms):
         try:
             bars = data.candles(sym, "1d")
-            fresh = bars and datetime.fromtimestamp(bars[-1]["t"], IST).date() >= last_session and len(bars) >= 200
+            deep = len(bars) >= DEEP_BARS          # enough history for the Lab gate (>= 100 OOS trades needs years)
+            fresh = bars and datetime.fromtimestamp(bars[-1]["t"], IST).date() >= last_session and deep
             if fresh:
                 state["skipped"] += 1
             else:
-                provider.history(sym, 1440, daily_days if len(bars) < 200 else 15)
+                provider.history(sym, 1440, daily_days if not deep else 15)
             if i < cfg["intraday_top"]:
                 last15 = data.candles(sym, "15m")
                 if not last15 or datetime.fromtimestamp(last15[-1]["t"], IST).date() < last_session:

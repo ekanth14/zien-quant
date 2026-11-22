@@ -67,21 +67,25 @@ def closed_records(db, symbol, tf, now, limit):
     return valid
 
 
-def candles(symbol, interval, runtime=RUNTIME, *, now=None, actions=()):
+def candles(symbol, interval, runtime=RUNTIME, *, now=None, actions=(), limit=4000, db=None):
+    """Closed, validated bars (newest `limit`). Pass an open read-only `db` to reuse one connection
+    across many symbols (the scanner reads 2,000 stocks)."""
     now = now or datetime.now(IST)
     tf = INTERVALS[interval]
-    path = runtime / "candles.db"
-    if not path.exists():
-        return []
-    with readonly(path) as db:
-        valid = closed_records(db,symbol,min(1440,tf),now,4000)
-        if 5<=tf<1440:
-            # Fill only gaps in native history, using complete smaller bars of one source.
-            base = 1 if tf==5 else 5
-            derived = consolidate(closed_records(db,symbol,base,now,4000*(tf//base)),base,tf,now)
-            merged = {bar["t"]:bar for bar in derived}
-            merged.update({bar["t"]:bar for bar in valid})
-            valid = [merged[t] for t in sorted(merged)[-4000:]]
+    if db is None:
+        path = runtime / "candles.db"
+        if not path.exists():
+            return []
+        with readonly(path) as conn:
+            return candles(symbol, interval, runtime, now=now, actions=actions, limit=limit, db=conn)
+    valid = closed_records(db,symbol,min(1440,tf),now,limit)
+    if 5<=tf<1440:
+        # Fill only gaps in native history, using complete smaller bars of one source.
+        base = 1 if tf==5 else 5
+        derived = consolidate(closed_records(db,symbol,base,now,limit*(tf//base)),base,tf,now)
+        merged = {bar["t"]:bar for bar in derived}
+        merged.update({bar["t"]:bar for bar in valid})
+        valid = [merged[t] for t in sorted(merged)[-limit:]]
     if actions:
         valid = adjusted_bars(valid, actions, now.date().isoformat())
     if tf == 10080:
