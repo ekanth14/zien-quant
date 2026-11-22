@@ -86,7 +86,9 @@ def _directory(bucket):
     quotes = read("quotes.json",{})
     reference = read("membership.json",{})
     members = {k:set(v) for k,v in reference.get("members",{}).items()}
+    ranks = {u["symbol"]:u["rank"] for u in read("universe.json",{}).get("symbols",[])}
     for r in rows:
+        r["universe_rank"] = ranks.get(r["symbol"])
         for key,symbols in members.items():
             r[key] = r["symbol"] in symbols
         r["membership_date"] = reference.get("date")

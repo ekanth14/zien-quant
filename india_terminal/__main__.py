@@ -45,6 +45,37 @@ def setup():
     print("India terminal administrator created.")
 
 
+UNIVERSE_WORKER = None
+
+
+def universe_job():
+    """Start the universe worker (build + backfill) unless one is already running."""
+    global UNIVERSE_WORKER
+    with MUTEX:
+        if UNIVERSE_WORKER is not None and UNIVERSE_WORKER.poll() is None:
+            raise ValueError("The universe refresh is already running")
+        service.write("backfill.json",{**service.read("backfill.json",{}),"running":True,"queued_at":time.time()})
+        UNIVERSE_WORKER = subprocess.Popen([sys.executable,"-m","india_terminal","universe"],cwd=ROOT,stdin=subprocess.DEVNULL,
+                                           stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
+                                           creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+
+
+def universe_scheduler(every=900):
+    """After 18:00 IST on a session day, refresh the universe once if it is older than the last close."""
+    def loop():
+        while True:
+            try:
+                now = datetime.now(IST)
+                last = service.scanner.last_close_date(now)
+                built = service.read("universe.json",{}).get("as_of")
+                if last and now.hour>=18 and (not built or built<last.isoformat()):
+                    universe_job()
+            except Exception:
+                pass
+            time.sleep(every)
+    threading.Thread(target=loop,name="universe-scheduler",daemon=True).start()
+
+
 def jobs(mode,launch):
     global WORKER
     with MUTEX:
@@ -158,6 +189,13 @@ class Handler(BaseHTTPRequestHandler):
                             "sources":CONFIG["sources"],"live":"Locked","model_mode":"Shadow unless worker enforcement is enabled",
                             "device":{"system":platform.system(),"python":platform.python_version(),"cpus":os.cpu_count()},
                             "risk":CONFIG["risk"],"last_quote":max((q["stamp"] for q in service.read("quotes.json",{}).values()),default=None)}
+            elif path=="/api/universe":
+                doc = service.read("universe.json",{})
+                limit = min(2000,max(0,int(args.get("limit","100"))))
+                response = {**{k:doc.get(k) for k in ("as_of","size","target","sessions","missing_sessions","min_turnover_included",
+                                                      "excluded_count","source","built_at")},
+                            "symbols":doc.get("symbols",[])[:limit],"backfill":service.read("backfill.json",{}),
+                            "running":UNIVERSE_WORKER is not None and UNIVERSE_WORKER.poll() is None}
             elif path=="/api/providers":
                 from . import providers
                 response = {"choice":providers.choice(),"choices":[{"key":k,"label":providers.LABELS.get(k,"Automatic")} for k in providers.CHOICES],
@@ -217,6 +255,9 @@ class Handler(BaseHTTPRequestHandler):
                     ledger.control(action,now)
                 else:
                     raise ValueError("Unknown action")
+            elif path=="/api/universe":
+                universe_job()
+                return self.send(202,{"ok":True,"note":"Universe refresh started (NSE reports, then bar backfill)"})
             elif path=="/api/providers":
                 from . import providers
                 doc = providers.set_choice(body.get("choice",""),"admin")
@@ -245,7 +286,7 @@ def make_server(port, ledger):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("command",nargs="?",default="serve",choices=["serve","setup","check","sync"])
+    parser.add_argument("command",nargs="?",default="serve",choices=["serve","setup","check","sync","universe"])
     parser.add_argument("--port",type=int,default=8900)
     parser.add_argument("--symbol",default="BPCL")
     parser.add_argument("--mode",choices=["PAPER","OBSERVE"],default="PAPER")
@@ -257,6 +298,13 @@ def main():
     elif args.command=="check":
         from .startup import check_all
         print(check_all(args.mode,args.launch,defer_broker=args.defer_broker)["verdict"])
+    elif args.command=="universe":
+        # Worker: rebuild the top-N universe from NSE reports, then backfill bars through the active provider.
+        from . import providers, universe
+        print(universe.build())
+        broker, fallback = providers.build()
+        providers.write_status(broker, fallback)
+        print(universe.backfill(broker))
     elif args.command=="sync":
         from . import providers
         broker, fallback = providers.build()
@@ -266,6 +314,8 @@ def main():
         for tf,days in ((5,30),(15,90),(60,180),(1440,1000)):
             print(tf,len(broker.history(args.symbol,tf,days)))
     else:
+        if os.environ.get("INDIA_UNIVERSE_SCHEDULER","1")!="0":
+            universe_scheduler()
         with make_server(args.port,Ledger()) as server:
             print(f"India stock terminal http://127.0.0.1:{server.server_port}",flush=True)
             server.serve_forever()

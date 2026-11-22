@@ -33,6 +33,18 @@ def instruments(runtime=RUNTIME):
                 continue
             known.add((symbol,"EQ"))
             rows.append({"symbol":symbol,"name":r["name"],"series":"EQ","sector":None,"isin":None,"kind":r["kind"]})
+    # The top-N universe (universe.py) may list stocks the older masters lack: add them as NSE EQ.
+    try:
+        import json
+        listed = json.loads((runtime/"india"/"universe.json").read_text(encoding="utf8")).get("symbols",[])
+    except (OSError,ValueError):
+        listed = []
+    known = {r["symbol"]:r for r in rows}
+    for u in listed:
+        if u["symbol"] in known:
+            known[u["symbol"]]["series"] = "EQ"      # the latest NSE report outranks an older master's series
+        else:
+            rows.append({"symbol":u["symbol"],"name":u["symbol"],"series":"EQ","sector":None,"isin":None})
     return sorted(rows,key=lambda row:row["symbol"])
 
 
