@@ -38,11 +38,9 @@ def refresh(broker,now=None,clock=lambda:datetime.now(IST)):
     day = now.date() if trading else latest
     flags = exchange.parse_surveillance(exchange.download(exchange.BASE+"archives/equities/mkt/REG_IND"+day.strftime("%d%m%y")+".csv")) if trading else reports["symbols"]
     # Restrict the market-status observation to the NSE equity normal segment.
-    market = broker.call("data/marketStatus")
-    normal = [r for r in market.get("marketStatus",[]) if r.get("exchange")==10 and r.get("segment")==10 and str(r.get("market_type","")).upper()=="NORMAL"]
-    if trading and not normal:
+    halted = broker.halted()          # FYERS / Upstox market status; Angel One / Yahoo: NIFTY activity proxy
+    if trading and halted is None:
         raise ValueError("NSE cash-market halt status unavailable")
-    halted = any(str(r.get("status","")).upper()!="OPEN" for r in normal) if normal else None
     benchmark = broker.history("NSE:NIFTY50-INDEX",1440,130)
     if len(benchmark)<64:
         raise ValueError("Insufficient Nifty history")

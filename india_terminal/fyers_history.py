@@ -43,7 +43,8 @@ class FyersHistoryProvider:
     """Fetch candles and NSE instrument symbols without exposing broker tokens."""
 
     def __init__(self, runtime_dir: Path | None = None) -> None:
-        self.runtime_dir = runtime_dir or Path(__file__).resolve().parent.parent / "work" / "runtime"
+        from .market import RUNTIME
+        self.runtime_dir = runtime_dir or RUNTIME
         self.master_path = self.runtime_dir / "fyers_nse_cm.csv"
         self._lock = threading.RLock()
         self._master: list[dict[str, str]] | None = None

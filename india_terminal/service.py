@@ -10,6 +10,8 @@ from . import data, decision, indicators, scanner
 from .market import CONFIG, INTERVALS, IST, RUNTIME, session
 
 LOCK = threading.RLock()
+# Unadjusted exchange prices from a broker. Yahoo closes are split-adjusted, so they never count.
+VERIFIED_SOURCES = {"FYERS", "ANGEL", "UPSTOX"}
 STATE = RUNTIME/"india"
 STATE.mkdir(parents=True,exist_ok=True)
 
@@ -125,7 +127,7 @@ def research(symbol,interval,product):
     actions = read("corporate_actions.json",{}).get(symbol,{})
     verified = bool(bars and actions.get("verified_from","9999")<=datetime.fromtimestamp(bars[0]["t"],IST).date().isoformat()
                     and actions.get("verified_to","")>=datetime.fromtimestamp(bars[-1]["t"],IST).date().isoformat()
-                    and all(b["source"]=="FYERS" for b in bars))
+                    and all(b["source"] in VERIFIED_SOURCES for b in bars))
     result = lab.run(bars,interval,product,verified=verified,catalog=True)
     path = f"{symbol}.{interval}.{product}"
     with LOCK:

@@ -2,6 +2,7 @@
 import calendar
 import json
 import math
+import os
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
@@ -9,7 +10,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = json.loads((ROOT / "config/india.json").read_text())
 IST = timezone(timedelta(hours=5, minutes=30))
-RUNTIME = ROOT / "work/runtime"
+# INDIA_RUNTIME lets a second copy (e.g. a development preview) keep its own ledger and state.
+RUNTIME = Path(os.environ["INDIA_RUNTIME"]).resolve() if os.environ.get("INDIA_RUNTIME") else ROOT / "work/runtime"
 INTERVALS = {"5m": 5, "15m": 15, "1h": 60, "1d": 1440, "1wk": 10080}
 
 

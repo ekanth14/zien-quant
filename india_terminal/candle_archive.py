@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional
 
 DEFAULT_CANDLES_DB = os.environ.get(
     "MS_CANDLES_DB_PATH",
-    str(Path(__file__).parent.parent / "work" / "runtime" / "candles.db"),
+    str(Path(os.environ.get("INDIA_RUNTIME") or Path(__file__).parent.parent / "work" / "runtime") / "candles.db"),
 )
 
 

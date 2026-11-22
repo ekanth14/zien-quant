@@ -3,19 +3,22 @@ import asyncio
 import time
 from datetime import datetime
 from . import models, service, sidecar
-from .broker import Fyers
 from .fleet import run
 from .ledger import Ledger
 from .market import IST, session
 
 
 def check_all(mode="PAPER",launch=False,broker=None,ledger=None,defer_broker=False):
-    broker = None if defer_broker else broker or Fyers()
+    fallback = None
+    if not defer_broker and broker is None:
+        from . import providers
+        broker, fallback = providers.build()
+        providers.write_status(broker, fallback)
     ledger = ledger or Ledger()
     checks = []
     def check(group,name,fn,critical=True):
         start = time.monotonic()
-        if defer_broker and name in ("Session","Quote","Historical candles","Depth","Exchange controls"):
+        if defer_broker and name in ("Session","Real-time data","Quote","Historical candles","Depth","Exchange controls"):
             checks.append(dict(group=group,name=name,status="skipped",detail="Broker verification deferred",latency_ms=0))
             return False
         try:
@@ -34,6 +37,13 @@ def check_all(mode="PAPER",launch=False,broker=None,ledger=None,defer_broker=Fal
     check("Safety","Master halt",lambda:not ledger.controls()["halted"])
     check("Safety","Risk governor",lambda:ledger.controls()["mode"] in ("OBSERVE","PAPER"))
     broker_ok = check("Broker","Session",lambda:broker.status())
+    # Paper fills need live prices: a delayed source (Yahoo) can research but never trade.
+    def realtime():
+        if not getattr(broker,"realtime",False):
+            raise ValueError(getattr(broker,"name","Provider")+" may be delayed; add a broker key for paper trading"
+                             +(" ("+fallback+")" if fallback else ""))
+        return broker.name+" real time"
+    check("Broker","Real-time data",realtime)
     check("Broker","Instruments",lambda:len(service.markets()) or None)
     check("Broker","Exchange calendar",lambda:session(now)["status"] if session(now)["status"]!="Calendar unavailable" else None)
     ticker = "NSE:RELIANCE-EQ"
@@ -44,7 +54,7 @@ def check_all(mode="PAPER",launch=False,broker=None,ledger=None,defer_broker=Fal
         cached = service.read("quotes.json",{})
         cached["RELIANCE"] = q
         service.write("quotes.json",cached)
-        return "FYERS · "+datetime.fromtimestamp(q["stamp"],IST).isoformat()
+        return getattr(broker,"name","Broker")+" · "+datetime.fromtimestamp(q["stamp"],IST).isoformat()
     check("Data","Quote",quote)
     check("Data","Historical candles",lambda:len(broker.history("RELIANCE",15,10)) or None)
     check("Data","Depth",lambda:broker.depth(ticker)["bid"])
@@ -91,7 +101,7 @@ def check_all(mode="PAPER",launch=False,broker=None,ledger=None,defer_broker=Fal
     check("LLMs","Full debate",debate_check)
     failures = [c["name"] for c in checks if c["status"]=="fail"]
     if defer_broker:
-        failures.append("FYERS verification pending")
+        failures.append("Broker verification pending")
     if launch and not failures:
         with ledger.tx() as db:
             latest = db.execute("SELECT coalesce(max(id),0) FROM events WHERE kind IN ('HALT','STOP','RELEASE')").fetchone()[0]

@@ -158,6 +158,10 @@ class Handler(BaseHTTPRequestHandler):
                             "sources":CONFIG["sources"],"live":"Locked","model_mode":"Shadow unless worker enforcement is enabled",
                             "device":{"system":platform.system(),"python":platform.python_version(),"cpus":os.cpu_count()},
                             "risk":CONFIG["risk"],"last_quote":max((q["stamp"] for q in service.read("quotes.json",{}).values()),default=None)}
+            elif path=="/api/providers":
+                from . import providers
+                response = {"choice":providers.choice(),"choices":[{"key":k,"label":providers.LABELS.get(k,"Automatic")} for k in providers.CHOICES],
+                            "status":service.read("provider_status.json",{})}
             elif path in ("/api/pnl","/api/bots"):
                 if not self.signed():
                     return self.send(401,{"error":"Sign in to view your paper account"})
@@ -213,6 +217,10 @@ class Handler(BaseHTTPRequestHandler):
                     ledger.control(action,now)
                 else:
                     raise ValueError("Unknown action")
+            elif path=="/api/providers":
+                from . import providers
+                doc = providers.set_choice(body.get("choice",""),"admin")
+                return self.send(200,{"ok":True,**doc,"note":"Used from the next check, sync or fleet start"})
             elif path=="/api/bots":
                 symbol = str(body.get("symbol","")).upper()
                 row = next((r for r in service.markets() if r["symbol"]==symbol and r["series"]=="EQ"),None)
@@ -250,8 +258,10 @@ def main():
         from .startup import check_all
         print(check_all(args.mode,args.launch,defer_broker=args.defer_broker)["verdict"])
     elif args.command=="sync":
-        from .broker import Fyers
-        broker = Fyers()
+        from . import providers
+        broker, fallback = providers.build()
+        providers.write_status(broker, fallback)
+        print("Provider:", broker.name, "(fallback: " + fallback + ")" if fallback else "")
         broker.status()
         for tf,days in ((5,30),(15,90),(60,180),(1440,1000)):
             print(tf,len(broker.history(args.symbol,tf,days)))
