@@ -195,9 +195,21 @@ class Fleet:
             reasons.append("RECHECK_MARKET")
         held = [x["symbol"] for x in self.ledger.report()["positions"]]
         market = {**depth,"fresh":fresh,"exclusions":reasons,"halted":await asyncio.to_thread(self.broker.halted),"sector":row["sector"],
-                  "max_correlation":observations.max_correlation(e.symbol,held),"multiplier":p["features"]["multiplier"],"adv":math.exp(row["log_turnover"])}
+                  "max_correlation":observations.max_correlation(e.symbol,held),
+                  "multiplier":p["features"]["multiplier"]*vix_multiplier(snap.get("regime",{}).get("vix")),"adv":math.exp(row["log_turnover"])}
         result = self.ledger.entry(p,e.values["decision"],market,now)
         await self.bus.send(Event("DecisionAudit",e.symbol,{"decision":result}))
+
+
+def vix_multiplier(vix):
+    """India VIX regime sizing, risk only: 1.0 up to 20, 0.75 to 25, 0.5 to 30, 0.25 above. The ledger caps the
+    combined multiplier at 1, so this can only shrink a position, never add one. Unknown VIX leaves it at 1."""
+    if vix is None:
+        return 1.0
+    for limit,mult in CONFIG["risk"].get("vix_sizing",[[20,1.0],[25,.75],[30,.5]]):
+        if vix<=limit:
+            return mult
+    return .25
 
 
 async def run(broker,ledger):

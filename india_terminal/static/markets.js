@@ -50,6 +50,20 @@ async function load() {
     paint();
   } catch (e) { $('wrap').innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
 }
+async function flows() {
+  try {
+    const f = await api('flows'), l = f.latest || {};
+    const cr = v => v == null ? '—' : (v >= 0 ? '+' : '−') + '₹' + num(Math.abs(v), 0) + ' Cr';
+    $('flows').innerHTML = `<div><span>SESSION</span><b>${esc(l.day || '—')}</b></div>` +
+      `<div><span>FII / FPI NET</span><b class="${cls(l.FII && l.FII.net)}">${cr(l.FII && l.FII.net)}</b></div>` +
+      `<div><span>DII NET</span><b class="${cls(l.DII && l.DII.net)}">${cr(l.DII && l.DII.net)}</b></div>`;
+    $('flow-meta').textContent = `${f.source} · ${f.rows.length} session(s) collected · analytics only`;
+    $('flow-hist').innerHTML = f.rows.length > 1 ? table(['Session', '#FII net', '#DII net'], f.rows.slice().reverse().map(r =>
+      `<tr><td>${esc(r.day)}</td><td class="num ${cls(r.FII && r.FII.net)}">${cr(r.FII && r.FII.net)}</td><td class="num ${cls(r.DII && r.DII.net)}">${cr(r.DII && r.DII.net)}</td></tr>`)) :
+      '<p class="note">History builds by one session a day from when collection started.</p>';
+  } catch (e) { $('flows').innerHTML = `<p class="muted">FII/DII data unavailable (${esc(e.message)})</p>`; }
+}
+flows();
 for (const id of ['search', 'sector', 'filter', 'sort']) $(id).addEventListener('input', () => { shown = 300; paint(); });
 Z.on(k => { if (k === 'units') paint(); });
 load();

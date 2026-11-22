@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from statistics import mean
 import numpy as np
-from . import extra_rules, indicator_catalog, rules, research_execution as execution
+from . import extra_rules, india_rules, indicator_catalog, rules, research_execution as execution
 from .indicators import atr, ema
 from .market import CONFIG, IST, INTERVALS, charges_inr, session
 from .validation import cpcv_splits, deflated_sharpe, probability_of_backtest_overfitting
@@ -59,7 +59,7 @@ def intraday_signals(bars, interval, opening_minutes=None, *, confirmed_volume=F
     return positions
 
 
-def signals(bars, interval):
+def signals(bars, interval, context=None):
     close, high, low = ([b[k] for b in bars] for k in ("c","h","l"))
     positions = {key:(name,fn(bars,close,high,low)) for key,name,_,_,fn in rules.STRATEGIES}
     long_form = features(bars)
@@ -82,6 +82,9 @@ def signals(bars, interval):
                 bars[i]["v"]>=1.5*mean(b["v"] for b in bars[i-20:i]) and
                 mean(b["v"]*b["c"] for b in bars[i-20:i])>=CONFIG["scanner"]["min_turnover"])
             for i in range(len(bars))])
+    # India-specific candidates (residual momentum, delivery %, sector strength, turn of month, gaps ...)
+    for key,value in india_rules.positions(bars,interval,context).items():
+        positions["in_"+key] = value
     return positions,missing
 
 
@@ -181,7 +184,7 @@ def trades(indices, opportunities, end):
     return taken
 
 
-def run(bars, interval, product, *, verified=False, trials=None, catalog=False):
+def run(bars, interval, product, *, verified=False, trials=None, catalog=False, symbol=None):
     if product not in ("CNC","MIS") or interval not in INTERVALS:
         raise ValueError("Unknown cost profile or interval")
     if product == "MIS" and interval not in ("5m","15m"):
@@ -190,7 +193,7 @@ def run(bars, interval, product, *, verified=False, trials=None, catalog=False):
         raise ValueError(f"Need 400 closed bars. Available: {len(bars)}")
     if trials is not None and trials<1:
         raise ValueError("At least one timing trial is required")
-    positions,missing = signals(bars,interval)
+    positions,missing = signals(bars,interval,india_rules.context(symbol) if symbol and interval=="1d" else None)
     opp = opportunities(bars,interval,product,100000.)
     stressed = opportunities(bars,interval,product,100000.,stress=2)
     n,start = len(bars),252

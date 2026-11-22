@@ -197,6 +197,15 @@ class Handler(BaseHTTPRequestHandler):
                             "sources":CONFIG["sources"],"live":"Locked","model_mode":"Shadow unless worker enforcement is enabled",
                             "device":{"system":platform.system(),"python":platform.python_version(),"cpus":os.cpu_count()},
                             "risk":CONFIG["risk"],"last_quote":max((q["stamp"] for q in service.read("quotes.json",{}).values()),default=None)}
+            elif path=="/api/flows":
+                from . import flows
+                response = flows.history()
+            elif path=="/api/analytics":
+                response = service.analytics(symbol)
+            elif path=="/api/potential":
+                doc = service.potential()
+                limit = min(2000,max(1,int(args.get("limit","200"))))
+                response = {**{k:v for k,v in doc.items() if k!="rows"},"rows":doc.get("rows",[])[:limit]}
             elif path=="/api/candles":
                 response = service.candles(symbol,interval,int(args.get("limit","600")))
             elif path=="/api/live":

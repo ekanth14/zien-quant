@@ -20,6 +20,18 @@
     <div id="picks"></div>
   </section>
   <section class="panel">
+    <div class="ph"><span><b>POTENTIAL RANKING</b> <em id="pot-meta">research ranking of the top-2,000 universe · not a buy list</em></span>
+      <span class="tools"><label class="muted"><input type="checkbox" id="pot-trend" checked style="width:auto"> above 200-day average only</label></span></div>
+    <div id="potential"><p class="muted">Computing…</p></div>
+    <details class="how"><summary>How the ranking works</summary><p>Five factors from Indian-market research are computed from closed daily bars:
+      <b>residual momentum</b>, the 12-1 month t-statistic of returns after removing NIFTY beta (weight 0.30);
+      the <b>NIFTY200 Momentum-style score</b>, which divides 6- and 12-month return by volatility (0.25);
+      <b>closeness to the 52-week high</b> (0.15);
+      <b>low volatility</b> (0.15); and
+      the <b>delivery-% shift</b>, the last 5 sessions against 20 (0.15).
+      Each factor is clipped at the 2nd and 98th percentiles and z-scored across stocks, and the score is their weighted mean. The ranking describes which stocks currently look strongest on these measures; it doesn't promise returns. A stock reaches the paper fleet only through the live scanner controls above and a strategy promoted by the Lab gate.</p></details>
+  </section>
+  <section class="panel">
     <div class="ph"><span><b>EVERY STOCK, WITH ITS EXCLUSIONS</b> <em id="row-meta"></em></span>
       <span class="tools"><input id="search" type="search" placeholder="Symbol" aria-label="Search">
         <select id="filter" aria-label="Filter"><option value="all">All rows</option><option value="ok">Eligible</option><option value="ex">Excluded</option></select></span></div>

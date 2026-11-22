@@ -36,6 +36,10 @@
   </section>
   <section class="panel half"><div class="ph"><span><b>RULE-MODEL VOTES</b> <em>closed bar · weighted</em></span></div><div id="votes"></div></section>
   <section class="panel half"><div class="ph"><span><b>FLOW, SIZING &amp; DECISION</b> <em>VPIN · volatility · veto overlay</em></span></div><div id="flow"></div></section>
+  <section class="panel"><div class="ph"><span><b>QUANT ANALYTICS</b> <em>daily closed bars · vs NIFTY 50 · descriptive, not a forecast</em></span></div>
+    <div class="tiles" id="qa"></div>
+    <details class="how"><summary>Definitions</summary><p>Beta and correlation are computed on 252 daily log returns against NIFTY 50. Relative strength is the 63-session return minus NIFTY's. The GARCH(1,1) model is variance-targeted, with α and β chosen by maximum likelihood, and gives a next-session volatility forecast. VaR and CVaR are historical one-session 95% figures from the last 500 returns. Amihud illiquidity is the mean of |return| ÷ rupee turnover over 60 sessions, per ₹1 crore traded; higher means less liquid. The Hurst exponent above 0.5 means trending and below 0.5 means mean-reverting. Half-Kelly is 0.5 × mean ÷ variance of buy-and-hold daily returns; it is informational only, not a position size.</p></details>
+  </section>
   <section class="panel"><div class="ph"><span><b>FLEET AGENTS</b> <em>paper fleet heartbeat</em></span><a href="/system" class="muted">system →</a></div><div id="agents"></div></section>
 </main>
 <footer class="foot"><span class="foot-brand"><img src="/assets/z-emblem-large.png" alt="" width="18" height="14"> ZILLERS India · NSE research &amp; paper terminal</span><span>Paper money only · live orders locked · not investment advice</span></footer>

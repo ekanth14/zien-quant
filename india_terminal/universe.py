@@ -151,6 +151,22 @@ def build(size: Optional[int] = None, fetch: Callable[[str], str] = exchange.dow
     return {k: doc[k] for k in ("as_of", "size", "target", "excluded_count", "missing_sessions", "min_turnover_included")}
 
 
+def load_history(weekdays: int = 300, fetch: Callable[[str], str] = exchange.download) -> Dict[str, int]:
+    """Cache older NSE bhavcopies (delivery-% history for the research strategies). The NSE calendar is only
+    configured for recent years, so this walks back over weekdays: a holiday has no report and is skipped."""
+    day = sessions(1)[0]
+    got = skipped = 0
+    for _ in range(weekdays):
+        day -= timedelta(days=1)
+        while day.weekday() >= 5:
+            day -= timedelta(days=1)
+        try:
+            got += bool(load_day(day, fetch))
+        except Exception:
+            skipped += 1
+    return {"loaded": got, "no_report": skipped}
+
+
 def members() -> List[str]:
     return [r["symbol"] for r in service.read("universe.json", {}).get("symbols", [])]
 
@@ -198,7 +214,8 @@ def backfill(provider, daily_days: int = 2000, intraday_days: int = 55, limit: O
         if i % 25 == 0 or i == len(syms) - 1:
             state["at"] = time.time()
             progress(state)
-    for idx in ("NSE:NIFTY50-INDEX", "NSE:INDIAVIX-INDEX", "NSE:NIFTYBANK-INDEX"):
+    from .providers.base import INDICES
+    for idx in [f"NSE:{name}-INDEX" for name in INDICES]:     # NIFTY, India VIX and the sector indices
         try:
             provider.history(idx, 1440, daily_days)
         except Exception:
@@ -213,8 +230,11 @@ if __name__ == "__main__":
     ap.add_argument("--size", type=int)
     ap.add_argument("--backfill", action="store_true")
     ap.add_argument("--limit", type=int)
+    ap.add_argument("--history", type=int, help="also cache this many weekdays of older bhavcopies (delivery %%)")
     a = ap.parse_args()
     print(build(a.size))
+    if a.history:
+        print(load_history(a.history))
     if a.backfill:
         from . import providers
         p, why = providers.build()

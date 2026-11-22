@@ -158,7 +158,7 @@ def research(symbol,interval,product):
     verified = bool(bars and actions.get("verified_from","9999")<=datetime.fromtimestamp(bars[0]["t"],IST).date().isoformat()
                     and actions.get("verified_to","")>=datetime.fromtimestamp(bars[-1]["t"],IST).date().isoformat()
                     and all(b["source"] in VERIFIED_SOURCES for b in bars))
-    result = lab.run(bars,interval,product,verified=verified,catalog=True)
+    result = lab.run(bars,interval,product,verified=verified,catalog=True,symbol=symbol)
     path = f"{symbol}.{interval}.{product}"
     with LOCK:
         promoted = read("promoted_strategies.json",{})
@@ -269,3 +269,25 @@ def live(positions=None, picks=8):
                 tile["position"]["unrealised"] = (price - pos["entry"]) * pos["qty"] - pos.get("buy_fee", 0)
         tiles.append(tile)
     return {"tiles": tiles, "provider": read("provider_status.json", {}), "watchlist": pinned}
+
+
+# ---------------------------------------------------------------- research: analytics and the potential ranking
+def analytics(symbol):
+    from . import analytics as qa, universe
+    from .india_rules import NIFTY
+    return {"symbol": symbol, **qa.analyze(records(symbol, "1d"), data.candles(NIFTY, "1d"), universe.delivery_series(symbol))}
+
+
+_POTENTIAL = {"t": None}
+
+
+def potential():
+    """The cached ranking, or {'status': 'computing'} while a background pass runs (about 20 s)."""
+    from . import potential as pot
+    cached = pot._CACHE["value"]
+    fresh = cached and time.time() - pot._CACHE["at"] < 1800
+    t = _POTENTIAL["t"]
+    if not fresh and (t is None or not t.is_alive()):
+        _POTENTIAL["t"] = threading.Thread(target=pot.rank, name="potential", daemon=True)
+        _POTENTIAL["t"].start()
+    return cached or {"status": "computing", "rows": []}

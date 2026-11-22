@@ -69,7 +69,7 @@ class IndiaTests(unittest.TestCase):
 
     def test_all_strategies_causal(self):
         bars=history()
-        for interval, count in (("15m",39),("1d",36)):
+        for interval, count in (("15m",41),("1d",42)):   # + India rules: 2 gap rules (intraday), 6 daily
             all_rules,missing=lab.signals(bars,interval)
             self.assertEqual(missing,[])
             self.assertEqual(len(all_rules),count)

@@ -93,6 +93,24 @@ function side(d) {
     'No fleet heartbeat yet: start the paper fleet on the System page.');
 }
 
+async function analytics() {
+  try {
+    const a = await api(`analytics?symbol=${encodeURIComponent(symbol)}`), g = a.garch || {};
+    const share = (v, d = 1) => v == null ? '—' : (v * 100).toFixed(d) + '%';
+    const tile = (k, v, c = '') => `<div><span>${k}</span><b class="${c}">${v}</b></div>`;
+    $('qa').innerHTML = tile('BETA (1Y)', num(a.beta, 2)) + tile('CORRELATION 1Y / 60D', `${num(a.corr_252, 2)} / ${num(a.corr_60, 2)}`) +
+      tile('REL. STRENGTH 63D', pct(a.rel_strength_63, 1), cls(a.rel_strength_63)) +
+      tile('VOLATILITY 21D / 63D / 1Y', `${share(a.vol_21, 0)} / ${share(a.vol_63, 0)} / ${share(a.vol_252, 0)}`) +
+      tile('GARCH NEXT-DAY VOL', g.next_vol_annual == null ? '—' : `${share(g.next_vol_annual, 0)} (α ${g.alpha} β ${g.beta})`) +
+      tile('VaR / CVaR 95% (1D)', `${pct(a.var95, 2)} / ${pct(a.cvar95, 2)}`, 'dn') +
+      tile('FROM 1Y HIGH', pct(a.from_high_252, 1), cls(a.from_high_252)) + tile('MAX DRAWDOWN 1Y', pct(a.max_dd_252, 1), 'dn') +
+      tile('HURST', num(a.hurst, 2)) + tile('SHARPE 1Y', num(a.sharpe_252, 2), cls(a.sharpe_252)) +
+      tile('HALF-KELLY (B&H)', a.half_kelly == null ? '—' : share(a.half_kelly, 0)) +
+      tile('AMIHUD / ₹1 CR', a.amihud_per_cr == null ? '—' : a.amihud_per_cr.toExponential(2)) +
+      tile('DELIVERY % LAST / 20D', a.delivery_last == null ? '—' : `${num(a.delivery_last, 1)} / ${num(a.delivery_avg20, 1)}`);
+  } catch (e) { $('qa').innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+}
+
 async function load() {
   history.replaceState(null, '', `/?symbol=${encodeURIComponent(symbol)}&interval=${interval}`);
   $('symbol').value = symbol;
@@ -101,7 +119,7 @@ async function load() {
   try {
     const [desk, bars] = await Promise.all([api(`desk?symbol=${encodeURIComponent(symbol)}&interval=${interval}`),
                                             api(`candles?symbol=${encodeURIComponent(symbol)}&interval=${interval}&limit=800`)]);
-    last = desk; side(desk); draw(bars);
+    last = desk; side(desk); draw(bars); analytics();
   } catch (e) {
     $('title').textContent = symbol;
     $('src').textContent = e.message + (interval !== '1d' ? ' — try the 1D interval, or wait for the backfill.' : ' — run the universe backfill on the System page.');
