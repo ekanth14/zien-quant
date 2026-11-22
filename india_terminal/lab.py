@@ -59,7 +59,7 @@ def intraday_signals(bars, interval, opening_minutes=None, *, confirmed_volume=F
     return positions
 
 
-def signals(bars, interval, context=None):
+def signals(bars, interval, context=None, extra=None):
     close, high, low = ([b[k] for b in bars] for k in ("c","h","l"))
     positions = {key:(name,fn(bars,close,high,low)) for key,name,_,_,fn in rules.STRATEGIES}
     long_form = features(bars)
@@ -85,6 +85,14 @@ def signals(bars, interval, context=None):
     # India-specific candidates (residual momentum, delivery %, sector strength, turn of month, gaps ...)
     for key,value in india_rules.positions(bars,interval,context).items():
         positions["in_"+key] = value
+    if interval=="1d":
+        try:                                   # strategy-discovery survivors (india_terminal/discovery.py)
+            from .discovery import discovered_strategies
+            for key,(name,fn) in discovered_strategies().items():
+                positions[key] = (name,fn(bars))
+        except Exception:
+            pass
+    positions.update(extra or {})              # candidates under test (discovery)
     return positions,missing
 
 
@@ -184,7 +192,7 @@ def trades(indices, opportunities, end):
     return taken
 
 
-def run(bars, interval, product, *, verified=False, trials=None, catalog=False, symbol=None):
+def run(bars, interval, product, *, verified=False, trials=None, catalog=False, symbol=None, extra=None, dsr_trials=None):
     if product not in ("CNC","MIS") or interval not in INTERVALS:
         raise ValueError("Unknown cost profile or interval")
     if product == "MIS" and interval not in ("5m","15m"):
@@ -193,7 +201,7 @@ def run(bars, interval, product, *, verified=False, trials=None, catalog=False, 
         raise ValueError(f"Need 400 closed bars. Available: {len(bars)}")
     if trials is not None and trials<1:
         raise ValueError("At least one timing trial is required")
-    positions,missing = signals(bars,interval,india_rules.context(symbol) if symbol and interval=="1d" else None)
+    positions,missing = signals(bars,interval,india_rules.context(symbol) if symbol and interval=="1d" else None,extra)
     opp = opportunities(bars,interval,product,100000.)
     stressed = opportunities(bars,interval,product,100000.,stress=2)
     n,start = len(bars),252
@@ -261,7 +269,8 @@ def run(bars, interval, product, *, verified=False, trials=None, catalog=False, 
     sample_sharpes = [np.mean(x)/np.std(x,ddof=1) for x in oos_samples if len(x)>3 and np.std(x)>1e-12]
     variance = float(np.var(sample_sharpes,ddof=1)) if len(sample_sharpes)>1 else None
     for row,sample in zip(rows,oos_samples):
-        dp = deflated_sharpe(sample,len(rows)+len(missing),variance)["p_value"]
+        # Deflated by every candidate tried here, or by every rule discovery has ever tested (if larger).
+        dp = deflated_sharpe(sample,max(len(rows)+len(missing),dsr_trials or 0),variance)["p_value"]
         row["dsr_p"] = dp
         row["reasons"] = [reason for condition,reason in (
             (not verified,"Unverified corporate-action coverage"),(bool(missing),"Candidate library incomplete"),

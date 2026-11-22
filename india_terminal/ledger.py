@@ -117,15 +117,43 @@ class Ledger:
             else:
                 self.breakers(db,now)
                 return
-            prior = db.execute("SELECT 1 FROM fills WHERE json_extract(data,'$.symbol')=? AND json_extract(data,'$.day')=? AND json_extract(data,'$.side')='SELL' AND json_extract(data,'$.product')='CNC'",(symbol,now.date().isoformat())).fetchone()
-            fees = charges_inr(p["product"],"SELL",price,p["qty"],dp_due=not prior)
-            self.fill(db,now,symbol,"SELL",p["product"],price,p["qty"],fees)
-            trade = {**p,"exit":price,"closed":now.isoformat(),"reason":reason,"charges":p["buy_fee"]+fees["total"]}
-            trade["net"] = (price-p["entry"])*p["qty"]-trade["charges"]
-            db.execute("INSERT INTO closed(data) VALUES(?)",(json.dumps(trade),))
-            db.execute("DELETE FROM positions WHERE symbol=?",(symbol,))
-            self.event(db,now,"PositionClosed",symbol,{"reason":reason})
-            self.breakers(db,now)
+            self._exit(db,now,symbol,p,price,reason)
+
+    def _exit(self, db, now, symbol, p, price, reason):
+        prior = db.execute("SELECT 1 FROM fills WHERE json_extract(data,'$.symbol')=? AND json_extract(data,'$.day')=? AND json_extract(data,'$.side')='SELL' AND json_extract(data,'$.product')='CNC'",(symbol,now.date().isoformat())).fetchone()
+        fees = charges_inr(p["product"],"SELL",price,p["qty"],dp_due=not prior)
+        self.fill(db,now,symbol,"SELL",p["product"],price,p["qty"],fees)
+        trade = {**p,"exit":price,"closed":now.isoformat(),"reason":reason,"charges":p["buy_fee"]+fees["total"]}
+        trade["net"] = (price-p["entry"])*p["qty"]-trade["charges"]
+        db.execute("INSERT INTO closed(data) VALUES(?)",(json.dumps(trade),))
+        db.execute("DELETE FROM positions WHERE symbol=?",(symbol,))
+        self.event(db,now,"PositionClosed",symbol,{"reason":reason})
+        self.breakers(db,now)
+
+    def close_now(self, symbol, price, now, reason="manual_close", actor=""):
+        """Operator close at a current broker bid (worker only). Needs an open NSE session."""
+        if not (price > 0) or session(now)["status"] != "Open":
+            raise ValueError("Closing needs an open NSE session and a current price")
+        with self.tx() as db:
+            rec = db.execute("SELECT data FROM positions WHERE symbol=?",(symbol,)).fetchone()
+            if not rec:
+                raise ValueError(f"No open paper position in {symbol}")
+            self.event(db,now,"ManualClose",symbol,{"actor":actor,"price":price})
+            self._exit(db,now,symbol,json.loads(rec[0]),price,reason)
+
+    def modify(self, symbol, stop, target, now, actor=""):
+        """Move an open paper position's stop / target: requires stop < last mark < target."""
+        with self.tx() as db:
+            rec = db.execute("SELECT data FROM positions WHERE symbol=?",(symbol,)).fetchone()
+            if not rec:
+                raise ValueError(f"No open paper position in {symbol}")
+            p = json.loads(rec[0])
+            if not 0 < stop < p["mark"] < target:
+                raise ValueError(f"Need stop < last price ({p['mark']:.2f}) < target")
+            p.update(stop=float(stop),target=float(target))
+            db.execute("UPDATE positions SET data=? WHERE symbol=?",(json.dumps(p),symbol))
+            self.event(db,now,"ManualModify",symbol,{"actor":actor,"stop":stop,"target":target})
+            return p
 
     def breakers(self,db,now):
         positions,closed,cash,nav = self.account(db)
@@ -191,6 +219,8 @@ class Ledger:
             if not veto:
                 cap = min(nav*limits["risk_fraction"]/(price-stop),nav*limits["position_cap"]/price,
                           market["adv"]*limits["participation"]/price,cash/price)
+                if proposal.get("manual_inr"):             # an operator's amount can only shrink the risk-capped size
+                    cap = min(cap,proposal["manual_inr"]/price)
                 qty = math.floor(max(0,cap)*min(1,max(0,market["multiplier"])))
                 while qty and qty*price+charges_inr(product,"BUY",price,qty)["total"]>cash:
                     qty -= 1

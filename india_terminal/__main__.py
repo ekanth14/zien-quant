@@ -49,6 +49,15 @@ def setup():
 
 
 UNIVERSE_WORKER = None
+DISCOVERY = {"d": None}
+
+
+def discovery():
+    """Strategy discovery (india_terminal/discovery.py), refused while the halt latch is engaged."""
+    if DISCOVERY["d"] is None:
+        from .discovery import Discovery
+        DISCOVERY["d"] = Discovery(halted=lambda: bool(Ledger().controls()["halted"]))
+    return DISCOVERY["d"]
 
 
 def universe_job():
@@ -126,17 +135,25 @@ class Handler(BaseHTTPRequestHandler):
         with MUTEX:
             return bool(token and SESSIONS.get(token.value,0)>time.monotonic())
 
-    def password_ok(self,password):
+    @staticmethod
+    def password_locked():
+        """Five wrong passwords within a minute lock every password check for the rest of that minute."""
         with MUTEX:
             now = time.monotonic()
             while ATTEMPTS and ATTEMPTS[0]<now-60:
                 ATTEMPTS.popleft()
-            if len(ATTEMPTS)>=5:
-                return False
-            ATTEMPTS.append(now)
+            return len(ATTEMPTS)>=5
+
+    def password_ok(self,password):
+        if self.password_locked():
+            return False
         with self.server.ledger.tx() as db:
             row = db.execute("SELECT hash FROM admins WHERE id=1").fetchone()
-        return bool(row and isinstance(password,str) and verify_password(password,row[0]))
+        ok = bool(row and isinstance(password,str) and verify_password(password,row[0]))
+        if not ok:                                  # only failures count towards the lockout
+            with MUTEX:
+                ATTEMPTS.append(time.monotonic())
+        return ok
 
     def do_GET(self):
         if not self.host_ok():
@@ -197,6 +214,19 @@ class Handler(BaseHTTPRequestHandler):
                             "sources":CONFIG["sources"],"live":"Locked","model_mode":"Shadow unless worker enforcement is enabled",
                             "device":{"system":platform.system(),"python":platform.python_version(),"cpus":os.cpu_count()},
                             "risk":CONFIG["risk"],"last_quote":max((q["stamp"] for q in service.read("quotes.json",{}).values()),default=None)}
+            elif path=="/api/live/controls":
+                ctrl = ledger.controls()
+                watch = service.read("watchlist.json",{})
+                response = {"paused":bool(service.read("entries.json",{}).get("paused")),"pinned":watch.get("pinned",[]),
+                            "picks":watch.get("picks",5),"running":bool(ctrl["running"]),"halted":bool(ctrl["halted"])}
+            elif path.startswith("/api/live/commands/"):
+                from .commands import CommandQueue
+                cmd = CommandQueue().get(int(path.rsplit("/",1)[1]))
+                if not cmd:
+                    return self.send(404,{"error":"Unknown command"})
+                response = {k:cmd[k] for k in ("id","kind","status","result","created_at","done_at")}
+            elif path=="/api/lab/discovery":
+                response = discovery().status()
             elif path=="/api/flows":
                 from . import flows
                 response = flows.history()
@@ -249,6 +279,8 @@ class Handler(BaseHTTPRequestHandler):
             path,now = urlsplit(self.path).path,datetime.now(IST)
             ledger = self.server.ledger
             if path=="/api/login":
+                if self.password_locked():
+                    return self.send(429,{"error":"Too many wrong passwords; wait a minute"})
                 if not self.password_ok(body.get("password")):
                     return self.send(401,{"error":"Sign-in failed. New installation? Run python -m india_terminal setup locally."})
                 token = secrets.token_urlsafe(32)
@@ -277,6 +309,63 @@ class Handler(BaseHTTPRequestHandler):
                     ledger.control(action,now)
                 else:
                     raise ValueError("Unknown action")
+            elif path in ("/api/live/manual","/api/live/position","/api/live/bot","/api/live/stocks"):
+                # Live controls: administrator session AND the password typed again for every action (paper only).
+                if self.password_locked():
+                    return self.send(429,{"error":"Too many wrong passwords; wait a minute"})
+                if not self.password_ok(body.get("password")):
+                    return self.send(401,{"error":"Wrong administrator password"})
+                ctrl = ledger.controls()
+                listed = {r["symbol"] for r in service.markets() if r["series"]=="EQ"}
+                if path=="/api/live/manual":
+                    sym = str(body.get("symbol","")).strip().upper()
+                    inr,stop,target = float(body["inr"]),float(body["stop_pct"])/100,float(body["target_pct"])/100
+                    product = body.get("product","CNC")
+                    if sym not in listed:
+                        raise ValueError(f"{sym or 'symbol'} is not a listed NSE EQ stock")
+                    if not (1000<=inr<=1e7 and .005<=stop<=.2 and .002<=target<=1 and product in ("CNC","MIS")):
+                        raise ValueError("Amount Rs 1,000 - 1 crore, stop 0.5-20 %, target 0.2-100 %, product CNC or MIS")
+                    if ctrl["halted"] or not ctrl["running"]:
+                        return self.send(409,{"error":"Start the paper fleet first (and release any halt): it places the order"})
+                    from .commands import CommandQueue
+                    cid = CommandQueue().submit("MANUAL_BUY",{"symbol":sym,"inr":inr,"stop_pct":stop,"target_pct":target,"product":product},"admin")
+                    return self.send(202,{"ok":True,"command_id":cid})
+                if path=="/api/live/position":
+                    sym = str(body.get("symbol","")).strip().upper()
+                    if body.get("action")=="modify":
+                        pos = ledger.modify(sym,float(body["stop"]),float(body["target"]),now,"admin")
+                        return self.send(200,{"ok":True,"stop":pos["stop"],"target":pos["target"]})
+                    if body.get("action")!="close":
+                        raise ValueError("Unknown position action")
+                    if not ctrl["running"]:
+                        return self.send(409,{"error":"The paper fleet is not running, so it cannot price the close"})
+                    from .commands import CommandQueue
+                    return self.send(202,{"ok":True,"command_id":CommandQueue().submit("CLOSE",{"symbol":sym},"admin")})
+                if path=="/api/live/bot":
+                    paused = body.get("action")=="pause"
+                    if body.get("action") not in ("pause","resume"):
+                        raise ValueError("Unknown bot action")
+                    service.write("entries.json",{"paused":paused,"at":time.time(),"by":"admin"})
+                    return self.send(200,{"ok":True,"paused":paused})
+                pinned = list(dict.fromkeys(str(x).strip().upper() for x in body.get("pinned",[]) if str(x).strip()))
+                bad = [x for x in pinned if x not in listed]
+                if bad or len(pinned)>25:
+                    raise ValueError("Not listed NSE EQ: "+", ".join(bad[:5]) if bad else "At most 25 pinned stocks")
+                picks = int(body.get("picks",5))
+                if not 0<=picks<=20:
+                    raise ValueError("Scanner picks must be 0-20")
+                service.write("watchlist.json",{"pinned":pinned,"picks":picks,"at":time.time()})
+                return self.send(200,{"ok":True,"pinned":pinned,"picks":picks,"note":"Used from the next fleet rotation"})
+            elif path in ("/api/lab/discovery/run","/api/lab/discovery/schedule","/api/lab/discovery/remove"):
+                if path.endswith("/run"):
+                    res = discovery().start("manual","admin")
+                    return self.send(202 if res["started"] else 409,res)
+                if path.endswith("/schedule"):
+                    return self.send(200,{"schedule":discovery().set_schedule(bool(body.get("enabled")))})
+                sid = str(body.get("id",""))
+                if not (len(sid)==10 and sid.isalnum()):
+                    raise ValueError("Invalid rule id")
+                return self.send(200,{"removed":sid}) if discovery().remove(sid) else self.send(404,{"error":"Rule not found"})
             elif path=="/api/universe":
                 universe_job()
                 return self.send(202,{"ok":True,"note":"Universe refresh started (NSE reports, then bar backfill)"})
@@ -338,6 +427,8 @@ def main():
     else:
         if os.environ.get("INDIA_UNIVERSE_SCHEDULER","1")!="0":
             universe_scheduler()
+        if os.environ.get("INDIA_DISCOVERY_SCHEDULER","1")!="0":
+            discovery().scheduler()    # a discovery run every 3 days (when enabled); first check 5 min after start
         with make_server(args.port,Ledger()) as server:
             print(f"India stock terminal http://127.0.0.1:{server.server_port}",flush=True)
             server.serve_forever()

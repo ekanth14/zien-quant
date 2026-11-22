@@ -69,7 +69,12 @@ class Fleet:
         if slot == self.last_scan:
             return
         await asyncio.to_thread(observations.refresh,self.broker,now)
-        self.selected = (await asyncio.to_thread(service.scan))["picks"]
+        scan = await asyncio.to_thread(service.scan)
+        watch = service.read("watchlist.json",{})
+        eligible = [r for r in scan["rows"] if not r["reasons"]]
+        pinned = [r for r in scan["rows"] if r["symbol"] in watch.get("pinned",[])]   # risk still vetoes ineligible ones
+        picks = max(0,min(20,int(watch.get("picks",5))))
+        self.selected = list({r["symbol"]:r for r in eligible[:picks]+pinned}.values())
         self.last_scan = slot
         next_slot = 560+75*(slot[1]+1)
         next_scan = now.replace(hour=next_slot//60,minute=next_slot%60,second=0,microsecond=0) if next_slot<=870 else None
@@ -151,6 +156,9 @@ class Fleet:
     async def intent(self,e):
         with self.ledger.tx() as db:
             self.ledger.event(db,self.clock(),"Signal",e.symbol,{"strategy":e.values["strategy"]})
+            if service.read("entries.json",{}).get("paused"):
+                self.ledger.event(db,self.clock(),"EntryPaused",e.symbol,{"strategy":e.values["strategy"]})
+                return
             key = f"{e.symbol}:{e.values['bars'][-1]['t']}"
             if db.execute("SELECT 1 FROM seen WHERE key=?",(key,)).fetchone():
                 return
@@ -212,10 +220,85 @@ def vix_multiplier(vix):
     return .25
 
 
+# Exchange controls a manual order must still pass; scanner policy reasons (regime, history) are the operator's call.
+MANUAL_POLICY_REASONS = {"risk_off","regime_unavailable","insufficient_history"}
+
+
+async def operator_commands(fleet):
+    """Run dashboard commands (manual buy / close) through the paper ledger's own checks."""
+    from .commands import CommandQueue
+    queue = CommandQueue()
+    for cmd in await asyncio.to_thread(queue.pending):
+        if not queue.claim(cmd["id"]):
+            continue                                       # already taken: never execute twice
+        try:
+            result = await (manual_buy if cmd["kind"]=="MANUAL_BUY" else manual_close)(fleet,cmd)
+            queue.mark(cmd["id"],"DONE" if result.startswith(("Bought","Closed")) else "FAILED",result)
+        except (ValueError,KeyError,TypeError,OSError) as exc:
+            queue.mark(cmd["id"],"FAILED",str(exc)[:200])
+        with fleet.ledger.tx() as db:
+            fleet.ledger.event(db,fleet.clock(),"OperatorCommand",cmd["payload"].get("symbol",""),
+                               {"id":cmd["id"],"kind":cmd["kind"],"actor":cmd["actor"],"status":queue.get(cmd["id"])["status"]})
+
+
+async def manual_buy(fleet,cmd):
+    p, now = cmd["payload"], fleet.clock()
+    symbol = p["symbol"]
+    ticker = "NSE:"+symbol+"-EQ"
+    quote = (await asyncio.to_thread(fleet.broker.quotes,[ticker])).get(ticker)
+    if not quote or not 0<=now.timestamp()-quote["stamp"]<=30:
+        return "No fresh broker quote (needs the session open and a real-time provider)"
+    depth = await asyncio.to_thread(fleet.broker.depth,ticker)
+    scan = service.scan_cached() or await asyncio.to_thread(service.scan)
+    row = next((r for r in scan["rows"] if r["symbol"]==symbol),None)
+    if row is None:
+        return f"{symbol} is not in the scanner universe"
+    price = depth["ask"]
+    product = p.get("product","CNC")
+    if product=="MIS":
+        hour,minute = map(int,CONFIG["calendar"]["mis_flat"].split(":"))
+        expiry = now.replace(hour=hour,minute=minute,second=0,microsecond=0)
+    else:
+        expiry = now+timedelta(days=365)                   # manual delivery trades have no time stop
+    proposal = dict(symbol=symbol,entry=price,stop=price*(1-p["stop_pct"]),target=price*(1+p["target_pct"]),product=product,
+                    expires=expiry.isoformat(),tier=row.get("tier") or "MANUAL",strategy="manual",confidence=1.0,
+                    features={"multiplier":1.0},bar_time=f"manual-{cmd['id']}",manual_inr=float(p["inr"]))
+    snap = service.read("controls.json",{})
+    controls = snap.get("symbols",{}).get(symbol,{})
+    reasons = [r for r in row["reasons"] if r not in MANUAL_POLICY_REASONS]
+    if controls.get("surveillance") is not False or controls.get("circuit_locked") is not False:
+        reasons.append("RECHECK_MARKET")
+    held = [x["symbol"] for x in fleet.ledger.report()["positions"]]
+    market = {**depth,"fresh":snap.get("session_date")==now.date().isoformat(),"exclusions":reasons,
+              "halted":await asyncio.to_thread(fleet.broker.halted),"sector":row.get("sector"),
+              "max_correlation":observations.max_correlation(symbol,held),
+              "multiplier":vix_multiplier(snap.get("regime",{}).get("vix")),"adv":math.exp(row.get("log_turnover") or 0)}
+    decision = {"verdict":"APPROVE","conviction":10,"manual":True,"actor":cmd["actor"],
+                "bull":"Manual operator order","bear":"","risk":"Manual: LLM debate skipped by the operator"}
+    result = fleet.ledger.entry(proposal,decision,market,now)
+    if result!="APPROVED":
+        return "Risk limits refused the order: "+result
+    pos = next(x for x in fleet.ledger.report()["positions"] if x["symbol"]==symbol)
+    return f"Bought {pos['qty']} {symbol} @ {price:.2f} ({product}, paper)"
+
+
+async def manual_close(fleet,cmd):
+    symbol = cmd["payload"]["symbol"]
+    ticker = "NSE:"+symbol+"-EQ"
+    depth = await asyncio.to_thread(fleet.broker.depth,ticker)
+    await asyncio.to_thread(fleet.ledger.close_now,symbol,depth["bid"],fleet.clock(),"manual_close",cmd["actor"])
+    return f"Closed {symbol} @ {depth['bid']:.2f} (paper)"
+
+
 async def run(broker,ledger):
     fleet = Fleet(ledger,broker)
     while ledger.controls()["running"]:
         await fleet.bus.send(Event("Heartbeat","",{}))
+        try:
+            await operator_commands(fleet)
+        except Exception as exc:                          # a bad command never stops the fleet
+            with ledger.tx() as db:
+                ledger.event(db,fleet.clock(),"SystemAlert",detail={"reason":"command "+type(exc).__name__})
         if session(fleet.clock())["status"]=="Open":
             try:
                 await fleet.bus.send(Event("Rotation","",{}))
