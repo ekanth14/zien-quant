@@ -1,0 +1,265 @@
+"""Launch locally with python -m india_terminal. Broker operations run in a child."""
+import argparse
+from collections import deque
+from datetime import date, datetime
+from functools import lru_cache
+from getpass import getpass
+from http.cookies import SimpleCookie
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import mimetypes
+import os
+import platform
+from pathlib import Path
+import re
+import secrets
+import subprocess
+import sys
+import threading
+import time
+from urllib.parse import parse_qs,urlsplit
+from .passwords import hash_password, verify_password
+from . import paperbots, portfolio_replay, service
+from .ledger import Ledger
+from .market import CONFIG, INTERVALS, IST, ROOT, next_session_event, session
+
+PAGES = {"/","/markets","/scanner","/lab","/bots","/system","/pnl"}
+ASSETS = Path(__file__).with_name("static")
+MUTEX = threading.RLock()
+LAB_LOCK = threading.Lock()
+SESSIONS = {}
+ATTEMPTS = deque()
+WORKER = None
+
+
+def setup():
+    ledger = Ledger()
+    with ledger.tx() as db:
+        if db.execute("SELECT id FROM admins").fetchone():
+            raise ValueError("The India terminal already has an administrator")
+    password = getpass("Choose your India terminal administrator password (at least 12 characters): ")
+    if len(password)<12 or password!=getpass("Repeat password: "):
+        raise ValueError("Password too short or entries differ")
+    with ledger.tx() as db:
+        db.execute("INSERT INTO admins VALUES(1,?)",(hash_password(password),))
+    print("India terminal administrator created.")
+
+
+def jobs(mode,launch):
+    global WORKER
+    with MUTEX:
+        if WORKER is not None and WORKER.poll() is None:
+            raise ValueError("The worker is already running")
+        service.write("startup.json",{"running":True,"checks":[],"time":time.time(),"verdict":"Starting checks"})
+        cmd = [sys.executable,"-m","india_terminal","check","--mode",mode]
+        if launch:
+            cmd.append("--launch")
+        WORKER = subprocess.Popen(cmd,cwd=ROOT,stdin=subprocess.DEVNULL,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+
+
+@lru_cache(maxsize=8)
+def lab_result(symbol,interval,product,bucket):
+    return service.research(symbol,interval,product)
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "ZienIndia/1"
+    def log_message(self,*args):
+        pass
+
+    def send(self,status,body,mime="application/json",cookie=None):
+        raw = body if isinstance(body,bytes) else json.dumps(body,allow_nan=False).encode()
+        self.send_response(status)
+        self.send_header("Content-Type",mime)
+        self.send_header("Content-Length",str(len(raw)))
+        self.send_header("Cache-Control","no-store")
+        self.send_header("X-Content-Type-Options","nosniff")
+        self.send_header("Referrer-Policy","no-referrer")
+        self.send_header("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+        if cookie:
+            self.send_header("Set-Cookie",cookie)
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def host_ok(self):
+        port = self.server.server_port
+        return self.headers.get("Host") in (f"127.0.0.1:{port}",f"localhost:{port}")
+
+    def signed(self):
+        cookie = SimpleCookie()
+        cookie.load(self.headers.get("Cookie",""))
+        token = cookie.get("india_session")
+        with MUTEX:
+            return bool(token and SESSIONS.get(token.value,0)>time.monotonic())
+
+    def password_ok(self,password):
+        with MUTEX:
+            now = time.monotonic()
+            while ATTEMPTS and ATTEMPTS[0]<now-60:
+                ATTEMPTS.popleft()
+            if len(ATTEMPTS)>=5:
+                return False
+            ATTEMPTS.append(now)
+        with self.server.ledger.tx() as db:
+            row = db.execute("SELECT hash FROM admins WHERE id=1").fetchone()
+        return bool(row and isinstance(password,str) and verify_password(password,row[0]))
+
+    def do_GET(self):
+        if not self.host_ok():
+            return self.send(403,{"error":"Loopback host required"})
+        url = urlsplit(self.path)
+        path = url.path.rstrip("/") or "/"
+        if path in PAGES or path in ("/terminal.css","/terminal.js","/emblem.png"):
+            name = "terminal.html" if path in PAGES else path[1:]
+            return self.send(200,(ASSETS/name).read_bytes(),mimetypes.guess_type(name)[0] or "text/plain")
+        args = {k:v[-1] for k,v in parse_qs(url.query).items()}
+        symbol = args.get("symbol","BPCL").upper()
+        interval = args.get("interval","1d")
+        if not re.fullmatch(r"[A-Z0-9&-]{1,24}",symbol) or interval not in INTERVALS:
+            return self.send(400,{"error":"Invalid symbol or interval"})
+        ledger = self.server.ledger
+        try:
+            if path=="/api/status":
+                ctrl = ledger.controls()
+                now = datetime.now(IST)
+                response = {"mode":ctrl["mode"],"running":bool(ctrl["running"]),"halted":bool(ctrl["halted"]),
+                            "reason":ctrl["reason"],"session":session(now),"next_event":next_session_event(now),"authenticated":self.signed()}
+            elif path=="/api/desk":
+                response = {**service.desk(symbol,interval),"fleet":service.read("fleet.json",{})}
+            elif path=="/api/markets":
+                response = {"rows":[r for r in service.markets() if r["series"]=="EQ"]}
+            elif path=="/api/scanner":
+                ctrl = ledger.controls()
+                response = {**service.scan(),"mode":ctrl["mode"],"running":bool(ctrl["running"]),
+                            "rotation":service.read("rotation.json",{})}
+            elif path=="/api/lab":
+                if not LAB_LOCK.acquire(blocking=False):
+                    return self.send(409,{"error":"Strategy Lab is already running"})
+                try:
+                    response = lab_result(symbol,interval,args.get("product","CNC"),int(time.time()//900))
+                finally:
+                    LAB_LOCK.release()
+            elif path=="/api/portfolio-replay":
+                defaults = portfolio_replay.defaults()
+                if not args:
+                    return self.send(200,defaults)
+                symbols = tuple(dict.fromkeys(s.strip().upper() for s in args.get("symbols","").split(",")))
+                if not 2<=len(symbols)<=12 or any(not re.fullmatch(r"[A-Z0-9&-]{1,24}",s) for s in symbols):
+                    raise ValueError("Enter 2 to 12 NSE symbols separated by commas")
+                response = service.replay_portfolio(
+                    symbols,args.get("model","momentum"),date.fromisoformat(args.get("start",defaults["start"])),
+                    date.fromisoformat(args.get("end") or datetime.now(IST).date().isoformat()),
+                    float(args.get("capital",defaults["capital"])),int(args.get("stress",1)))
+            elif path=="/api/system":
+                startup = service.read("startup.json",{"verdict":"Checks have not run","checks":[]})
+                if startup.get("running") and (WORKER is None or WORKER.poll() is not None):
+                    startup = {**startup,"running":False,"verdict":"Worker interrupted. Run checks again."}
+                response = {"startup":startup,"fleet":service.read("fleet.json",{}),"calendar":CONFIG["calendar"],
+                            "sources":CONFIG["sources"],"live":"Locked","model_mode":"Shadow unless worker enforcement is enabled",
+                            "device":{"system":platform.system(),"python":platform.python_version(),"cpus":os.cpu_count()},
+                            "risk":CONFIG["risk"],"last_quote":max((q["stamp"] for q in service.read("quotes.json",{}).values()),default=None)}
+            elif path in ("/api/pnl","/api/bots"):
+                if not self.signed():
+                    return self.send(401,{"error":"Sign in to view your paper account"})
+                response = ledger.report() if path=="/api/pnl" else {"rows":paperbots.snapshot(ledger)}
+            else:
+                return self.send(404,{"error":"Unknown route"})
+            self.send(200,response)
+        except (ValueError,KeyError) as exc:
+            self.send(422,{"error":str(exc)[:200]})
+        except (BrokenPipeError,ConnectionResetError):
+            return
+        except Exception:
+            self.send(500,{"error":"Local data could not be processed"})
+
+    def do_POST(self):
+        if not self.host_ok() or self.headers.get("Origin")!="http://"+self.headers.get("Host","") or self.headers.get_content_type()!="application/json":
+            return self.send(403,{"error":"Use the local terminal"})
+        try:
+            size = int(self.headers.get("Content-Length","0"))
+            if not 1<=size<=8192:
+                return self.send(400,{"error":"Invalid payload size"})
+            body = json.loads(self.rfile.read(size))
+            if not isinstance(body,dict):
+                raise ValueError("JSON object required")
+            path,now = urlsplit(self.path).path,datetime.now(IST)
+            ledger = self.server.ledger
+            if path=="/api/login":
+                if not self.password_ok(body.get("password")):
+                    return self.send(401,{"error":"Sign-in failed. New installation? Run python -m india_terminal setup locally."})
+                token = secrets.token_urlsafe(32)
+                with MUTEX:
+                    for k in [k for k,v in SESSIONS.items() if v<=time.monotonic()]:
+                        del SESSIONS[k]
+                    SESSIONS[token] = time.monotonic()+3600
+                return self.send(200,{"ok":True},cookie=f"india_session={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=3600")
+            if not self.signed():
+                return self.send(401,{"error":"Administrator sign-in required"})
+            if path=="/api/logout":
+                cookie = SimpleCookie(self.headers.get("Cookie",""))
+                with MUTEX:
+                    SESSIONS.pop(cookie["india_session"].value,None)
+                return self.send(200,{"ok":True},cookie="india_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0")
+            if path=="/api/control":
+                action = body.get("action")
+                if action=="release" and not self.password_ok(body.get("password")):
+                    return self.send(403,{"error":"Administrator password required to release the halt"})
+                if action in ("check","start"):
+                    mode = body.get("mode","PAPER")
+                    if mode not in ("PAPER","OBSERVE"):
+                        raise ValueError("Live order routing is locked")
+                    jobs(mode,action=="start")
+                elif action in ("halt","release","stop"):
+                    ledger.control(action,now)
+                else:
+                    raise ValueError("Unknown action")
+            elif path=="/api/bots":
+                symbol = str(body.get("symbol","")).upper()
+                row = next((r for r in service.markets() if r["symbol"]==symbol and r["series"]=="EQ"),None)
+                if not row:
+                    raise ValueError("Choose a listed NSE EQ instrument")
+                eligible = any(r["symbol"]==symbol and not r["reasons"] for r in service.scan()["rows"]) if body["kind"]=="GRID" else False
+                paperbots.create(ledger,symbol,body["kind"],float(body["budget"]),float(body["step"]),now,eligible)
+            else:
+                return self.send(404,{"error":"Unknown route"})
+            self.send(200,{"ok":True})
+        except (ValueError,KeyError,TypeError) as exc:
+            self.send(400,{"error":str(exc)[:160]})
+
+
+def make_server(port, ledger):
+    # Load native numeric libraries on the main thread before accepting concurrent requests on Windows.
+    from . import lab
+    server = ThreadingHTTPServer(("127.0.0.1",port),Handler)
+    server.ledger = ledger
+    return server
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("command",nargs="?",default="serve",choices=["serve","setup","check","sync"])
+    parser.add_argument("--port",type=int,default=8900)
+    parser.add_argument("--symbol",default="BPCL")
+    parser.add_argument("--mode",choices=["PAPER","OBSERVE"],default="PAPER")
+    parser.add_argument("--launch",action="store_true",help=argparse.SUPPRESS)
+    parser.add_argument("--defer-broker",action="store_true",help="Check the local systems without contacting FYERS")
+    args = parser.parse_args()
+    if args.command=="setup":
+        setup()
+    elif args.command=="check":
+        from .startup import check_all
+        print(check_all(args.mode,args.launch,defer_broker=args.defer_broker)["verdict"])
+    elif args.command=="sync":
+        from .broker import Fyers
+        broker = Fyers()
+        broker.status()
+        for tf,days in ((5,30),(15,90),(60,180),(1440,1000)):
+            print(tf,len(broker.history(args.symbol,tf,days)))
+    else:
+        with make_server(args.port,Ledger()) as server:
+            print(f"India stock terminal http://127.0.0.1:{server.server_port}",flush=True)
+            server.serve_forever()
+
+
+if __name__=="__main__":
+    main()

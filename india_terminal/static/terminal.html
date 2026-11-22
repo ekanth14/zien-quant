@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="en-IN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Zien India · Stock terminal</title><link rel="icon" href="/emblem.png"><link rel="stylesheet" href="/terminal.css"><script defer src="/terminal.js"></script></head>
+<body><header><div class="brand"><img src="/emblem.png" alt=""><strong>ZIEN</strong><span>India terminal</span></div><button id="account">Sign in</button></header>
+<div class="strip"><nav aria-label="Terminal pages"><a href="/">Desk</a><a href="/markets">Markets</a><a href="/scanner">Scanner</a><a href="/lab">Strategy Lab</a><a href="/bots">Bots</a><a href="/system">System</a><a href="/pnl">P&amp;L</a></nav><div class="chips"><span id="mode">PAPER</span><a id="halt" href="/system">Checking halt</a><span id="session">Checking exchange</span><span id="countdown"></span><time id="clock"></time><button id="units" title="Switch currency display">₹ L / Cr</button></div></div>
+<main><div class="heading"><h1 id="title">Desk</h1><div id="tools"></div></div><div id="notice" role="status"></div><div id="content" aria-live="polite">Loading terminal…</div></main>
+<footer>Zien India <span>Paper money only · Live locked</span></footer>
+<dialog id="signin"><form id="authform"><h2>Administrator sign-in</h2><label>Password<input id="password" type="password" autocomplete="current-password" required></label><p>First use? Create the local administrator with <code>python -m india_terminal setup</code>.</p><p id="autherror" role="alert"></p><button type="button" id="cancel">Cancel</button> <button class="primary">Sign in</button></form></dialog>
+</body></html>

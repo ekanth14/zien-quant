@@ -1,0 +1,115 @@
+"""Run readiness checks in the isolated worker before a paper launch."""
+import asyncio
+import time
+from datetime import datetime
+from . import models, service, sidecar
+from .broker import Fyers
+from .fleet import run
+from .ledger import Ledger
+from .market import IST, session
+
+
+def check_all(mode="PAPER",launch=False,broker=None,ledger=None,defer_broker=False):
+    broker = None if defer_broker else broker or Fyers()
+    ledger = ledger or Ledger()
+    checks = []
+    def check(group,name,fn,critical=True):
+        start = time.monotonic()
+        if defer_broker and name in ("Session","Quote","Historical candles","Depth","Exchange controls"):
+            checks.append(dict(group=group,name=name,status="skipped",detail="Broker verification deferred",latency_ms=0))
+            return False
+        try:
+            value = fn()
+            if not value:
+                raise ValueError("Required evidence unavailable")
+            detail,status = str(value),"ok"
+        except Exception as exc:
+            detail,status = str(exc) if isinstance(exc,ValueError) else type(exc).__name__,"fail" if critical else "warn"
+        checks.append(dict(group=group,name=name,status=status,detail=detail[:200],latency_ms=round(1000*(time.monotonic()-start))))
+        service.write("startup.json",{"running":True,"checks":checks,"time":time.time(),"verdict":"Checking"})
+        return status=="ok"
+    now = datetime.now(IST)
+    with ledger.tx() as db:
+        generation = db.execute("SELECT coalesce(max(id),0) FROM events WHERE kind IN ('HALT','STOP','RELEASE')").fetchone()[0]
+    check("Safety","Master halt",lambda:not ledger.controls()["halted"])
+    check("Safety","Risk governor",lambda:ledger.controls()["mode"] in ("OBSERVE","PAPER"))
+    broker_ok = check("Broker","Session",lambda:broker.status())
+    check("Broker","Instruments",lambda:len(service.markets()) or None)
+    check("Broker","Exchange calendar",lambda:session(now)["status"] if session(now)["status"]!="Calendar unavailable" else None)
+    ticker = "NSE:RELIANCE-EQ"
+    def quote():
+        q = broker.quotes([ticker])[ticker]
+        if session(now)["status"]=="Open" and not 0<=time.time()-q["stamp"]<=30:
+            raise ValueError("Provider quote is stale")
+        cached = service.read("quotes.json",{})
+        cached["RELIANCE"] = q
+        service.write("quotes.json",cached)
+        return "FYERS · "+datetime.fromtimestamp(q["stamp"],IST).isoformat()
+    check("Data","Quote",quote)
+    check("Data","Historical candles",lambda:len(broker.history("RELIANCE",15,10)) or None)
+    check("Data","Depth",lambda:broker.depth(ticker)["bid"])
+    def controls():
+        if broker_ok:
+            from .controls import refresh
+            refresh(broker,now)
+        snapshot = service.read("controls.json",{})
+        today = now.date() if session(now)["status"]=="Open" else service.scanner.last_close_date(now)
+        if not today or snapshot.get("session_date")!=today.isoformat() or snapshot.get("market_halt") is not False:
+            raise ValueError("Current NSE surveillance, circuit and market-halt controls required")
+        if not any(row.get("surveillance") is False and row.get("circuit_locked") is not None
+                   for row in snapshot.get("symbols",{}).values()) or not snapshot.get("regime"):
+            raise ValueError("Scanner reference data incomplete")
+        return f"{len(snapshot['symbols'])} instruments"
+    check("Data","Exchange controls",controls)
+    check("Data","Scanner",lambda:len(service.scan()["rows"]) or None)
+    check("Models","Rule desk",lambda:service.desk("BPCL","1d")["score"] is not None,False)
+    check("Models","Promoted strategies",lambda:str(sum(len(v["strategies"]) for v in service.read("promoted_strategies.json",{}).values()))+" promoted",False)
+    def classifiers():
+        sidecar.start()
+        result = models.meta({"purpose":"readiness probe","product":"MIS","symbol":"RELIANCE",
+                              "entry":100,"stop":99,"target":102,"horizon":"one session"},timeout=240)
+        if result["errors"] or result["quality"] is None:
+            raise ValueError("Missing classifier decisions: "+", ".join(result["errors"]))
+        return f"THX-02 {result['thx02_p']:.3f}, Laya {result['laya_p']:.3f}"
+    check("Models","THX-02 and Laya",classifiers,False)
+    names = []
+    def discover():
+        names.extend(models.chat_models())
+        return ", ".join(names) or None
+    check("LLMs","Ollama",discover)
+    for name in names:
+        def ping(model=name):
+            import json
+            r = models.local_json(11434,"/api/chat",{"model":model,"format":"json","stream":False,"think":False,
+                "messages":[{"role":"user","content":'Return only {"ready":true}'}]},timeout=45)
+            return json.loads(r["message"]["content"]).get("ready") is True
+        check("LLMs",name,ping,False)
+    def debate_check():
+        # A reasoned rejection of this deliberately incomplete proposal is a successful readiness test.
+        reply = models.debate({"purpose":"readiness probe","symbol":"RELIANCE","data":"insufficient"})
+        return reply.get("model")
+    check("LLMs","Full debate",debate_check)
+    failures = [c["name"] for c in checks if c["status"]=="fail"]
+    if defer_broker:
+        failures.append("FYERS verification pending")
+    if launch and not failures:
+        with ledger.tx() as db:
+            latest = db.execute("SELECT coalesce(max(id),0) FROM events WHERE kind IN ('HALT','STOP','RELEASE')").fetchone()[0]
+        if generation!=latest:
+            failures.append("Operator changed controls during startup")
+        else:
+            try:
+                ledger.control("start",datetime.now(IST),mode=mode,expected_generation=generation)
+            except ValueError as exc:
+                failures.append(str(exc))
+    verdict = "NOT on board · "+", ".join(failures) if failures else "Partly on board" if any(c["status"]=="warn" for c in checks) else f"All {len(checks)} checks passed"
+    checks.append(dict(group="Launch",name="Paper fleet",status="ok" if launch and not failures else "skipped",
+                       detail="Started" if launch and not failures else "No launch",latency_ms=0))
+    result = {"running":False,"checks":checks,"verdict":verdict,"time":time.time(),"failed":failures}
+    service.write("startup.json",result)
+    if launch and not failures:
+        try:
+            asyncio.run(run(broker,ledger))
+        finally:
+            ledger.control("stop",datetime.now(IST))
+    return result

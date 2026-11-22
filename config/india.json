@@ -1,0 +1,108 @@
+{
+  "sources": {
+    "charges": "https://fyers.in/charges-list",
+    "dp": "https://support.fyers.in/portal/en/kb/articles/how-are-dp-charges-levied-in-fyers",
+    "calendar": "https://archives.nseindia.com/content/circulars/CMTR71775.pdf",
+    "muhurat": "https://archives.nseindia.com/content/circulars/CMTR76941.pdf",
+    "cas": "https://www.nseindia.com/static/products-services/closing-auction-session",
+    "tax": "https://www.incometaxindia.gov.in/en/sale-of-shares"
+  },
+  "calendar": {
+    "years": [
+      2026
+    ],
+    "holidays": [
+      "2026-01-15",
+      "2026-01-26",
+      "2026-03-03",
+      "2026-03-26",
+      "2026-03-31",
+      "2026-04-03",
+      "2026-04-14",
+      "2026-05-01",
+      "2026-05-28",
+      "2026-06-26",
+      "2026-09-14",
+      "2026-10-02",
+      "2026-10-20",
+      "2026-11-10",
+      "2026-11-24",
+      "2026-12-25"
+    ],
+    "regular": [
+      "09:00",
+      "09:15",
+      "15:30"
+    ],
+    "special": {
+      "2026-11-08": [
+        "14:05",
+        "14:20",
+        "15:30"
+      ]
+    },
+    "cas_close": "15:15",
+    "cas_from": "2026-08-03",
+    "mis_cutoff": "14:45",
+    "mis_flat": "15:00"
+  },
+  "fees": {
+    "CNC": {
+      "brokerage": 0.003,
+      "stt_buy": 0.001,
+      "stt_sell": 0.001,
+      "stamp": 0.00015
+    },
+    "MIS": {
+      "brokerage": 0.0003,
+      "stt_buy": 0,
+      "stt_sell": 0.00025,
+      "stamp": 0.00003
+    },
+    "brokerage_cap": 20,
+    "dp": 12.5,
+    "exchange": 0.000030699,
+    "sebi": 0.000001,
+    "ipft": 1e-9,
+    "gst": 0.18
+  },
+  "tax": {
+    "stcg": 0.2,
+    "ltcg": 0.125,
+    "ltcg_exemption": 125000
+  },
+  "risk": {
+    "initial_nav": 1000000,
+    "risk_fraction": 0.005,
+    "position_cap": 0.15,
+    "participation": 0.01,
+    "daily_cap": 8,
+    "open_cap": 4,
+    "sector_cap": 2,
+    "loss_limit": 0.02,
+    "drawdown_limit": 0.1,
+    "stop_floor": 0.006
+  },
+  "scanner": {
+    "min_turnover": 250000000,
+    "min_price": 50,
+    "max_spread": 0.001,
+    "min_depth": 500000,
+    "vix": 20,
+    "breadth": 0.5,
+    "exclude": []
+  },
+  "research_execution": {
+    "volume_window": 20,
+    "max_volume_share": 0.01,
+    "base_bps": 5,
+    "volume_impact": 0.25
+  },
+  "bars_per_year": {
+    "5m": 18600,
+    "15m": 6200,
+    "1h": 1736,
+    "1d": 248,
+    "1wk": 52
+  }
+}
