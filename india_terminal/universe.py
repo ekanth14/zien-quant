@@ -225,13 +225,112 @@ def backfill(provider, daily_days: int = 2000, intraday_days: int = 55, limit: O
     return state
 
 
+FYERS_INTRADAY_DAYS = 360     # FYERS serves intraday (minute) history for a rolling ~1 year (measured Nov 2026)
+
+
+def backfill_intraday(provider, top: int = 100, tf: int = 15, since: Optional[date] = None,
+                      progress: Callable[[Dict], None] = lambda d: service.write("backfill_intraday.json", d),
+                      pause: float = 0.25) -> Dict:
+    """Deep intraday history (default: 15m for the ~1 year FYERS keeps) for the `top` most liquid universe stocks, so intraday
+    strategies have years of bars for the Lab gate. Incremental: a stock whose archive already reaches back to
+    `since` only fetches the last few days. Paced for FYERS' ~200 history requests a minute; a rate-limit error
+    waits a minute and retries once."""
+    from . import data
+    syms = members()[:top]
+    if not syms:
+        raise ValueError("Build the universe first")
+    today = datetime.now(IST).date()
+    since = since or today - timedelta(days=FYERS_INTRADAY_DAYS)
+    state = {"provider": provider.name, "interval": f"{tf}m", "since": since.isoformat(), "started": time.time(),
+             "total": len(syms), "done": 0, "bars": 0, "failed": 0, "errors": [], "running": True}
+    progress(state)
+    label = {1: "1m", 5: "5m", 15: "15m", 60: "1h"}[tf]
+    for i, sym in enumerate(syms):
+        have = data.candles(sym, label, limit=200000)
+        deep = have and datetime.fromtimestamp(have[0]["t"], IST).date() <= since + timedelta(days=7)
+        days = 5 if deep else (today - since).days
+        for attempt in (1, 2):
+            try:
+                before = len(have)
+                provider.history(sym, tf, days)
+                state["bars"] += max(0, len(data.candles(sym, label, limit=200000)) - before)
+                state["done"] += 1
+                break
+            except Exception as exc:
+                if attempt == 1 and ("limit" in str(exc).lower() or "429" in str(exc)):
+                    time.sleep(60)
+                    continue
+                if attempt == 1 and "range" in str(exc).lower() and days > 60:
+                    days = 60                            # recent listing: no bars that far back, take what exists
+                    continue
+                state["failed"] += 1
+                if len(state["errors"]) < 25:
+                    state["errors"].append(f"{sym}: {str(exc)[:80]}")
+                break
+        time.sleep(pause * (1 if deep else max(1, days // 100)))     # ~one pause per 100-day request
+        state["at"] = time.time()
+        progress(state)
+    state.update(running=False, finished=time.time())
+    progress(state)
+    return state
+
+
+FYERS_DAILY_FROM = date(2023, 5, 8)        # FYERS daily history starts here (measured Nov 2026)
+
+
+def backfill_daily_broker(provider, top: int = 100, since: date = FYERS_DAILY_FROM,
+                          progress: Callable[[Dict], None] = lambda d: service.write("backfill_daily.json", d)) -> Dict:
+    """Broker (FYERS) daily bars for the top stocks since `since`, replacing Yahoo bars for the same sessions, so
+    daily strategies can be tested on broker-verified data. NIFTY 50 and India VIX are included."""
+    syms = members()[:top] + ["NSE:NIFTY50-INDEX", "NSE:INDIAVIX-INDEX"]
+    today = datetime.now(IST).date()
+    state = {"provider": provider.name, "since": since.isoformat(), "total": len(syms), "done": 0, "failed": 0,
+             "errors": [], "running": True, "started": time.time()}
+    for sym in syms:
+        days = (today - since).days
+        for attempt in (1, 2, 3):
+            try:
+                provider.history(sym, 1440, days)
+                state["done"] += 1
+                break
+            except Exception as exc:
+                text = str(exc).lower()
+                if attempt < 3 and ("limit" in text or "429" in text):
+                    time.sleep(30 * attempt)                     # FYERS ~200 history requests a minute
+                    continue
+                if attempt < 3 and "range" in text and days > 400:
+                    days = 400                                   # recent listing
+                    continue
+                state["failed"] += 1
+                if len(state["errors"]) < 25:
+                    state["errors"].append(f"{sym}: {str(exc)[:80]}")
+                break
+        time.sleep(1.5)                                          # ~4 requests per stock -> ~150 a minute
+        progress(state)
+    state.update(running=False, finished=time.time())
+    progress(state)
+    return state
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--size", type=int)
     ap.add_argument("--backfill", action="store_true")
     ap.add_argument("--limit", type=int)
     ap.add_argument("--history", type=int, help="also cache this many weekdays of older bhavcopies (delivery %%)")
+    ap.add_argument("--daily-broker", type=int, metavar="TOP", help="broker daily history (FYERS: since May 2023) for the TOP stocks")
+    ap.add_argument("--intraday", type=int, metavar="TOP", help="deep 15m history (the ~1 year FYERS keeps) for the TOP stocks")
     a = ap.parse_args()
+    if a.daily_broker:
+        from . import providers
+        p, why = providers.build()
+        print(backfill_daily_broker(p, top=a.daily_broker))
+        raise SystemExit(0)
+    if a.intraday:
+        from . import providers
+        p, why = providers.build()
+        print(backfill_intraday(p, top=a.intraday))
+        raise SystemExit(0)
     print(build(a.size))
     if a.history:
         print(load_history(a.history))

@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from statistics import mean
 import numpy as np
-from . import extra_rules, india_rules, indicator_catalog, rules, research_execution as execution
+from . import extra_rules, india_rules, indicator_catalog, popular_rules, research_rules, rules, research_execution as execution
 from .indicators import atr, ema
 from .market import CONFIG, IST, INTERVALS, charges_inr, session
 from .validation import cpcv_splits, deflated_sharpe, probability_of_backtest_overfitting
@@ -85,6 +85,12 @@ def signals(bars, interval, context=None, extra=None):
     # India-specific candidates (residual momentum, delivery %, sector strength, turn of month, gaps ...)
     for key,value in india_rules.positions(bars,interval,context).items():
         positions["in_"+key] = value
+    # Literature-review candidates (frog-in-the-pan, risk-managed momentum, reversal, pre-holiday, intraday momentum)
+    for key,value in research_rules.positions(bars,interval,context).items():
+        positions["rs_"+key] = value
+    # Popular Indian retail strategies (pivots/CPR/Camarilla, Open=Low, Minervini, Weinstein, Darvas, Elder, Connors ...)
+    for key,value in popular_rules.positions(bars,interval,context).items():
+        positions["pp_"+key] = value
     if interval=="1d":
         try:                                   # strategy-discovery survivors (india_terminal/discovery.py)
             from .discovery import discovered_strategies

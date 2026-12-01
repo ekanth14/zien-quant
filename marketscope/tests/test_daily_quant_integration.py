@@ -180,7 +180,10 @@ class DailyArchiveIntegrationTests(unittest.TestCase):
         response = MagicMock()
         response.__enter__.return_value.read.return_value = json.dumps(payload).encode()
         feed = RealTimeScraperFeed(monitored_symbols=["TEST"])
-        with patch("scraper.urllib.request.urlopen", return_value=response), \
+        # The mocked response is Yahoo's chart format: pin the public provider so a developer's .env
+        # (e.g. MS_MARKET_PROVIDER=fyers, loaded when other tests import the server) cannot reroute the call.
+        with patch.dict("os.environ", {"MS_MARKET_PROVIDER": "public"}), \
+             patch("scraper.urllib.request.urlopen", return_value=response), \
              patch("scraper.time.time", return_value=final["t"] + 301), \
              patch("marketscope.candle_archive.get_candle_archive", return_value=self.archive):
             result = feed.scrape_stock_candles("TEST", timeframe=5)

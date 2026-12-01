@@ -7,7 +7,7 @@ import threading
 import time
 from pathlib import Path
 from . import data, decision, indicators, scanner
-from .market import CONFIG, INTERVALS, IST, RUNTIME, session
+from .market import CONFIG, INTERVALS, IST, RUNTIME, effective_actions, session
 
 LOCK = threading.RLock()
 # Unadjusted exchange prices from a broker. Yahoo closes are split-adjusted, so they never count.
@@ -36,6 +36,9 @@ def write(name,value):
 
 
 def records(symbol,interval,limit=4000,db=None):
+    if interval=="30s":                                   # chart-only: live bars built by the chart feed worker
+        from . import chartfeed
+        return chartfeed.read30(symbol)[-limit:]
     actions = read("corporate_actions.json",{}).get(symbol,{})
     return data.candles(symbol,interval,actions=actions.get("events",[]),limit=limit,db=db)
 
@@ -55,7 +58,7 @@ def desk(symbol,interval):
     for i,b in enumerate(bars):
         current = datetime.fromtimestamp(b["t"],IST).date()
         # Intraday VWAP resets at the session open. Daily bars show rolling 20-bar VWAP.
-        if INTERVALS[interval]>=1440:
+        if INTERVALS.get(interval,0)>=1440:
             window = bars[max(0,i-19):i+1]
             pv = sum((r["h"]+r["l"]+r["c"])/3*r["v"] for r in window)
             vol = sum(r["v"] for r in window)
@@ -154,8 +157,20 @@ def scan_cached():
 def research(symbol,interval,product):
     from . import lab
     bars = records(symbol,interval)
+    # Test on verified data only: when older non-broker bars (e.g. Yahoo) precede a broker-sourced run, use the
+    # unbroken broker run if it is long enough for the gate (400 bars).
+    first = next((i for i,b in enumerate(bars) if b["source"] in VERIFIED_SOURCES), None)
+    if first:
+        span = bars[first:]
+        kept = [b for b in span if b["source"] in VERIFIED_SOURCES]
+        # Stray other-source bars inside the broker period (e.g. a Yahoo bar on an NSE holiday) are dropped.
+        if len(kept) >= 400 and len(kept) >= .95*len(span):
+            bars = kept
     actions = read("corporate_actions.json",{}).get(symbol,{})
-    verified = bool(bars and actions.get("verified_from","9999")<=datetime.fromtimestamp(bars[0]["t"],IST).date().isoformat()
+    # Verified = broker bars, NSE corporate actions covering them, and every split/bonus clearly either present
+    # (a jump at the ex-date) or already adjusted in the data: an ambiguous one blocks promotion.
+    ambiguous = bool(actions.get("events")) and bool(effective_actions(data.candles(symbol,interval),actions["events"])[1])
+    verified = bool(bars and not ambiguous and actions.get("verified_from","9999")<=datetime.fromtimestamp(bars[0]["t"],IST).date().isoformat()
                     and actions.get("verified_to","")>=datetime.fromtimestamp(bars[-1]["t"],IST).date().isoformat()
                     and all(b["source"] in VERIFIED_SOURCES for b in bars))
     result = lab.run(bars,interval,product,verified=verified,catalog=True,symbol=symbol)
@@ -197,7 +212,7 @@ def candles(symbol, interval, limit=600):
     out, pv, vol, day = [], 0.0, 0.0, None
     for i, b in enumerate(bars):
         current = datetime.fromtimestamp(b["t"], IST).date()
-        if INTERVALS[interval] >= 1440:
+        if INTERVALS.get(interval, 0) >= 1440:
             window = bars[max(0, i - 19):i + 1]
             pv = sum((r["h"] + r["l"] + r["c"]) / 3 * r["v"] for r in window)
             vol = sum(r["v"] for r in window)

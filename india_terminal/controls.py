@@ -32,13 +32,19 @@ def refresh(broker,now=None,clock=lambda:datetime.now(IST)):
     if latest is None:
         raise ValueError("Missing exchange calendar")
     reports = service.read("exchange.json",{})
-    if reports.get("session_date") != latest.isoformat():
+    if reports.get("session_date") != latest.isoformat() or not reports.get("surveillance_available"):
         exchange.refresh(latest)
         reports = service.read("exchange.json",{})
+    try:
+        band_pct = exchange.bands(latest)
+    except ValueError:
+        band_pct = {}
     day = now.date() if trading else latest
-    flags = exchange.parse_surveillance(exchange.download(exchange.BASE+"archives/equities/mkt/REG_IND"+day.strftime("%d%m%y")+".csv")) if trading else reports["symbols"]
+    flags = exchange.surveillance(day)[0] if trading else reports["symbols"]
     # Restrict the market-status observation to the NSE equity normal segment.
-    halted = broker.halted()          # FYERS / Upstox market status; Angel One / Yahoo: NIFTY activity proxy
+    # FYERS / Upstox market status; Angel One / Yahoo: NIFTY activity proxy. Only meaningful during the session:
+    # after hours the cash market reports CLOSED / POSTCLOSE_CLOSED, which is the scheduled close, not a halt.
+    halted = broker.halted() if trading else False
     if trading and halted is None:
         raise ValueError("NSE cash-market halt status unavailable")
     benchmark = broker.history("NSE:NIFTY50-INDEX",1440,130)
@@ -47,37 +53,56 @@ def refresh(broker,now=None,clock=lambda:datetime.now(IST)):
     closes = [b["c"] for b in benchmark]
     quote_rows = {}
     instruments = [r for r in data.instruments() if r["series"]=="EQ"]
-    for i in range(0,len(instruments),40):
-        requested = ["NSE:"+r["symbol"]+"-EQ" for r in instruments[i:i+40]]
+    for i in range(0,len(instruments),50):         # FYERS allows 50 symbols per quote call
+        requested = ["NSE:"+r["symbol"]+"-EQ" for r in instruments[i:i+50]]
         reply = broker.quotes(requested)
-        quote_rows.update({key[4:-3]:v for key,v in reply.items()})
-        time.sleep(.25)
+        quote_rows.update({key[4:-3]:v for key,v in reply.items()})   # the provider paces its own calls
     if not quote_rows:
         raise ValueError("No confirmed broker quotes")
     idx = broker.quotes(["NSE:NIFTY50-INDEX","NSE:INDIAVIX-INDEX"])
     def current(q):
-        return q and (0<=clock().timestamp()-q["stamp"]<=30 if trading else datetime.fromtimestamp(q["stamp"],IST).date()==latest)
+        # Closed market: the last price is the last session's close. FYERS stamps closed-day quotes with the current
+        # date (00:00 UTC), not the trade time, so any stamp from the last session onwards counts.
+        return q and (0<=clock().timestamp()-q["stamp"]<=30 if trading else
+                      latest<=datetime.fromtimestamp(q["stamp"],IST).date()<=clock().date())
     changes = [q["change"] for q in quote_rows.values() if current(q) and q["change"] is not None]
     adv,dec = sum(c>0 for c in changes),sum(c<0 for c in changes)
     n,v = idx.get("NSE:NIFTY50-INDEX"),idx.get("NSE:INDIAVIX-INDEX")
     regime = {"nifty":n["price"] if current(n) else None,"vix":v["price"] if current(v) else None,
               "sma50":sum(closes[-50:])/50,"nifty_return_63":closes[-1]/closes[-64]-1,
               "breadth":adv/max(1,dec) if changes else None}
-    rows = {}
+    rows,candidates = {},[]
     for item in instruments:
         sym = item["symbol"]
-        info = {k:val for k,val in reports["symbols"].get(sym,{}).items() if k in ("delivery_pct","turnover")}
+        ref = reports["symbols"].get(sym,{})
+        info = {k:val for k,val in ref.items() if k in ("delivery_pct","turnover")}
         info["surveillance"] = flags.get(sym,{}).get("surveillance")
         rows[sym] = info
         quote = quote_rows.get(sym)
-        if not current(quote) or info["surveillance"] is not False or info.get("turnover",0)<CONFIG["scanner"]["min_turnover"] or quote["price"]<CONFIG["scanner"]["min_price"]:
+        if not current(quote):
             continue
-        try:
-            depth = broker.depth("NSE:"+sym+"-EQ")
-        except (ValueError,KeyError):
-            continue
-        info.update(**depth,circuit_locked=not depth["lower"]<quote["price"]<depth["upper"])
-        time.sleep(.25)
+        # Circuit status for every stock from NSE's price band and the reference close (no broker calls):
+        # during the session the band applies to the last close; after it, to the close before that.
+        prev = ref.get("price") if trading else (ref["price"]/(1+ref["change"]) if ref.get("price") and
+                                                 ref.get("change") is not None and ref["change"]>-1 else None)
+        if prev and sym in band_pct:
+            pct = band_pct[sym] if band_pct[sym] is not None else 10.0      # 'No Band' F&O stocks: 10 % dynamic band
+            lower,upper = prev*(1-pct/100),prev*(1+pct/100)
+            info.update(lower=round(lower,2),upper=round(upper,2),band_pct=band_pct[sym],
+                        circuit_locked=not lower*1.001<quote["price"]<upper*.999)
+        if info["surveillance"] is False and info.get("turnover",0)>=CONFIG["scanner"]["min_turnover"] and quote["price"]>=CONFIG["scanner"]["min_price"]:
+            candidates.append(sym)
+    # Exact order book (spread, depth, broker circuits) only while the market is open, and only for the most liquid
+    # candidates plus pinned stocks: the broker rate-limits, and closed-market books are empty.
+    if trading:
+        pinned = set(service.read("watchlist.json",{}).get("pinned",[]))
+        sweep = sorted(candidates,key=lambda s:-rows[s].get("turnover",0))[:int(CONFIG["scanner"].get("depth_sweep",150))]
+        for sym in list(dict.fromkeys(sweep+[s for s in candidates if s in pinned])):
+            try:
+                depth = broker.depth("NSE:"+sym+"-EQ")
+            except (ValueError,KeyError):
+                continue
+            rows[sym].update(**depth,circuit_locked=not depth["lower"]<quote_rows[sym]["price"]<depth["upper"])
     finished = clock()
     if finished.date()!=now.date() or (session(finished)["status"]=="Open")!=trading:
         raise ValueError("Market session changed during scan")

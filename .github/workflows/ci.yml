@@ -60,3 +60,34 @@ jobs:
           node --check marketscope/static/workspace-api.js
           npm test
 
+          node --check marketscope/static/research.js
+
+  native:
+    name: C++ kernels & OCaml risk gate parity (ubuntu)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build C++ quant kernels
+        run: python scripts/build_native.py
+
+      - name: Set up OCaml
+        uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: "5.2"
+
+      - name: Build OCaml risk gate
+        working-directory: ocaml/risk_gate
+        run: opam exec -- ocamlopt -o risk_gate risk_gate.ml
+
+      - name: Native parity tests (C++ vs Python reference, OCaml vs Python gate)
+        env:
+          ZIEN_REQUIRE_NATIVE: "1"
+          ZIEN_REQUIRE_OCAML: "1"
+        run: python -m unittest tests.test_native_kernels tests.test_risk_gate -v

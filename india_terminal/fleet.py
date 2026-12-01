@@ -8,7 +8,7 @@ import os
 import time
 from uuid import uuid4
 from . import controls as observations
-from . import indicators, lab, models, paperbots, scanner, service
+from . import india_rules, indicators, lab, models, paperbots, scanner, service
 from .ledger import Ledger
 from .market import CONFIG, IST, session
 
@@ -43,6 +43,7 @@ class Fleet:
         self.processed = {}
         self.selected = []
         self.last_scan = None
+        self.daily_checked = {}                         # symbol -> session date its daily promotions were checked
         for kind,name,fn in (
             ("MarketUpdate","AnalystBot",self.analyst),("MarketUpdate","QuantBot",self.quant),
             ("MarketUpdate","LabSignalBot",self.promoted),("Signal","StrategyBot",self.intent),
@@ -139,9 +140,26 @@ class Fleet:
             await self.signal(e,"Volatility breakout",.8)
 
     async def promoted(self,e):
+        promotions = service.read("promoted_strategies.json",{})
+        # Daily promotions (CNC): judged once per session on the last closed daily bar and entered today, the Lab's
+        # next-open convention; brackets come from daily volatility, as in the Lab.
+        today = self.clock().date().isoformat()
+        daily_promo = promotions.get(f"{e.symbol}.1d.CNC",{})
+        if (daily_promo.get("version")==lab.PROMOTION_VERSION and daily_promo.get("strategies")
+                and self.daily_checked.get(e.symbol)!=today):
+            self.daily_checked[e.symbol] = today
+            daily = await asyncio.to_thread(service.records,e.symbol,"1d")
+            if daily:
+                ctx = await asyncio.to_thread(india_rules.context,e.symbol)
+                positions,_ = await asyncio.to_thread(lab.signals,daily,"1d",ctx)
+                for name in daily_promo["strategies"]:
+                    if name in positions and list(positions[name][1][-2:])==[0,1]:
+                        await self.bus.send(Event("Signal",e.symbol,{**e.values,"strategy":name,"confidence":.7,
+                                                                     "product":"CNC","bracket_bars":daily}))
+                        return
         product = "CNC" if e.values["row"]["tier"]=="TREND" else "MIS"
         key = f"{e.symbol}.15m.{product}"
-        promotion = service.read("promoted_strategies.json",{}).get(key,{})
+        promotion = promotions.get(key,{})
         if promotion.get("version")!=lab.PROMOTION_VERSION:
             return
         enabled = promotion.get("strategies",[])
@@ -163,9 +181,10 @@ class Fleet:
             if db.execute("SELECT 1 FROM seen WHERE key=?",(key,)).fetchone():
                 return
         bars,row = e.values["bars"],e.values["row"]
-        product = "CNC" if row["tier"]=="TREND" else "MIS"
+        product = e.values.get("product") or ("CNC" if row["tier"]=="TREND" else "MIS")
         price = e.values["depth"]["ask"]
-        stop,target = lab.brackets(bars[-1]["c"],indicators.atr(bars)[-1],product)
+        sized = e.values.get("bracket_bars") or bars          # daily strategies: daily ATR brackets, as in the Lab
+        stop,target = lab.brackets(sized[-1]["c"],indicators.atr(sized)[-1],product)
         risk = scanner.flow(bars)
         now = self.clock()
         expiry = now

@@ -55,7 +55,9 @@ function paintUniverse(u) {
     kv('Smallest median turnover included', money(u.min_turnover_included)) + kv('Excluded (with reasons)', num(u.excluded_count)) +
     kv('Backfill', b.total ? `${b.running ? 'running · ' : ''}${num(b.done)} done · ${num(b.skipped)} already current · ${num(b.failed)} failed of ${num(b.total)} (${esc(b.provider || '')})` : 'not run') +
     (b.errors && b.errors.length ? `<details class="how"><summary>Backfill errors (${b.errors.length})</summary><p>${esc(b.errors.join(' · '))}</p></details>` : '') +
-    `<p class="note">Built from NSE's own daily bhavcopy (last 20 sessions): EQ stocks priced ≥ ₹20, ETFs and trade-to-trade series excluded, ranked by median turnover. It refreshes after 18:00 IST each session day.</p>`;
+    kv('Intraday 15m history', (u.intraday || {}).total ? `${u.intraday.running ? 'running · ' : ''}${num(u.intraday.done)} of ${num(u.intraday.total)} stocks · ` +
+      `${num(u.intraday.bars)} new bars since ${esc(u.intraday.since || '')} · ${num(u.intraday.failed)} failed (${esc(u.intraday.provider || '')})` : 'not run (needs a broker: refresh runs it nightly)') +
+    `<p class="note">Built from NSE's own daily bhavcopy (last 20 sessions): EQ stocks priced ≥ ₹20, ETFs and trade-to-trade series excluded, ranked by median turnover. It refreshes after 18:00 IST each session day; with a broker connected, the top 100 also keep a year of 15-minute bars for intraday strategies.</p>`;
   $('u-run').disabled = !!u.running;
   $('u-run').textContent = u.running ? 'RUNNING…' : 'REFRESH + BACKFILL';
 }
@@ -68,12 +70,31 @@ async function load() {
   } catch (e) { $('checks').innerHTML = `<p class="muted">${esc(e.message)}</p>`; return false; }
 }
 
+/** Masked password dialog (replaces prompt(), which shows the password in plain text and is blocked in some browsers). */
+function askPassword(title, note) {
+  let dlg = $('dlg-pw');
+  if (!dlg) {
+    document.body.insertAdjacentHTML('beforeend', `<dialog id="dlg-pw"><form method="dialog" id="f-pw"><h3 id="pw-title"></h3>` +
+      `<p class="muted" style="font-size:12px" id="pw-note"></p><label>Password <input type="password" id="pw-in" autocomplete="current-password" required></label>` +
+      `<div class="row"><button type="button" class="btn" id="pw-cancel">Cancel</button><button class="btn primary">Confirm</button></div></form></dialog>`);
+    dlg = $('dlg-pw');
+  }
+  $('pw-title').textContent = title; $('pw-note').textContent = note || ''; $('pw-in').value = '';
+  return new Promise(resolve => {
+    const done = v => { dlg.close(); $('f-pw').onsubmit = null; $('pw-cancel').onclick = null; resolve(v); };
+    $('f-pw').onsubmit = e => { e.preventDefault(); done($('pw-in').value); };
+    $('pw-cancel').onclick = () => done(null);
+    dlg.oncancel = () => resolve(null);
+    dlg.showModal(); $('pw-in').focus();
+  });
+}
+
 document.querySelectorAll('[data-action]').forEach(b => b.addEventListener('click', async () => {
   if (busy) return;
   if (!Z.signedIn()) return Z.signIn();
   const body = {action: b.dataset.action, mode: $('mode').value};
   if (body.action === 'release') {
-    const pw = prompt('Administrator password to release the halt');
+    const pw = await askPassword('Release the halt', 'Type the administrator password again to release the halt latch.');
     if (!pw) return;
     body.password = pw;
   }

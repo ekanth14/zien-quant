@@ -230,6 +230,11 @@ def context(symbol: Optional[str]) -> dict:
         return {}
     from . import data, universe
     ctx = {"nifty": data.candles(NIFTY, "1d"), "delivery": universe.delivery_series(symbol)}
+    try:                                              # point-in-time quarterly results (fundamentals.py), when stored
+        from . import fundamentals
+        ctx["results"] = fundamentals.history(symbol)
+    except Exception:
+        ctx["results"] = []
     sector = next((r.get("sector") for r in data.instruments() if r["symbol"] == symbol), None)
     if sector in SECTOR_INDEX:
         ctx["sector"] = data.candles(f"NSE:{SECTOR_INDEX[sector]}-INDEX", "1d")

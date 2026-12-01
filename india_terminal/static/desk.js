@@ -33,8 +33,10 @@ function syncPanes() {   // keep the four panes scrolled together (subscribed on
   }));
 }
 
-function draw(d) {
+function draw(d, keep = false) {
   const bars = d.bars, T = b => b.t + IST;
+  const kept = keep && charts.price ? charts.price.c.timeScale().getVisibleLogicalRange() : null;   // live refresh keeps the zoom
+  Object.values(charts).forEach(x => x.c.applyOptions({timeScale: {secondsVisible: interval === '30s'}}));
   const p = reset('price');
   const candles = p.c.addCandlestickSeries({upColor: '#2ee6a6', downColor: '#ff5d7d', borderVisible: false, wickUpColor: '#2ee6a6', wickDownColor: '#ff5d7d'});
   candles.setData(bars.map(b => ({time: T(b), open: b.o, high: b.h, low: b.l, close: b.c})));
@@ -62,11 +64,11 @@ function draw(d) {
   sl.setData(bars.filter(b => b.signal != null).map(b => ({time: T(b), value: b.signal})));
   m.series.push(mh, ml, sl);
   syncPanes();
-  p.c.timeScale().setVisibleLogicalRange({from: Math.max(0, bars.length - 160), to: bars.length + 2});
+  p.c.timeScale().setVisibleLogicalRange(kept || {from: Math.max(0, bars.length - 160), to: bars.length + 2});
   const lb = bars.at(-1);
   $('rsi-v').textContent = lb.rsi == null ? '' : num(lb.rsi, 1);
   $('macd-v').textContent = lb.macd == null ? '' : `${num(lb.macd, 2)} / ${num(lb.signal, 2)}`;
-  $('src').textContent = `${d.count} closed bars · ${d.source} · last bar ${when(lb.t)}`;
+  $('src').textContent = `${d.count} closed bars · ${d.source} · last bar ${when(lb.t)}` + (LIVE[interval] ? ' · live, refreshing' : '');
 }
 
 function side(d) {
@@ -122,19 +124,36 @@ async function load() {
     last = desk; side(desk); draw(bars); analytics();
   } catch (e) {
     $('title').textContent = symbol;
-    $('src').textContent = e.message + (interval !== '1d' ? ' — try the 1D interval, or wait for the backfill.' : ' — run the universe backfill on the System page.');
+    $('src').textContent = interval === '30s'
+      ? '30-second bars are built live from real-time quotes while NSE is open (09:15–15:30 IST). The first bars appear about a minute after the open; this page refreshes by itself.'
+      : interval === '1m' ? 'Fetching 1-minute bars through the chart feed (about 30 seconds). This page refreshes by itself.'
+      : e.message + (interval !== '1d' ? ' — try the 1D interval, or wait for the backfill.' : ' — run the universe backfill on the System page.');
     ['price', 'vol', 'rsi', 'macd'].forEach(reset);
   }
 }
 
-$('intervals').innerHTML = ['5m', '15m', '1h', '1d', '1wk'].map(iv => `<button data-iv="${iv}">${iv.toUpperCase()}</button>`).join('');
-$('intervals').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { interval = b.dataset.iv; load(); } });
+// 30s / 1m: live intervals refresh in place (bars only; the zoom is kept). Paused while the tab is hidden.
+const LIVE = {'30s': 5000, '1m': 20000};
+let liveTimer = null;
+async function refreshLive() {
+  clearTimeout(liveTimer);
+  if (!LIVE[interval]) return;
+  liveTimer = setTimeout(refreshLive, LIVE[interval]);
+  if (document.hidden) return;
+  try {
+    const bars = await api(`candles?symbol=${encodeURIComponent(symbol)}&interval=${interval}&limit=800`);
+    if (charts.price && charts.price.series.length) draw(bars, true); else load();
+  } catch { /* still waiting for the first bars */ }
+}
+
+$('intervals').innerHTML = ['30s', '1m', '5m', '15m', '1h', '1d', '1wk'].map(iv => `<button data-iv="${iv}">${iv.toUpperCase()}</button>`).join('');
+$('intervals').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { interval = b.dataset.iv; load(); refreshLive(); } });
 $('symbol').addEventListener('change', () => { const v = $('symbol').value.trim().toUpperCase(); if (/^[A-Z0-9&-]{1,24}$/.test(v)) { symbol = v; load(); } });
 api('markets').then(m => {
   $('symbols').innerHTML = m.rows.filter(r => r.universe_rank).sort((a, b) => a.universe_rank - b.universe_rank)
     .map(r => `<option value="${esc(r.symbol)}">${esc(r.name)}</option>`).join('');
 }).catch(() => {});
 Z.on(k => { if (k === 'units' && last) side(last); });
-load();
-setInterval(() => { if (!document.hidden && document.activeElement !== $('symbol')) load(); }, 60000);
+load(); refreshLive();
+setInterval(() => { if (!LIVE[interval] && !document.hidden && document.activeElement !== $('symbol')) load(); }, 60000);
 })();

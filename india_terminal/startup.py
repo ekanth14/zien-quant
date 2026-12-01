@@ -57,7 +57,16 @@ def check_all(mode="PAPER",launch=False,broker=None,ledger=None,defer_broker=Fal
         return getattr(broker,"name","Broker")+" · "+datetime.fromtimestamp(q["stamp"],IST).isoformat()
     check("Data","Quote",quote)
     check("Data","Historical candles",lambda:len(broker.history("RELIANCE",15,10)) or None)
-    check("Data","Depth",lambda:broker.depth(ticker)["bid"])
+    def depth():
+        try:
+            return broker.depth(ticker)["bid"]
+        except ValueError:
+            # Outside the session the order book is empty by design; every paper entry re-reads live depth
+            # (spread, size, circuits) in fleet.risk before the ledger accepts it, so nothing trades on this.
+            if session(now)["status"]!="Open":
+                return "Market closed: order book empty; live depth is re-checked before every entry"
+            raise
+    check("Data","Depth",depth)
     def controls():
         if broker_ok:
             from .controls import refresh
@@ -74,6 +83,21 @@ def check_all(mode="PAPER",launch=False,broker=None,ledger=None,defer_broker=Fal
     check("Data","Scanner",lambda:len(service.scan()["rows"]) or None)
     check("Models","Rule desk",lambda:service.desk("BPCL","1d")["score"] is not None,False)
     check("Models","Promoted strategies",lambda:str(sum(len(v["strategies"]) for v in service.read("promoted_strategies.json",{}).values()))+" promoted",False)
+    # Native engines (warnings only: the fleet never depends on them).
+    def cpp_kernels():
+        from marketscope import native
+        if native.backend()!="native":
+            raise ValueError("C++ kernels not loaded: "+str(native.status())[:120]+" (python scripts/build_native.py)")
+        return "C++ quant kernels loaded ("+str(native.status())[:60]+")"
+    check("Native","C++ quant kernels",cpp_kernels,False)
+    def ocaml_gate():
+        from marketscope import risk_gate
+        plan = {"capital":1e6,"entry":100,"stop":98,"target":106,"atr":2,"adv_value":5e8}
+        out = risk_gate.shadow(plan)
+        if out.get("status")!="agree":
+            raise ValueError("OCaml risk gate "+str(out.get("status"))+": "+str(out.get("detail") or out.get("fields"))[:120])
+        return "OCaml risk gate agrees with Python, rule for rule"
+    check("Native","OCaml risk gate",ocaml_gate,False)
     def classifiers():
         sidecar.start()
         result = models.meta({"purpose":"readiness probe","product":"MIS","symbol":"RELIANCE",

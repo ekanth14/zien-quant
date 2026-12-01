@@ -74,3 +74,12 @@ updates made by chethan/
 research/**/collector/raw_*/
 research/**/.study-venv/
 
+
+# Native build outputs
+native/build/
+ocaml/risk_gate/_build/
+ocaml/risk_gate/risk_gate
+ocaml/risk_gate/risk_gate.exe
+ocaml/risk_gate/*.cm[iox]
+ocaml/risk_gate/*.o
+ocaml/risk_gate/*.obj

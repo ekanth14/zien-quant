@@ -18,6 +18,12 @@ def serve_fixture():
     from .ledger import Ledger
     from .passwords import hash_password
     with tempfile.TemporaryDirectory() as directory:
+        # Read-only reference data the pages list stocks from (universe, NSE reports, controls) is copied in; the
+        # account, ledger, positions, bots and watchlist stay disposable.
+        for name in ("universe.json", "exchange.json", "controls.json"):
+            source = service.STATE / name
+            if source.exists():
+                (Path(directory) / name).write_bytes(source.read_bytes())
         service.STATE = Path(directory)
         ledger = Ledger(service.STATE / "account.db")
         with ledger.tx() as db:

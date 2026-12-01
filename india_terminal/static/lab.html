@@ -7,7 +7,8 @@
 <link rel="icon" href="/assets/z-app-icon.png">
 <link rel="stylesheet" href="/desk.css">
 <link rel="stylesheet" href="/india.css">
-<style>.gate-ok{color:var(--green);font-weight:600}.gate-no{color:var(--muted)}#replay-chart{height:220px}</style>
+<style>.gate-ok{color:var(--green);font-weight:600}.gate-no{color:var(--muted)}#replay-chart{height:220px}
+#framework-panel select,#lean-panel select,#engines-panel select,#framework-panel label{max-width:100%;min-width:0}#framework-panel label{white-space:normal}</style>
 </head>
 <body>
 <header class="strip" id="strip"></header>
@@ -25,6 +26,9 @@
     <div id="table"></div>
     <details class="how"><summary>How the gate works</summary><p>Every strategy trades ₹1 lakh per opportunity on closed bars. It enters at the next open, with brokerage, STT, exchange and SEBI fees, stamp duty, GST and DP charges, plus volume-based slippage capped at 1% of a bar's volume. A strategy is promoted only if all of these hold: at least 100 out-of-sample trades; Deflated-Sharpe p below 0.05, deflated by every candidate tried; PBO below 0.30 across purged CPCV splits; positive net expectancy; a positive out-of-sample return at double the slippage; it beats random timing after Bonferroni correction; and its corporate actions are verified, which requires broker-sourced bars. Promotions are recorded per stock, interval and product, and only those reach the paper fleet. Past results do not predict future returns.</p></details>
   </section>
+  <section class="panel" id="lean-panel"></section>
+  <section class="panel" id="engines-panel"></section>
+  <section class="panel" id="framework-panel"></section>
   <section class="panel" id="discovery-panel"></section>
   <section class="panel">
     <div class="ph"><span><b>PORTFOLIO REPLAY</b> <em>monthly, long-only, settlement-aware · your watchlist</em></span>
@@ -41,5 +45,8 @@
 <script src="/common.js"></script>
 <script src="/lab.js"></script>
 <script src="/lab-discovery.js"></script>
+<script src="/lab-lean.js"></script>
+<script src="/lab-engines.js"></script>
+<script src="/lab-framework.js"></script>
 </body>
 </html>

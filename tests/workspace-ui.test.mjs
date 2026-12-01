@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import { parseHTML } from 'linkedom';
 
 const staticRoot = new URL('../marketscope/static/', import.meta.url);
-const [html, controller, adapter, historicalChart, paperTrading, paperWatchlist, quantResearch, fixture] = await Promise.all([
+const [html, controller, adapter, historicalChart, paperTrading, paperWatchlist, quantResearch, deskViews, fixture] = await Promise.all([
   readFile(new URL('workspace.html', staticRoot), 'utf8'),
   readFile(new URL('workspace.js', staticRoot), 'utf8'),
   readFile(new URL('workspace-api.js', staticRoot), 'utf8'),
@@ -13,6 +13,7 @@ const [html, controller, adapter, historicalChart, paperTrading, paperWatchlist,
   readFile(new URL('paper-trading.js', staticRoot), 'utf8'),
   readFile(new URL('paper-watchlist.js', staticRoot), 'utf8'),
   readFile(new URL('quant-research.js', staticRoot), 'utf8'),
+  readFile(new URL('research.js', staticRoot), 'utf8'),
   readFile(new URL('../marketscope/tests/fixtures/session_fixtures.json', import.meta.url), 'utf8').then(JSON.parse),
 ]);
 
@@ -103,6 +104,7 @@ async function workspace({ offline = false, candlesUnavailable = false, sessionS
   const chartModule = new vm.SourceTextModule(historicalChart, { context, identifier: 'historical-chart.js' });
   const watchModule = new vm.SourceTextModule(paperWatchlist, { context, identifier: 'paper-watchlist.js' });
   const paperModule = new vm.SourceTextModule(paperTrading, { context, identifier: 'paper-trading.js' });
+  const deskModule = new vm.SourceTextModule(deskViews, { context, identifier: 'research.js' });
   const apiModule = new vm.SourceTextModule(adapter, { context, identifier: 'workspace-api.js' });
   const uiModule = new vm.SourceTextModule(controller + '\nexport {state,refresh,navigate,setMode,setTimeframe,openDetail,hydrateStock,localBrief,sendAiMessage};', { context, identifier: 'workspace.js' });
   await uiModule.link(async specifier => {
@@ -110,6 +112,7 @@ async function workspace({ offline = false, candlesUnavailable = false, sessionS
     if (specifier === './paper-trading.js') return paperModule;
     if (specifier === './quant-research.js') return researchModule;
     if (specifier === './paper-watchlist.js') return watchModule;
+    if (specifier === './research.js') return deskModule;
     assert.equal(specifier, './workspace-api.js');
     return apiModule;
   });
@@ -134,7 +137,7 @@ test('reference layout boots against the current backend contract with risk-qual
 test('workspace groups tasks, prioritizes the selected chart and keeps secondary context accessible',async()=>{
  const {document,ui}=await workspace();
  const groups=[...document.querySelectorAll('#navigation .nav-label')].map(e=>e.textContent);
- assert.deepEqual(groups,['MARKETS','SIMULATION & RESULTS','RESEARCH']);
+ assert.deepEqual(groups,['MARKETS','RESEARCH','PAPER TRADING']);
  assert.equal(document.querySelector('#navigation [aria-current="page"]').dataset.view,'overview');
  const content=document.querySelector('#mainContent');
  assert.ok(content.innerHTML.indexOf('mainChartPanel')<content.innerHTML.indexOf('dailyFormulaPanel'));
@@ -142,6 +145,16 @@ test('workspace groups tasks, prioritizes the selected chart and keeps secondary
  assert.equal(document.querySelector('#sessionContextDisclosure').hasAttribute('open'),false);
  assert.ok(document.querySelector('#sessionContextDisclosure [data-margin-legend]'));
  assert.equal(document.querySelector('[data-overlay="vwap"]').getAttribute('aria-pressed'),'true');
+ ui.navigate('desk');
+ assert.equal(document.querySelector('#navigation [aria-current="page"]').dataset.view,'desk');
+ assert.ok(document.querySelector('#deskForm'),'Stock research renders its symbol controls');
+ assert.deepEqual([...document.querySelectorAll('.research-tabs [data-tab]')].map(b=>b.dataset.tab),['decision','analytics','strategies','plan']);
+ ui.navigate('lab');
+ assert.equal(document.querySelector('.research-tabs [aria-selected="true"]').dataset.tab,'strategies','The lab route opens the strategies tab');
+ ui.navigate('screener');
+ assert.ok(document.querySelector('#scanBody'),'Daily screener renders the shortlist panel');
+ ui.navigate('portfolio');
+ assert.ok(document.querySelector('[data-basket="universe"]'),'Portfolio risk offers basket choices');
  ui.navigate('research');
  assert.equal(document.body.dataset.view,'research');
  assert.equal(document.querySelector('#navigation [aria-current="page"]').dataset.view,'research');

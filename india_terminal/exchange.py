@@ -1,7 +1,7 @@
 """Import date-stamped NSE cash-market reports without a broker session."""
 import argparse
 import csv
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from io import StringIO
 import math
 from pathlib import Path
@@ -57,14 +57,56 @@ def parse_surveillance(text):
     return records
 
 
+# NSE moved the daily surveillance indicator (REG_IND) from archives/equities/mkt/ to content/cm/ (2026).
+SURVEILLANCE_PATHS = ("content/cm/","archives/equities/mkt/")
+
+
+def surveillance(day,fetch=download):
+    """Parsed REG_IND surveillance flags for one session and the URL they came from (current path first)."""
+    name,error = "REG_IND"+day.strftime("%d%m%y")+".csv",None
+    for prefix in SURVEILLANCE_PATHS:
+        try:
+            return parse_surveillance(fetch(BASE+prefix+name)),prefix
+        except (OSError,ValueError) as exc:
+            error = exc
+    raise ValueError("NSE surveillance indicator unavailable") from error
+
+
+def bands(day,fetch=download,lookback=6):
+    """NSE price bands (circuit %) per EQ/BE/BZ symbol from the daily 'CM - Price Band complete list'.
+    None means 'No Band' (F&O stocks: dynamic bands, initially 10 %). Tries `day`, then earlier days."""
+    for back in range(lookback):
+        d = day-timedelta(days=back)
+        try:
+            text = fetch(BASE+"content/equities/sec_list_"+d.strftime("%d%m%Y")+".csv")
+        except (OSError,ValueError):
+            continue
+        out = {}
+        for r in csv.reader(StringIO(text)):
+            if len(r)<4 or r[1].strip() not in ("EQ","BE","BZ"):
+                continue
+            band = r[3].strip()
+            try:
+                out[r[0].strip()] = None if band.lower()=="no band" else float(band)
+            except ValueError:
+                continue
+        if out:
+            return out
+    raise ValueError("NSE price band list unavailable")
+
+
 def refresh(day,folder=None,fetch=download):
     names = [("sec_bhavdata_full_"+day.strftime("%d%m%Y")+".csv","products/content/"),
-             ("REG_IND"+day.strftime("%d%m%y")+".csv","archives/equities/mkt/")]
+             ("REG_IND"+day.strftime("%d%m%y")+".csv",SURVEILLANCE_PATHS[0])]
     def report(name,prefix):
         return (folder/name).read_text(encoding="utf-8-sig") if folder else fetch(BASE+prefix+name)
     rows = parse_bhav(report(*names[0]),day)
     try:
-        flags = parse_surveillance(report(*names[1]))
+        if folder:
+            flags = parse_surveillance(report(*names[1]))
+        else:
+            flags,prefix = surveillance(day,fetch)
+            names[1] = (names[1][0],prefix)
     except (OSError,ValueError):
         flags = {}
     for symbol,row in rows.items():

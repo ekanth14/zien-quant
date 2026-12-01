@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from datetime import datetime
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from .market import IST
 from . import providers
@@ -195,6 +195,69 @@ class TestSelection(Base):
     def test_set_choice_validates(self):
         with self.assertRaises(ValueError):
             providers.set_choice("ZERODHA")
+
+
+class TokenRenewal(unittest.TestCase):
+    def test_expired_fyers_token_is_reloaded_from_env_once(self):
+        import io
+        import urllib.error
+        from . import broker
+        with tempfile.TemporaryDirectory() as tmp, \
+             patch.dict(os.environ, {"FYERS_APP_ID": "APP-100", "FYERS_ACCESS_TOKEN": "old"}), \
+             patch.object(broker, "ROOT", Path(tmp)), patch.object(broker.Fyers, "PACE", base.Limiter(1000)):
+            (Path(tmp) / ".env").write_text("FYERS_APP_ID=APP-100\nFYERS_ACCESS_TOKEN=renewed\n")
+            seen = []
+
+            def urlopen(req, timeout):
+                token = req.headers["Authorization"].split(":", 1)[1]
+                seen.append(token)
+                if token == "old":
+                    raise urllib.error.HTTPError(req.full_url, 401, "expired", {}, io.BytesIO(b""))
+                return io.BytesIO(b'{"s":"ok"}')
+            fy = broker.Fyers.__new__(broker.Fyers)
+            fy.provider = broker.FyersHistoryProvider()
+            with patch.object(broker, "urlopen", side_effect=urlopen):
+                self.assertEqual(fy.call("api/v3/profile"), {"s": "ok"})
+                self.assertEqual(seen, ["old", "renewed"])
+                (Path(tmp) / ".env").write_text("FYERS_APP_ID=APP-100\nFYERS_ACCESS_TOKEN=renewed\n")
+                os.environ["FYERS_ACCESS_TOKEN"] = "old"
+                (Path(tmp) / ".env").write_text("FYERS_ACCESS_TOKEN=old\n")       # not renewed yet: fail clearly
+                with self.assertRaises(ValueError) as ctx:
+                    fy.call("api/v3/profile")
+                self.assertIn("401", str(ctx.exception))
+                self.assertNotIn("old", str(ctx.exception))
+
+
+class NetworkBlips(unittest.TestCase):
+    def fyers(self):
+        from . import broker
+        fy = broker.Fyers.__new__(broker.Fyers)
+        fy.provider = MagicMock()
+        fy.provider._credentials.return_value = ("APP-100", "token")
+        return broker, fy
+
+    def test_momentary_timeout_is_retried(self):
+        import io
+        broker, fy = self.fyers()
+        replies = [TimeoutError("timed out"), ConnectionResetError("reset"), io.BytesIO(b'{"s":"ok","d":[1]}')]
+
+        def urlopen(req, timeout):
+            reply = replies.pop(0)
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+        with patch.object(broker.Fyers, "PACE", MagicMock()), patch.object(broker.time, "sleep") as sleep, \
+             patch.object(broker, "urlopen", side_effect=urlopen):
+            self.assertEqual(fy.call("data/quotes", {"symbols": "NSE:SBIN-EQ"}), {"s": "ok", "d": [1]})
+        self.assertEqual([c.args[0] for c in sleep.call_args_list], [2, 4])
+
+    def test_lasting_outage_still_fails_clearly(self):
+        broker, fy = self.fyers()
+        with patch.object(broker.Fyers, "PACE", MagicMock()), patch.object(broker.time, "sleep"), \
+             patch.object(broker, "urlopen", side_effect=TimeoutError("timed out")) as opened:
+            with self.assertRaisesRegex(ValueError, "connection or authorization failed"):
+                fy.call("data/quotes")
+        self.assertEqual(opened.call_count, 3)
 
 
 if __name__ == "__main__":

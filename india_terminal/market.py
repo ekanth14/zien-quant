@@ -12,7 +12,9 @@ CONFIG = json.loads((ROOT / "config/india.json").read_text())
 IST = timezone(timedelta(hours=5, minutes=30))
 # INDIA_RUNTIME lets a second copy (e.g. a development preview) keep its own ledger and state.
 RUNTIME = Path(os.environ["INDIA_RUNTIME"]).resolve() if os.environ.get("INDIA_RUNTIME") else ROOT / "work/runtime"
-INTERVALS = {"5m": 5, "15m": 15, "1h": 60, "1d": 1440, "1wk": 10080}
+INTERVALS = {"1m": 1, "5m": 5, "15m": 15, "1h": 60, "1d": 1440, "1wk": 10080}
+# Chart-only intervals (not archived, never used by the Lab): built live from quotes by chartfeed.py
+CHART_ONLY = {"30s": 0.5}
 
 
 def session(now, cas=None, config=None):
@@ -97,6 +99,33 @@ def annual_tax(trades):
     for buckets in years.values():
         buckets["estimate"] = max(0, buckets["short"]) * cfg["stcg"] + max(0, buckets["long"]-cfg["ltcg_exemption"]) * cfg["ltcg"]
     return years
+
+
+def effective_actions(bars, actions):
+    """Splits/bonuses that `bars` still need, decided from the data itself: broker and Yahoo history usually arrive
+    already split-adjusted (FYERS does: no jump at the ex-date), raw exchange prices do not. For each event the
+    jump from the last close before the ex-date to the first open on/after it is compared with the ratio:
+      jump ~ ratio -> raw series, apply it;  jump ~ 1 -> already adjusted, skip it;  otherwise ambiguous.
+    Returns (events to apply, ambiguous event dates). Dividends pass through (flag only)."""
+    days = [datetime.fromtimestamp(b["t"], IST).date().isoformat() for b in bars]
+    keep, ambiguous = [], []
+    for a in actions:
+        if a["kind"] not in ("split", "bonus"):
+            keep.append(a)
+            continue
+        before = [i for i, d in enumerate(days) if d < a["date"]]
+        after = [i for i, d in enumerate(days) if d >= a["date"]]
+        if not before or not after:
+            continue                       # all bars on one side of the ex-date: they share one price basis
+        jump = bars[before[-1]]["c"] / bars[after[0]]["o"]
+        to_ratio, to_one = abs(math.log(jump / a["ratio"])), abs(math.log(jump))
+        if to_ratio < .1 and to_ratio < to_one:
+            keep.append(a)                 # raw prices: back-adjust
+        elif to_one < .1 and to_one < to_ratio:
+            continue                       # already adjusted by the data provider
+        else:
+            ambiguous.append(a["date"])
+    return keep, ambiguous
 
 
 def adjusted_bars(bars, actions, as_of):

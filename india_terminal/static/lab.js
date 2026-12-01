@@ -9,6 +9,7 @@ let last = null, lastReplay = null;
 
 function paint(r) {
   last = r;
+  document.dispatchEvent(new CustomEvent('lab:result', {detail: {...r, symbol: $('symbol').value.trim().toUpperCase()}}));
   const n = r.rows.length + r.missing.length;
   $('meta').textContent = `${$('symbol').value} · ${r.interval} · ${r.product} · ${r.source} · last bar ${when(r.as_of)}`;
   $('summary').innerHTML = `<div><span>CANDIDATES</span><b>${n}</b></div><div><span>PROMOTED</span><b class="${r.promoted.length ? 'up' : ''}">${r.promoted.length}</b></div>` +

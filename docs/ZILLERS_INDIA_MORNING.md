@@ -1,0 +1,57 @@
+# ZILLERS India: trading-day checklist
+
+Paper trading on live NSE prices from FYERS. Live order routing stays locked, so no real money is ever traded.
+
+## Before 09:00 IST
+
+1. **Laptop ready.** Plugged in, with sleep off while plugged in. Sleep stops the terminal and the bot.
+   Make sure Ollama is running (the LLM debate needs it).
+2. **Log in to Windows.** Everything starts by itself from the "ZILLERS India" shortcut in your Startup folder:
+   - the terminal (http://127.0.0.1:8900);
+   - the chart feed;
+   - the Telegram bot.
+
+   On weekdays a **"ZILLERS India - FYERS login"** window opens when today's token has expired (it expires at 06:00
+   IST daily). Log in in the browser it opens. The System page opens too. Progress is logged in
+   `work\autostart.log`.
+
+   - **No login window?** Run `scripts\zillers_india_morning.ps1` instead.
+   - **Turn the autostart off:**
+     ```powershell
+     powershell -ExecutionPolicy Bypass -File scripts\zillers_india_autostart_install.ps1 -Remove
+     ```
+3. **Start the fleet** at http://127.0.0.1:8900/system, signed in:
+   1. If the fleet shows **RUNNING** in **OBSERVE**, press **STOP FLEET**. OBSERVE never takes paper trades.
+   2. Choose **PAPER**, then press **RUN CHECKS**. All 19 must pass: broker, data, exchange controls, models, the
+      C++ and OCaml engines, and the LLMs.
+   3. Press **START ALL**.
+
+## During the session (09:15–15:30 IST)
+
+- **The Telegram group gets alerts.** Morning picks come at 09:00, then every paper BUY and SELL, safety alerts, and
+  the daily summary at 15:45.
+- **Rotation.** At 09:20 and every 75 minutes, the fleet refreshes exchange controls (surveillance, circuits, depth for
+  the 150 most liquid stocks), then picks its stocks (scanner picks plus your pinned list).
+- **Safety controls.** Use **HALT** (header button or `/halt` in Telegram) to stop everything; releasing a halt needs
+  the admin password. `/pause` stops new entries only; open positions keep their stops and targets. MIS positions
+  square off at 15:15.
+- **If the token was renewed late,** the running fleet picks up the new token from `.env` on its next request. No
+  restart is needed.
+
+## What "working" looks like on day one
+
+- The System page shows **RUNNING · PAPER** with a fresh heartbeat, and **Live** shows ticking quotes.
+- Signals appear in P&L → funnel. Most are vetoed: correlation, sector caps, the LLM debate, costs. A handful of paper
+  trades a day is normal; zero trades on a quiet day is also possible.
+- Nothing here predicts profit. Judge it after weeks of paper results, not one day.
+
+## Forgot the administrator password
+
+Reset it from this computer's terminal (there is no way to do it from the web pages):
+
+```powershell
+work\india-venv\Scripts\python.exe -m india_terminal reset-admin
+```
+
+Type `RESET` to confirm, then enter the new password twice (at least 12 characters). The old password stops working
+at once and the reset is recorded in the ledger's events. Restart the terminal to end sign-ins that were already open.

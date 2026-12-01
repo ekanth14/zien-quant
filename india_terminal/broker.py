@@ -3,31 +3,87 @@ import base64
 from datetime import datetime, timedelta
 import json
 import math
+import os
+import time
 from urllib.parse import urlencode
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from .env_loader import load_dotenv
-from .fyers_history import FyersHistoryProvider
+from .fyers_history import FyersHistoryAuthError, FyersHistoryProvider
 from .candle_archive import CandleArchive
 from .market import IST, ROOT, RUNTIME
 
 
 class Fyers:
+    # One shared pace for every FYERS REST call in this process: its quote endpoint rate-limits (HTTP 429)
+    # at a sustained ~1 call per second, and the fleet's exchange-control sweep makes ~60 calls.
+    PACE = None
+
     def __init__(self):
+        if Fyers.PACE is None:
+            from .providers.base import Limiter
+            Fyers.PACE = Limiter(1/1.1)
         load_dotenv(ROOT / ".env")
         self.provider = FyersHistoryProvider()
         self.archive = CandleArchive(str(RUNTIME/"candles.db"))
 
+    @staticmethod
+    def reload_token():
+        """Re-read FYERS_APP_ID / FYERS_ACCESS_TOKEN from .env (the daily token is renewed by
+        scripts/connect_fyers.py while the fleet keeps running). True when the token changed."""
+        before = os.environ.get("FYERS_ACCESS_TOKEN","")
+        try:
+            for line in (ROOT/".env").read_text(encoding="utf-8").splitlines():
+                key,sep,value = line.partition("=")
+                if sep and key.strip() in ("FYERS_APP_ID","FYERS_ACCESS_TOKEN") and value.strip():
+                    os.environ[key.strip()] = value.strip().strip('"').strip("'")
+        except OSError:
+            return False
+        return os.environ.get("FYERS_ACCESS_TOKEN","")!=before
+
+    @staticmethod
+    def token_expiry():
+        """Expiry (epoch seconds) of the FYERS access token in .env, read from its JWT payload; None if absent."""
+        Fyers.reload_token()
+        token = os.environ.get("FYERS_ACCESS_TOKEN","")
+        try:
+            part = token.split(".")[1]
+            return int(json.loads(base64.urlsafe_b64decode(part+"="*(-len(part)%4)))["exp"])
+        except (IndexError,ValueError,KeyError,TypeError):
+            return None
+
     def call(self, path, query=None):
-        app,token = self.provider._credentials()
         url = "https://api-t1.fyers.in/"+path
         if query:
             url += "?"+urlencode(query)
-        req = Request(url,headers={"Authorization":app+":"+token,"Accept":"application/json"})
-        try:
-            with urlopen(req,timeout=8) as reply:
-                value = json.loads(reply.read(4_000_000))
-        except Exception:
-            raise ValueError("FYERS connection or authorization failed") from None
+        reloaded = False
+        for attempt in range(5):
+            app,token = self.provider._credentials()
+            req = Request(url,headers={"Authorization":app+":"+token,"Accept":"application/json","User-Agent":"ZienQuant/1.0"})
+            Fyers.PACE.wait()
+            try:
+                with urlopen(req,timeout=8) as reply:
+                    value = json.loads(reply.read(4_000_000))
+                break
+            except HTTPError as exc:
+                if exc.code==429 and attempt<3:          # FYERS rate limit: back off 5 s, 10 s, 20 s
+                    time.sleep(5*2**attempt)
+                    continue
+                if exc.code in (401,403) and not reloaded:
+                    reloaded = True                       # expired token: pick up a renewed one from .env, once
+                    if Fyers.reload_token():
+                        continue
+                # The status code and path are safe to show; the request headers (credentials) never are.
+                raise ValueError(f"FYERS HTTP {exc.code} on {path}") from None
+            except Exception:
+                # A timeout or dropped connection is usually momentary, and one blip must not fail a ~60-call sweep.
+                # Every call here is a read-only GET, so it is safe to repeat: two more tries after 2 s and 4 s.
+                if attempt<2:
+                    time.sleep(2*(attempt+1))
+                    continue
+                raise ValueError("FYERS connection or authorization failed") from None
+        else:
+            raise ValueError("FYERS connection or authorization failed")
         if value.get("s") != "ok":
             raise ValueError("FYERS rejected the read-only request")
         return value
@@ -55,9 +111,15 @@ class Fyers:
             if r.get("s") != "ok" or r.get("n") not in tickers:
                 continue
             v = r["v"]
-            if not all(isinstance(v.get(k),(int,float)) and math.isfinite(v[k]) and v[k]>0 for k in ("lp","tt")):
+            nums = {}
+            for k in ("lp","tt"):           # FYERS sends tt (epoch seconds) as a string; accept numeric strings
+                try:
+                    nums[k] = float(v.get(k))
+                except (TypeError,ValueError):
+                    break
+            if len(nums)<2 or not all(math.isfinite(x) and x>0 for x in nums.values()):
                 continue
-            out[r["n"]] = {"price":v["lp"],"stamp":v["tt"],"change":v.get("chp"),"volume":v.get("volume")}
+            out[r["n"]] = {"price":nums["lp"],"stamp":nums["tt"],"change":v.get("chp"),"volume":v.get("volume")}
         return out
 
     def depth(self,symbol):
@@ -77,10 +139,20 @@ class Fyers:
     def history(self,symbol,tf,days):
         today = datetime.now(IST)
         ticker = symbol if symbol.startswith("NSE:") else f"NSE:{symbol}-EQ"
-        rows = self.provider.get_candles(ticker,(today.date()-timedelta(days=days)).isoformat(),
-                                         today.date().isoformat(),"D" if tf==1440 else str(tf))["candles"]
+        args = (ticker,(today.date()-timedelta(days=days)).isoformat(),today.date().isoformat(),"D" if tf==1440 else str(tf))
+        try:
+            rows = self.provider.get_candles(*args)["candles"]
+        except FyersHistoryAuthError:
+            if not Fyers.reload_token():                 # expired token: retry once with a renewed one from .env
+                raise
+            rows = self.provider.get_candles(*args)["candles"]
         for b in rows:
             dt = datetime.fromtimestamp(b["t"],IST)
+            if tf==1440:
+                # FYERS stamps daily bars at 00:00 UTC (05:30 IST); the archive keys every source's daily bar at
+                # 09:15 IST of its session date, so one day never appears twice.
+                dt = dt.replace(hour=9,minute=15,second=0,microsecond=0)
+                b["t"] = int(dt.timestamp())
             end = dt.replace(hour=15,minute=35) if tf==1440 else dt+timedelta(minutes=tf)
             b["closed"] = end<=today
         self.archive.archive_closed_candles(symbol,tf,rows,source="FYERS")

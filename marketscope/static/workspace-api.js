@@ -151,7 +151,7 @@ export function normalizeConfig(config = {}, catalogue = {}) {
     refresh_ms: Math.max(3000, finite(config.refresh_interval_ms ?? config.refresh_ms) ?? 3000),
     universe: Array.isArray(config.monitored_symbols) ? [...config.monitored_symbols] : Object.keys(catalogue),
     features: { flow: true, sectors: true },
-    navigation: ['overview', 'scanner', 'watchlist', 'paperwatch', 'paper-report', 'paper', 'research', 'methodology', 'admin'],
+    navigation: ['overview', 'desk', 'lab', 'screener', 'portfolio', 'scanner', 'watchlist', 'paperwatch', 'paper-report', 'paper', 'research', 'methodology', 'admin'],
     formula_version: 'legacy',
     score_weights: {
       trend: finite(config.weight_trend) ?? 35,
@@ -225,7 +225,7 @@ export function toBackendConfig(patch = {}) {
   return mapped;
 }
 
-const SUPPORTED_ROUTES = new Set(['/api/research/strategies', '/api/paper-watchlist', '/api/paper-watchlist/report', '/api/paper/status', '/api/paper/control', '/api/bootstrap', '/api/market', '/api/stock', '/api/historical/symbols', '/api/historical/candles', '/api/health', '/api/admin', '/api/admin/audit-logs', '/api/config/history', '/api/config/preview', '/api/session/preview', '/api/config', '/api/backup/status', '/api/backup', '/api/ai/status', '/api/ai/pulse', '/api/ai/analyze', '/api/ai/chat', '/api/stocks/database', '/api/stocks/quote', '/api/stocks/track', '/api/stocks/untrack', '/api/market/schedule', '/api/signals/stats', '/api/session/summary', '/api/flow', '/api/login', '/api/logout', '/api/metrics']);
+const SUPPORTED_ROUTES = new Set(['/api/research/strategies', '/api/desk', '/api/desk/scan', '/api/lab', '/api/analytics', '/api/portfolio', '/api/plan', '/api/engine', '/api/paper-watchlist', '/api/paper-watchlist/report', '/api/paper/status', '/api/paper/control', '/api/bootstrap', '/api/market', '/api/stock', '/api/historical/symbols', '/api/historical/candles', '/api/health', '/api/admin', '/api/admin/audit-logs', '/api/config/history', '/api/config/preview', '/api/session/preview', '/api/config', '/api/backup/status', '/api/backup', '/api/ai/status', '/api/ai/pulse', '/api/ai/analyze', '/api/ai/chat', '/api/stocks/database', '/api/stocks/quote', '/api/stocks/track', '/api/stocks/untrack', '/api/market/schedule', '/api/signals/stats', '/api/session/summary', '/api/flow', '/api/login', '/api/logout', '/api/metrics']);
 
 export function createWorkspaceAPI(getState = () => ({}), { fetchImpl = globalThis.fetch, onUnauthorized = () => {} } = {}) {
   return async function request(path, { method = 'GET', body, signal } = {}) {

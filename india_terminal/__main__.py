@@ -21,11 +21,11 @@ from urllib.parse import parse_qs,urlsplit
 from .passwords import hash_password, verify_password
 from . import paperbots, portfolio_replay, service
 from .ledger import Ledger
-from .market import CONFIG, INTERVALS, IST, ROOT, next_session_event, session
+from .market import CHART_ONLY, CONFIG, INTERVALS, IST, ROOT, next_session_event, session
 
 # ZILLERS India pages (same layout and theme as ZILLERS crypto); each page is its own HTML file.
 PAGES = {"/":"desk.html","/live":"live.html","/markets":"markets.html","/scanner":"scanner.html","/lab":"lab.html",
-         "/bots":"bots.html","/system":"system.html","/pnl":"pnl.html"}
+         "/bots":"bots.html","/system":"system.html","/pnl":"pnl.html","/flow":"flow.html"}
 STATIC_TYPES = {".css":"text/css",".js":"text/javascript",".png":"image/png",".txt":"text/plain",".svg":"image/svg+xml"}
 ASSETS = Path(__file__).with_name("static")
 MUTEX = threading.RLock()
@@ -33,8 +33,6 @@ LAB_LOCK = threading.Lock()
 SESSIONS = {}
 ATTEMPTS = deque()
 WORKER = None
-
-
 def setup():
     ledger = Ledger()
     with ledger.tx() as db:
@@ -46,6 +44,29 @@ def setup():
     with ledger.tx() as db:
         db.execute("INSERT INTO admins VALUES(1,?)",(hash_password(password),))
     print("India terminal administrator created.")
+
+
+def reset_admin(ledger=None, ask=input, secret=getpass):
+    """Forgotten password: replace the administrator password from this computer's terminal only (no web route).
+    Requires typing RESET, then a new password twice. The old hash is overwritten in place, so the terminal never
+    has a window without an administrator. Sign-ins already open in a running terminal stay valid until they expire
+    (at most an hour) or the terminal is restarted."""
+    ledger = ledger or Ledger()
+    with ledger.tx() as db:
+        if not db.execute("SELECT id FROM admins WHERE id=1").fetchone():
+            raise ValueError("No administrator exists yet. Run: python -m india_terminal setup")
+    print("This replaces the ZILLERS India administrator password. The old password stops working immediately.")
+    if ask("Type RESET to continue: ").strip()!="RESET":
+        raise ValueError("Cancelled: the administrator password was not changed")
+    password = secret("New administrator password (at least 12 characters): ")
+    if len(password)<12 or password!=secret("Repeat password: "):
+        raise ValueError("Password too short or entries differ; nothing was changed")
+    with ledger.tx() as db:
+        db.execute("UPDATE admins SET hash=? WHERE id=1",(hash_password(password),))
+        ledger.event(db,datetime.now(IST),"AdminPasswordReset","",{"via":"local command"})
+    with MUTEX:
+        ATTEMPTS.clear()
+    print("Administrator password replaced. Restart the terminal to end sign-ins that are already open.")
 
 
 UNIVERSE_WORKER = None
@@ -105,12 +126,24 @@ def lab_result(symbol,interval,product,bucket):
     return service.research(symbol,interval,product)
 
 
+@lru_cache(maxsize=8)
+def flow_market(interval,bars,by,top,minute):
+    from . import orderflow
+    return orderflow.market_river(interval,max(10,min(bars,200)),by,top)
+
+
+@lru_cache(maxsize=16)
+def framework_result(symbols,alpha,pcm,risks,rebalance,years,bucket,pit=None):
+    from . import framework
+    return framework.run(list(symbols),alpha,pcm,risks,rebalance,years,pit_top=pit)
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "ZienIndia/1"
     def log_message(self,*args):
         pass
 
-    def send(self,status,body,mime="application/json",cookie=None):
+    def send(self,status,body,mime="application/json",cookie=None,location=None):
         raw = body if isinstance(body,bytes) else json.dumps(body,allow_nan=False).encode()
         self.send_response(status)
         self.send_header("Content-Type",mime)
@@ -121,6 +154,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
         if cookie:
             self.send_header("Set-Cookie",cookie)
+        if location:
+            self.send_header("Location",location)
         self.end_headers()
         self.wfile.write(raw)
 
@@ -128,12 +163,21 @@ class Handler(BaseHTTPRequestHandler):
         port = self.server.server_port
         return self.headers.get("Host") in (f"127.0.0.1:{port}",f"localhost:{port}")
 
+    def cookie(self,name):
+        jar = SimpleCookie()
+        try:
+            jar.load(self.headers.get("Cookie",""))
+        except Exception:
+            return None
+        return jar[name].value if name in jar else None
+
+    def cookie_flags(self):
+        return "HttpOnly; SameSite=Strict; Path=/"
+
     def signed(self):
-        cookie = SimpleCookie()
-        cookie.load(self.headers.get("Cookie",""))
-        token = cookie.get("india_session")
+        token = self.cookie("india_session")
         with MUTEX:
-            return bool(token and SESSIONS.get(token.value,0)>time.monotonic())
+            return bool(token and SESSIONS.get(token,0)>time.monotonic())
 
     @staticmethod
     def password_locked():
@@ -171,8 +215,11 @@ class Handler(BaseHTTPRequestHandler):
         args = {k:v[-1] for k,v in parse_qs(url.query).items()}
         symbol = args.get("symbol","BPCL").upper()
         interval = args.get("interval","1d")
-        if not re.fullmatch(r"[A-Z0-9&-]{1,24}",symbol) or interval not in INTERVALS:
+        if not re.fullmatch(r"[A-Z0-9&-]{1,24}",symbol) or (interval not in INTERVALS and interval not in CHART_ONLY):
             return self.send(400,{"error":"Invalid symbol or interval"})
+        if interval in ("1m","30s") and path in ("/api/candles","/api/desk"):
+            from . import chartfeed
+            chartfeed.watch(symbol,interval)              # the chart feed worker fetches / builds these bars
         ledger = self.server.ledger
         try:
             if path=="/api/status":
@@ -227,6 +274,52 @@ class Handler(BaseHTTPRequestHandler):
                 response = {k:cmd[k] for k in ("id","kind","status","result","created_at","done_at")}
             elif path=="/api/lab/discovery":
                 response = discovery().status()
+            elif path=="/api/lab/lean":
+                from . import lean_bridge
+                response = lean_bridge.status()
+            elif path=="/api/lab/engines":
+                from . import engines_bridge
+                response = engines_bridge.status()
+            elif path=="/api/pit/screen":
+                # Qanat-style as-of screen over point-in-time quarterly results (fundamentals.py)
+                from . import fundamentals
+                clauses = fundamentals.parse_clauses(args.get("q",""))
+                day = date.fromisoformat(args.get("as_of") or datetime.now(IST).date().isoformat())
+                when = datetime(day.year,day.month,day.day,23,59,tzinfo=IST).timestamp()
+                pool = [s["symbol"] for s in service.read("universe.json",{}).get("symbols",[])[:min(300,int(args.get("top","100")))]]
+
+                def price_of(sym,at):
+                    bars = [b for b in service.records(sym,"1d",limit=600) if b["t"]<=at]
+                    return bars[-1]["c"] if bars else None
+                actions = service.read("corporate_actions.json",{})
+                response = {**fundamentals.screen(pool,when,clauses,price_of,lambda s: actions.get(s,{}).get("events",[])),
+                            "as_of_date":day.isoformat()}
+            elif path=="/api/flow/river":
+                from . import orderflow
+                response = orderflow.stock_river(symbol,interval,int(args.get("limit","300")))
+            elif path=="/api/flow/market":
+                from . import orderflow
+                if args.get("by","sector") not in ("sector","stock"):
+                    raise ValueError("by must be sector or stock")
+                response = flow_market(interval,int(args.get("bars","30")),args.get("by","sector"),int(args.get("top","60")),
+                                       int(time.time()//60))
+            elif path=="/api/framework":
+                from . import framework
+                if "alpha" not in args:
+                    return self.send(200,framework.options())
+                top = args.get("symbols","").strip()
+                pit = int(args["pit"]) if args.get("pit") else None
+                if pit:                                      # point-in-time: pool = universe by liquidity rank
+                    symbols = tuple(s["symbol"] for s in service.read("universe.json",{}).get("symbols",[])[:300])
+                elif top:
+                    symbols = tuple(dict.fromkeys(s.strip().upper() for s in top.split(",") if s.strip()))
+                    if any(not re.fullmatch(r"[A-Z0-9&-]{1,24}",s) for s in symbols):
+                        raise ValueError("Invalid NSE symbol")
+                else:
+                    symbols = tuple(framework.universe(min(40,max(2,int(args.get("top","20"))))))
+                risks = tuple(r for r in args.get("risk","").split(",") if r)
+                response = framework_result(symbols,args["alpha"],args.get("pcm","equal"),risks,int(args.get("rebalance","5")),
+                                            float(args.get("years","3")),int(time.time()//900),pit)
             elif path=="/api/flows":
                 from . import flows
                 response = flows.history()
@@ -247,6 +340,7 @@ class Handler(BaseHTTPRequestHandler):
                 response = {**{k:doc.get(k) for k in ("as_of","size","target","sessions","missing_sessions","min_turnover_included",
                                                       "excluded_count","source","built_at")},
                             "symbols":doc.get("symbols",[])[:limit],"backfill":service.read("backfill.json",{}),
+                            "intraday":service.read("backfill_intraday.json",{}),
                             "running":UNIVERSE_WORKER is not None and UNIVERSE_WORKER.poll() is None}
             elif path=="/api/providers":
                 from . import providers
@@ -267,7 +361,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send(500,{"error":"Local data could not be processed"})
 
     def do_POST(self):
-        if not self.host_ok() or self.headers.get("Origin")!="http://"+self.headers.get("Host","") or self.headers.get_content_type()!="application/json":
+        scheme = "http://"
+        if not self.host_ok() or self.headers.get("Origin")!=scheme+self.headers.get("Host","") or self.headers.get_content_type()!="application/json":
             return self.send(403,{"error":"Use the local terminal"})
         try:
             size = int(self.headers.get("Content-Length","0"))
@@ -288,14 +383,13 @@ class Handler(BaseHTTPRequestHandler):
                     for k in [k for k,v in SESSIONS.items() if v<=time.monotonic()]:
                         del SESSIONS[k]
                     SESSIONS[token] = time.monotonic()+3600
-                return self.send(200,{"ok":True},cookie=f"india_session={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=3600")
+                return self.send(200,{"ok":True},cookie=f"india_session={token}; {self.cookie_flags()}; Max-Age=3600")
             if not self.signed():
                 return self.send(401,{"error":"Administrator sign-in required"})
             if path=="/api/logout":
-                cookie = SimpleCookie(self.headers.get("Cookie",""))
                 with MUTEX:
-                    SESSIONS.pop(cookie["india_session"].value,None)
-                return self.send(200,{"ok":True},cookie="india_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0")
+                    SESSIONS.pop(self.cookie("india_session") or "",None)
+                return self.send(200,{"ok":True},cookie=f"india_session=; {self.cookie_flags()}; Max-Age=0")
             if path=="/api/control":
                 action = body.get("action")
                 if action=="release" and not self.password_ok(body.get("password")):
@@ -366,6 +460,28 @@ class Handler(BaseHTTPRequestHandler):
                 if not (len(sid)==10 and sid.isalnum()):
                     raise ValueError("Invalid rule id")
                 return self.send(200,{"removed":sid}) if discovery().remove(sid) else self.send(404,{"error":"Rule not found"})
+            elif path=="/api/lab/engines":
+                from . import engines_bridge
+                sym,eng = str(body.get("symbol","")).strip().upper(),str(body.get("engine",""))
+                if eng not in engines_bridge.ENGINES or not re.fullmatch(r"[A-Z0-9&-]{1,24}",sym):
+                    raise ValueError("Choose an engine and an NSE stock")
+                raw = body.get("params") or {}
+                if not isinstance(raw,dict) or len(raw)>12:
+                    raise ValueError("Invalid engine parameters")
+                params = {}
+                for k,v in raw.items():
+                    if not re.fullmatch(r"[a-z_]{1,24}",str(k)) or isinstance(v,bool) or not isinstance(v,(int,float)) or not (-1e9<v<1e9):
+                        raise ValueError("Engine parameters must be numbers")
+                    params[str(k)] = v
+                engines_bridge.start(eng,sym,params)
+                return self.send(202,{"ok":True})
+            elif path=="/api/lab/lean":
+                sym,key = str(body.get("symbol","")).strip().upper(),str(body.get("strategy",""))
+                if not re.fullmatch(r"[A-Z0-9&-]{1,24}",sym) or not re.fullmatch(r"[a-z0-9_]{1,48}",key):
+                    raise ValueError("Choose an NSE stock and a Lab strategy")
+                from . import lean_bridge
+                lean_bridge.start(sym,key)
+                return self.send(202,{"ok":True})
             elif path=="/api/universe":
                 universe_job()
                 return self.send(202,{"ok":True,"note":"Universe refresh started (NSE reports, then bar backfill)"})
@@ -387,17 +503,26 @@ class Handler(BaseHTTPRequestHandler):
             self.send(400,{"error":str(exc)[:160]})
 
 
+class Server(ThreadingHTTPServer):
+    # The default listen backlog (5) refuses connections on Windows when a page loads its scripts and APIs at once.
+    request_queue_size = 128
+    daemon_threads = True
+
+
 def make_server(port, ledger):
+    """The terminal binds to loopback only (127.0.0.1); nothing is exposed to other machines."""
     # Load native numeric libraries on the main thread before accepting concurrent requests on Windows.
     from . import lab
-    server = ThreadingHTTPServer(("127.0.0.1",port),Handler)
+    server = Server(("127.0.0.1",port),Handler)
     server.ledger = ledger
     return server
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("command",nargs="?",default="serve",choices=["serve","setup","check","sync","universe"])
+    parser.add_argument("command",nargs="?",default="serve",choices=["serve","setup","reset-admin","check","sync","universe","telegram","token","chartfeed"])
+    parser.add_argument("--setup",action="store_true",help="telegram: link the bot to your group (send /setup there)")
+    parser.add_argument("--test",action="store_true",help="telegram: send one test message to the group")
     parser.add_argument("--port",type=int,default=8900)
     parser.add_argument("--symbol",default="BPCL")
     parser.add_argument("--mode",choices=["PAPER","OBSERVE"],default="PAPER")
@@ -406,6 +531,30 @@ def main():
     args = parser.parse_args()
     if args.command=="setup":
         setup()
+    elif args.command=="reset-admin":
+        try:
+            reset_admin()
+        except ValueError as exc:
+            raise SystemExit(str(exc))
+    elif args.command=="chartfeed":
+        # Its own worker (reads broker keys): 1-minute history and live 30-second bars for the Desk chart.
+        from . import chartfeed
+        chartfeed.main()
+    elif args.command=="token":
+        # Exit 0: FYERS token valid for at least 30 more minutes. Exit 2: missing, expired or about to expire.
+        from .broker import Fyers
+        exp = Fyers.token_expiry()
+        if exp is None:
+            print("FYERS token: missing")
+            sys.exit(2)
+        left = exp-time.time()
+        print(f"FYERS token: {'valid' if left>1800 else 'EXPIRED' if left<=0 else 'expires soon'} "
+              f"(until {datetime.fromtimestamp(exp,IST):%d %b %H:%M} IST)")
+        sys.exit(0 if left>1800 else 2)
+    elif args.command=="telegram":
+        # Its own process: the only one that reads the Telegram bot token from .env.
+        from . import telegram_bot
+        telegram_bot.main([f for f,on in (("--setup",args.setup),("--test",args.test)) if on])
     elif args.command=="check":
         from .startup import check_all
         print(check_all(args.mode,args.launch,defer_broker=args.defer_broker)["verdict"])
@@ -416,6 +565,15 @@ def main():
         broker, fallback = providers.build()
         providers.write_status(broker, fallback)
         print(universe.backfill(broker))
+        if getattr(broker,"realtime",False):             # broker history: keep a year of 15m bars for the top 100
+            print(universe.backfill_intraday(broker, top=100))
+            # point-in-time quarterly results (new filings only), for the as-of screen and the PEAD candidate
+            from . import fundamentals
+            print(fundamentals.run([s["symbol"] for s in service.read("universe.json",{}).get("symbols",[])[:100]]))
+            # NSE corporate actions, re-verified through today so the Lab may promote on the newest bars too
+            from datetime import date as _date
+            from . import corp_actions
+            print(corp_actions.run([s["symbol"] for s in service.read("universe.json",{}).get("symbols",[])[:100]],_date(2023,1,1)))
     elif args.command=="sync":
         from . import providers
         broker, fallback = providers.build()
@@ -429,7 +587,8 @@ def main():
             universe_scheduler()
         if os.environ.get("INDIA_DISCOVERY_SCHEDULER","1")!="0":
             discovery().scheduler()    # a discovery run every 3 days (when enabled); first check 5 min after start
-        with make_server(args.port,Ledger()) as server:
+        ledger = Ledger()
+        with make_server(args.port,ledger) as server:
             print(f"India stock terminal http://127.0.0.1:{server.server_port}",flush=True)
             server.serve_forever()
 

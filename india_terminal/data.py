@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 import math
 import sqlite3
 from .consolidation import consolidate
-from .market import INTERVALS, IST, RUNTIME, adjusted_bars
+from .market import INTERVALS, IST, RUNTIME, adjusted_bars, effective_actions
 
 
 def readonly(path):
@@ -87,7 +87,8 @@ def candles(symbol, interval, runtime=RUNTIME, *, now=None, actions=(), limit=40
         merged.update({bar["t"]:bar for bar in valid})
         valid = [merged[t] for t in sorted(merged)[-limit:]]
     if actions:
-        valid = adjusted_bars(valid, actions, now.date().isoformat())
+        # Only the splits/bonuses this series still needs (provider history is usually adjusted already).
+        valid = adjusted_bars(valid, effective_actions(valid, actions)[0], now.date().isoformat())
     if tf == 10080:
         weeks = defaultdict(list)
         for bar in valid:

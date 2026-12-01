@@ -61,6 +61,18 @@ from laya_ai import (
     get_laya_engine,
 )
 from laya_context import build_laya_website_context
+import threading
+import action_desk
+import strategy_lab
+import quant_analytics
+import portfolio as portfolio_risk
+import risk_gate
+import native as native_kernels
+
+DESK_SYMBOL_RE = re.compile(r"^[A-Z0-9][A-Z0-9&\-]{0,19}$")
+DESK_CACHE_SECONDS = 300
+_desk_cache: Dict[Any, Any] = {}
+_desk_cache_lock = threading.Lock()
 from security import (
     DatabaseManager,
     RateLimiter,
@@ -458,6 +470,8 @@ class MarketScopeHandler(BaseHTTPRequestHandler):
             self._handle_session_summary(query)
         elif path == "/api/flow":
             self._handle_flow(query)
+        elif path in ("/api/desk", "/api/desk/scan", "/api/lab", "/api/analytics", "/api/portfolio", "/api/plan", "/api/engine"):
+            self._handle_desk(path, query)
         elif path == "/api/ai/analyze":
             self._handle_ai_analyze(query)
         else:
@@ -871,6 +885,104 @@ class MarketScopeHandler(BaseHTTPRequestHandler):
 
         _FLOW_CACHE[cache_key] = (now, payload)
         self._send_flow_json(payload, status=200)
+
+    def _handle_desk(self, path: str, query: Dict[str, List[str]]) -> None:
+        """Action Desk, universe scanner and Strategy Lab on real daily candles."""
+        interval = query.get("interval", ["1d"])[0]
+        if interval not in action_desk.INTERVALS:
+            self._send_json({"error": "invalid_interval", "allowed": list(action_desk.INTERVALS)}, status=400)
+            return
+        if path == "/api/engine":
+            self._send_json({"kernels": native_kernels.backend(), "kernels_status": native_kernels.status(),
+                             "risk_gate_shadow": "built" if risk_gate.binary() else "not_built"})
+            return
+        if path in ("/api/desk/scan", "/api/portfolio"):
+            raw = query.get("symbols", [""])[0]
+            symbols = [s for s in (x.strip().upper() for x in raw.split(",")) if DESK_SYMBOL_RE.match(s)][:60] if raw else list(STOCK_CATALOGUE)
+            symbols = list(dict.fromkeys(symbols))
+            key = (path, ",".join(sorted(symbols)))
+            if path == "/api/desk/scan":
+                build = lambda: action_desk.scan(symbols, STOCK_CATALOGUE)
+            else:
+                build = lambda: portfolio_risk.analyze_symbols(symbols, STOCK_CATALOGUE)
+        elif path == "/api/plan":
+            symbol = query.get("symbol", ["RELIANCE"])[0].strip().upper()
+            try:
+                params = {k: float(query.get(k, [str(v)])[0]) for k, v in (
+                    ("capital", 300000), ("risk_pct", 0.005), ("atr_mult", 2.0), ("reward_mult", 2.0),
+                    ("open_positions", 0), ("daily_loss_pct", 0.0))}
+                if not DESK_SYMBOL_RE.match(symbol) or not all(math.isfinite(v) for v in params.values()):
+                    raise ValueError
+                if not (1000 <= params["capital"] <= 1e10 and 0 < params["risk_pct"] <= 0.05
+                        and 0.25 <= params["atr_mult"] <= 10 and 0.5 <= params["reward_mult"] <= 10
+                        and 0 <= params["open_positions"] <= 100 and 0 <= params["daily_loss_pct"] <= 1):
+                    raise ValueError
+            except ValueError:
+                self._send_json({"error": "invalid_plan_parameters"}, status=400)
+                return
+            key = (path, symbol, interval, tuple(sorted(params.items())))
+            build = lambda: self._build_plan(symbol, interval, params)
+        else:
+            symbol = query.get("symbol", ["RELIANCE"])[0].strip().upper()
+            if not DESK_SYMBOL_RE.match(symbol):
+                self._send_json({"error": "invalid_symbol"}, status=400)
+                return
+            key = (path, symbol, interval)
+            def build():
+                candles = action_desk.fetch_candles(symbol, interval)
+                if path == "/api/lab":
+                    result = strategy_lab.run_lab(candles, interval)
+                elif path == "/api/analytics":
+                    try:
+                        bench = action_desk.fetch_candles("^NSEI", interval)
+                    except action_desk.InsufficientData:
+                        bench = None
+                    result = quant_analytics.analyze(candles, interval, bench)
+                else:
+                    result = action_desk.analyze(candles, interval)
+                meta = STOCK_CATALOGUE.get(symbol, {})
+                return {"symbol": symbol, "name": meta.get("name", symbol), "sector": meta.get("sector", ""), **result}
+        now = time.time()
+        with _desk_cache_lock:
+            hit = _desk_cache.get(key)
+        if hit and now - hit[0] < DESK_CACHE_SECONDS:
+            self._send_json(hit[1])
+            return
+        try:
+            payload = build()
+        except action_desk.InsufficientData as exc:
+            self._send_json({"status": "INSUFFICIENT_DATA", "error": str(exc)}, status=422)
+            return
+        except Exception as exc:  # never invent a result
+            logger.exception("desk request failed")
+            self._send_json({"status": "ERROR", "error": str(exc)[:200]}, status=502)
+            return
+        with _desk_cache_lock:
+            _desk_cache[key] = (now, payload)
+            if len(_desk_cache) > 200:
+                _desk_cache.pop(next(iter(_desk_cache)))
+        self._send_json(payload)
+
+    @staticmethod
+    def _build_plan(symbol: str, interval: str, params: Dict[str, float]) -> Dict[str, Any]:
+        """Long trade plan from the latest closed bar: ATR stop, R-multiple target, gated sizing."""
+        candles = action_desk.fetch_candles(symbol, interval)
+        desk = action_desk.analyze(candles, interval)
+        closed = [x for x in candles if x.get("closed", True)]
+        atr = desk["indicators"]["atr14"]
+        entry = desk["price"]
+        stop = entry - params["atr_mult"] * atr
+        target = entry + params["reward_mult"] * (entry - stop)
+        adv = sum(x["c"] * x["v"] for x in closed[-20:]) / min(20, len(closed))
+        plan = {"capital": params["capital"], "risk_pct": params["risk_pct"], "entry": entry, "stop": stop,
+                "target": target, "atr": atr, "adv_value": adv, "open_positions": int(params["open_positions"]),
+                "daily_loss_pct": params["daily_loss_pct"], "fee_per_side": action_desk.DEFAULT_FEE}
+        trades = [t["net"] for t in desk["book"]["trades"] if not t.get("open")]
+        meta = STOCK_CATALOGUE.get(symbol, {})
+        return {"symbol": symbol, "name": meta.get("name", symbol), "interval": interval, "as_of": desk["as_of"],
+                "plan": plan, "params": params, "gate": risk_gate.evaluate(plan), "shadow": risk_gate.shadow(plan),
+                "kelly": risk_gate.kelly(trades), "desk_action": desk["decision"]["action"],
+                "note": "Entry is the last close; a real fill would be at the next open. Paper planning only."}
 
     def _handle_market_schedule(self) -> None:
         self._send_json(get_market_schedule_info())

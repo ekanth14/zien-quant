@@ -267,7 +267,7 @@ class FyersHistoryProvider:
                 return self._payload(symbol, resolution, start_date, end_date, candles)
         del app_id
 
-        chunk_days = 366 if resolution == "D" else 100
+        chunk_days = 366 if resolution == "D" else 99   # FYERS rejects longer intraday ranges
         rows: dict[int, dict[str, Any]] = {}
         cursor = start_date
         while cursor <= end_date:

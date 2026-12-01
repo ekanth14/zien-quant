@@ -23,6 +23,13 @@
     <div id="wrap"></div>
     <p class="note" id="more"></p>
   </section>
+  <section class="panel" id="pit-panel">
+    <div class="ph"><span><b>POINT-IN-TIME SCREEN</b> <em>quarterly results exactly as public on a date · NSE XBRL filings</em></span>
+      <span class="tools"><input id="pit-asof" type="date" aria-label="As of">
+        <input id="pit-q" value="pe<30, profit_yoy>0.15" spellcheck="false" aria-label="Clauses" style="width:240px">
+        <button id="pit-run" class="btn primary">SCREEN</button></span></div>
+    <div id="pit-out"><p class="muted">Clauses use eps_ttm, pe, revenue_yoy, profit_yoy, net_margin_ttm with &lt; &lt;= &gt; &gt;= (e.g. <code>pe&lt;25, revenue_yoy&gt;0.1</code>). Each answer shows the quarter it used and when NSE published it: a screen as of a past date never sees results that came out later.</p></div>
+  </section>
   <section class="panel">
     <div class="ph"><span><b>FII / DII CASH FLOWS</b> <em id="flow-meta">NSE provisional · ₹ crore · analytics only</em></span></div>
     <div class="tiles" id="flows"></div><div id="flow-hist"></div>
@@ -31,5 +38,6 @@
 <footer class="foot"><span class="foot-brand"><img src="/assets/z-emblem-large.png" alt="" width="18" height="14"> ZILLERS India · NSE research &amp; paper terminal</span><span>Paper money only · live orders locked · not investment advice</span></footer>
 <script src="/common.js"></script>
 <script src="/markets.js"></script>
+<script src="/pit.js"></script>
 </body>
 </html>

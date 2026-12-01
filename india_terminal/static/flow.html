@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flow · ZILLERS India</title>
+<link rel="icon" href="/assets/z-app-icon.png">
+<link rel="stylesheet" href="/desk.css">
+<link rel="stylesheet" href="/india.css">
+<style>
+  .river { width: 100%; display: block; }
+  .river text { font: 10px Consolas, monospace; fill: #8b919e; }
+  .tip { position: absolute; pointer-events: none; background: rgba(14,16,21,.95); border: 1px solid rgba(220,225,235,.16);
+         border-radius: 8px; padding: 8px 10px; font: 11px Consolas, monospace; color: #dfe3ea; white-space: nowrap; display: none; z-index: 5; }
+  .rwrap { position: relative; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 6px 0 2px; font-size: 11px; color: #8b919e; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+</style>
+</head>
+<body>
+<header class="strip" id="strip"></header>
+<main class="page">
+  <section class="panel">
+    <div class="ph"><span><b>ORDER FLOW RIVER</b> <em id="s-meta">buyer vs seller volume · bulk volume classification</em></span>
+      <span class="tools">
+        <input id="symbol" list="symbols" value="RELIANCE" spellcheck="false" aria-label="NSE stock" style="width:130px"><datalist id="symbols"></datalist>
+        <select id="interval" aria-label="Interval"><option>1m</option><option>5m</option><option selected>15m</option><option>1h</option><option>1d</option></select>
+        <select id="limit" aria-label="Bars"><option value="120">120 bars</option><option value="300" selected>300 bars</option><option value="600">600 bars</option></select>
+      </span></div>
+    <div class="tiles" id="s-tiles"></div>
+    <div class="rwrap"><svg id="s-river" class="river" viewBox="0 0 1000 440" preserveAspectRatio="none" role="img" aria-label="Order flow river"></svg><div class="tip" id="s-tip"></div></div>
+    <p class="note" id="s-note"></p>
+  </section>
+  <section class="panel">
+    <div class="ph"><span><b>MARKET RIVER</b> <em id="m-meta">net buying above · net selling below · most liquid NSE stocks</em></span>
+      <span class="tools">
+        <select id="by" aria-label="Group"><option value="sector">by sector</option><option value="stock">by stock</option></select>
+        <select id="m-interval" aria-label="Interval"><option value="1d" selected>daily</option><option value="15m">15 minutes</option></select>
+        <select id="bars" aria-label="Bars"><option value="30" selected>30 bars</option><option value="60">60 bars</option><option value="120">120 bars</option></select>
+      </span></div>
+    <div class="legend" id="m-legend"></div>
+    <div class="rwrap"><svg id="m-river" class="river" viewBox="0 0 1000 380" preserveAspectRatio="none" role="img" aria-label="Market flow river"></svg><div class="tip" id="m-tip"></div></div>
+    <details class="how"><summary>How the river is computed</summary><p>NSE doesn't publish who started each trade, so every bar's volume is split by Bulk Volume Classification (Easley, López de Prado &amp; O'Hara, 2012): the buyer-initiated share is Φ(price change ÷ the standard deviation of recent price changes), using past bars only. Buy volume flows above the centre line, sell volume below; the white current is the net (buy − sell). Cumulative delta adds up the net. VPIN (volume-synchronised probability of informed trading) is |buy − sell| ÷ volume over the last 50 bars; a reading in its top 10 % marks unusually one-sided, "toxic" flow. The market river adds up net flow in rupees (net volume × price) by sector or stock. It is a statistical classification, not exchange aggressor data, and it is research only, not investment advice.</p></details>
+  </section>
+</main>
+<footer class="foot"><span class="foot-brand"><img src="/assets/z-emblem-large.png" alt="" width="18" height="14"> ZILLERS India · NSE research &amp; paper terminal</span><span>Paper money only · live orders locked · not investment advice</span></footer>
+<script src="/common.js"></script>
+<script src="/flow.js"></script>
+</body>
+</html>
