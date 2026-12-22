@@ -14,8 +14,8 @@
   "square_off": "15:15",
   "report_time": "15:35",
   "time_stop_minutes": 90,
-  "trailing_enabled": false,
-  "trailing_atr": 1.0,
+  "trailing_enabled": true,
+  "trailing_atr": 2.0,
   "reversal_enabled": false,
   "flip_enabled": false,
   "reversal_confidence": 80.0,
@@ -66,6 +66,7 @@
   "assumptions": [
     "EXPERIMENTAL PAPER ONLY; no Kite client or real order execution.",
     "The existing decision engine and its R:R gate are preserved. Simulation levels are independently labelled ATR multiples from the entry-zone midpoint.",
+    "After a position has moved about +1R favorably, the simulator ratchets a 2× signal-time ATR stop from the best favorable extreme observed since entry (LONG high / SHORT low). It never loosens the stop; the initial 1× ATR stop and 2× ATR target remain active. This is a Chandelier-style adaptation, not the canonical rolling-period/current-ATR formula: the short intraday holding window uses a frozen signal-time ATR and since-entry extreme. It is experimental and not a validated profit guarantee. The cited LEAN regression example informs stop/fill regression checks; the QuanTAlib documentation informs the ATR-offset extreme formula. No source implementation was copied: https://github.com/QuantConnect/Lean/blob/master/Algorithm.Python/TrailingStopOrderRegressionAlgorithm.py https://github.com/mihakralj/QuanTAlib/blob/main/lib/reversals/chandelier/Chandelier.md",
     "Closed sourced candles only. Decision candle never fills its own signal. Entry candle cannot claim an intrabar target: stop has priority; target begins on later candles.",
     "A pending touch models a limit entry. A favorable opening gap fills at the better opening price before adverse slippage; missing gaps are not interpolated.",
     "Both stop and target inside one candle: STOPLOSS wins. Trailing levels update only after that candle's exits have been checked.",

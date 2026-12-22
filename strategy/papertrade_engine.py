@@ -7,7 +7,7 @@ are hypothetical fills, reported at bar-end because exact intrabar times are unk
 from copy import deepcopy
 from datetime import datetime,timedelta,timezone
 import hashlib,json,math
-from .papertrade_math import (atr_levels,position_size,slipped,order_cost,trade_pnl,
+from .papertrade_math import (atr_levels,chandelier_stop,ratchet_stop,position_size,slipped,order_cost,trade_pnl,
                              side_sign,portfolio_metrics,excursions)
 IST=timezone(timedelta(hours=5,minutes=30))
 
@@ -169,9 +169,19 @@ class PaperEngine:
             if end>=t['entry_time']+cfg['time_stop_minutes']*60:
                 self.close(t,end,c['c'],'TIME_STOP',c['source']);continue
             if cfg['trailing_enabled']:
-                candidate=c['h']-cfg['trailing_atr']*t['atr'] if d==1 else c['l']+cfg['trailing_atr']*t['atr']
-                if (candidate-t['stop'])*d>0:
-                    t['stop']=candidate;t['trailing_active']=True
+                extreme_key='trailing_extreme'
+                favorable=c['h'] if d==1 else c['l']
+                extreme=t.get(extreme_key)
+                extreme=(max(extreme,favorable) if d==1 else min(extreme,favorable)) if extreme is not None else favorable
+                candidate=chandelier_stop(extreme,t['atr'],cfg['trailing_atr'],t['side'])
+                t[extreme_key]=extreme
+                t['trailing_candidate']=candidate
+                if candidate is not None:
+                    updated=ratchet_stop(t['stop'],candidate,t['side'])
+                else:
+                    updated=t['stop']
+                if updated!=t['stop']:
+                    t['stop']=updated;t['trailing_active']=True
     def finish(self,day,now):
         """No boundary candle means an unpriced administrative close, never a fake fill."""
         cutoff=at(day,self.cfg['square_off'])

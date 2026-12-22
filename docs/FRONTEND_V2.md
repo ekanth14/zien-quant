@@ -2,7 +2,7 @@
 
 Released 26 October 2026.
 
-The new homepage adopts the layout and visual language from `finance reff/outputs/marketscope/static/`: a persistent workspace sidebar, compact top bar, market overview, stock scanner, watchlist, owner console, stock inspection, and Laya drawer. It keeps the Zien Quant identity and connects those views to the current repository's backend.
+The homepage uses the organized workspace layout: persistent workspace sidebar, compact top bar, market overview, stock scanner, watchlist, Results & Reactions, paper positions, owner sign-in, stock inspection, and Laya drawer. The animated bullish/bearish terminal remains available at `/bloomberg`.
 
 ## Open the workspace
 
@@ -12,17 +12,18 @@ Start the server from the repository root:
 python server.py --host 127.0.0.1 --port 8765
 ```
 
-Open `http://127.0.0.1:8765/`. No frontend bundler or additional runtime dependencies are needed.
+Open `http://127.0.0.1:8765/` for the full workspace. Open `http://127.0.0.1:8765/bloomberg` for the animated terminal. No frontend bundler or additional runtime dependencies are needed.
 
 | URL | Interface |
 | --- | --- |
-| `/` or `/index.html` | New reference-inspired workspace |
+| `/` or `/index.html` | Full workspace |
+| `/workspace` or `/workspace.html` | Full workspace |
 | `/flow` or `/flow.html` | Existing Flow River terminal |
 | `/matrix` or `/terminal` | Existing flow matrix |
 | `/console` or `/orderblock` | Existing order block console |
-| `/bloomberg` or `/terminal-bloomberg` | Existing Bloomberg-style terminal |
+| `/bloomberg` or `/terminal-bloomberg` | Animated bullish/bearish terminal |
 | `/mobile` | Existing mobile terminal |
-| `/static/index.html` | Previous homepage |
+| `/static/index.html` | Original order block terminal |
 
 ## Assets and data
 

@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1040" viewBox="0 0 1400 1040" role="img" aria-labelledby="title desc">
+  <title id="title">Zien Quant website feature flow</title>
+  <desc id="desc">Diagram of market data sources, application backend, dashboard features, paper-only trading, research and outputs, with key data limitations.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#081321"/><stop offset="1" stop-color="#111d2d"/></linearGradient>
+    <linearGradient id="blue" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#123f61"/><stop offset="1" stop-color="#102a45"/></linearGradient>
+    <linearGradient id="teal" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#114b49"/><stop offset="1" stop-color="#123b3d"/></linearGradient>
+    <linearGradient id="purple" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#3a2c64"/><stop offset="1" stop-color="#282345"/></linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000" flood-opacity=".28"/></filter>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#6e94b4"/></marker>
+    <style>
+      text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;fill:#e9f1f8}
+      .title{font-size:36px;font-weight:700;letter-spacing:.2px}.sub{font-size:16px;fill:#9eb2c4}
+      .head{font-size:19px;font-weight:700}.body{font-size:15px;fill:#d3e0eb}.small{font-size:13px;fill:#a9bdcd}
+      .label{font-size:13px;font-weight:700;letter-spacing:1.3px;fill:#8ab5d7}
+      .box{stroke:#31506b;stroke-width:1.4;filter:url(#shadow)}
+      .line{fill:none;stroke:#6e94b4;stroke-width:2.5;marker-end:url(#arrow)}
+      .dash{fill:none;stroke:#dcad62;stroke-width:2;stroke-dasharray:7 7;marker-end:url(#arrow)}
+    </style>
+  </defs>
+  <rect width="1400" height="1040" rx="28" fill="url(#bg)"/>
+  <text x="64" y="72" class="title">Zien Quant · Website feature flow</text>
+  <text x="66" y="104" class="sub">Indian equities research workspace · local app · paper activity is simulated only</text>
+
+  <text x="72" y="155" class="label">1  DATA SOURCES</text>
+  <rect x="64" y="176" width="400" height="182" rx="18" class="box" fill="url(#blue)"/>
+  <text x="90" y="211" class="head">Market data</text>
+  <text x="90" y="243" class="body">• Yahoo Finance candles for core charts / feed</text>
+  <text x="90" y="270" class="body">• FYERS adapter for historical candles / quotes</text>
+  <text x="90" y="297" class="body">• Local candle archive + previous-session replay</text>
+  <text x="90" y="330" class="small">Availability, coverage and delay depend on provider setup.</text>
+
+  <rect x="500" y="176" width="400" height="182" rx="18" class="box" fill="#242d3a"/>
+  <text x="526" y="211" class="head">Company and reference data</text>
+  <text x="526" y="243" class="body">• NSE company search catalogue</text>
+  <text x="526" y="270" class="body">• Results filings, disclosures and news context</text>
+  <text x="526" y="297" class="body">• Zerodha MIS leverage reference table</text>
+  <text x="526" y="330" class="small">Reference values can become stale; verify source timestamps.</text>
+
+  <rect x="936" y="176" width="400" height="182" rx="18" class="box" fill="url(#purple)"/>
+  <text x="962" y="211" class="head">Optional local AI</text>
+  <text x="962" y="243" class="body">• Laya assistant with website context</text>
+  <text x="962" y="270" class="body">• Ollama models when installed and reachable</text>
+  <text x="962" y="297" class="body">• Deterministic fallback when AI is unavailable</text>
+  <text x="962" y="330" class="small">Context answers use recorded data; this is not model training.</text>
+
+  <path d="M260 358V402H700V433" class="line"/><path d="M700 358V433" class="line"/><path d="M1136 358V402H700" class="line"/>
+  <rect x="410" y="433" width="580" height="105" rx="20" class="box" fill="#172b3d"/>
+  <text x="700" y="474" text-anchor="middle" class="head">Python application server · localhost:8765 (default)</text>
+  <text x="700" y="507" text-anchor="middle" class="body">Routes APIs · session / owner security · archives · collectors</text>
+
+  <path d="M700 538V578H250V604" class="line"/><path d="M700 578V604" class="line"/><path d="M700 578H1150V604" class="line"/>
+  <text x="72" y="593" class="label">2  WEBSITE WORKSPACES</text>
+  <rect x="64" y="610" width="390" height="204" rx="18" class="box" fill="url(#blue)"/>
+  <text x="88" y="646" class="head">Market workspace</text>
+  <text x="88" y="678" class="body">Overview · market status · breadth · sectors</text>
+  <text x="88" y="705" class="body">Stock scanner · search · filters · watchlist</text>
+  <text x="88" y="732" class="body">Technical charts · indicators · history panel</text>
+  <text x="88" y="759" class="body">Flow River · matrix · classic / mobile layouts</text>
+  <text x="88" y="791" class="small">Signals are descriptive/experimental, not guaranteed.</text>
+
+  <rect x="505" y="610" width="390" height="204" rx="18" class="box" fill="url(#teal)"/>
+  <text x="529" y="646" class="head">Simulation &amp; results</text>
+  <text x="529" y="678" class="body">Results &amp; reactions · quarter comparisons</text>
+  <text x="529" y="705" class="body">Paper positions / paper reaction lab</text>
+  <text x="529" y="732" class="body">Virtual capital · simulated fills · P&amp;L · export</text>
+  <text x="529" y="759" class="body">IPO &amp; new listings tracker</text>
+  <text x="529" y="791" class="small">No real buy/sell orders are sent by paper tools.</text>
+
+  <rect x="946" y="610" width="390" height="204" rx="18" class="box" fill="url(#purple)"/>
+  <text x="970" y="646" class="head">Research &amp; assistance</text>
+  <text x="970" y="678" class="body">Quant formulas · methodology · strategy references</text>
+  <text x="970" y="705" class="body">Company earnings study + chart explorer</text>
+  <text x="970" y="732" class="body">Laya Q&amp;A · settings · data-source status</text>
+  <text x="970" y="759" class="body">Owner controls · audit / export / backup APIs</text>
+  <text x="970" y="791" class="small">Forecasts stay unavailable when evidence is insufficient.</text>
+
+  <path d="M250 814V848H700" class="line"/><path d="M700 814V848" class="line"/><path d="M1140 814V848H700" class="line"/>
+  <rect x="180" y="850" width="1040" height="75" rx="17" class="box" fill="#192634"/>
+  <text x="700" y="882" text-anchor="middle" class="head">User sees timestamped observations, charts, rule explanations and saved simulation records</text>
+  <text x="700" y="907" text-anchor="middle" class="small">Missing or stale input should show an unavailable / stale state instead of invented prices or profit.</text>
+
+  <path d="M700 925V950" class="dash"/>
+  <rect x="180" y="952" width="1040" height="58" rx="15" fill="#352b1d" stroke="#80663b" stroke-width="1.4"/>
+  <text x="700" y="977" text-anchor="middle" class="body" font-weight="700">Main limits to keep in mind</text>
+  <text x="700" y="999" text-anchor="middle" class="small">FYERS credentials may be absent · intraday history is incomplete · earnings enrichment/model validation remain limited</text>
+</svg>

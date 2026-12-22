@@ -31,6 +31,28 @@ def atr_levels(entry, atr, side, k_sl=1, k_tp=2, min_rr=1.5):
     return {'entry':entry,'stop':stop,'target':target,'rr':k_tp/k_sl}
 
 
+def chandelier_stop(extreme, atr, multiplier, side):
+    """Chandelier-style stop from a favorable extreme and ATR.
+
+    LONG: extreme - multiplier*ATR; SHORT: extreme + multiplier*ATR.
+    This pure helper does not calculate the lookback extreme or ATR; callers
+    must supply only values available at the decision point.
+    """
+    extreme=number(extreme,'favorable extreme',.000001)
+    atr=number(atr,'ATR',.000001)
+    multiplier=number(multiplier,'ATR multiplier',.000001)
+    candidate=extreme-side_sign(side)*multiplier*atr
+    if candidate<=0:return None
+    return candidate
+
+
+def ratchet_stop(previous, candidate, side):
+    """Move a protective stop only toward profit: max for LONG, min for SHORT."""
+    previous=number(previous,'previous stop',.000001)
+    candidate=number(candidate,'candidate stop',.000001)
+    return max(previous,candidate) if side_sign(side)==1 else min(previous,candidate)
+
+
 def slipped(price, buy, bps=5):
     """Adverse slippage on each simulated fill; bps/10000 is a fraction."""
     price=number(price,'price',.000001);bps=number(bps,'slippage bps')

@@ -24,7 +24,11 @@ async function drawer() {
     ResizeObserver: class { observe() {} },
   });
   const module = new vm.SourceTextModule(source, { context });
-  await module.link(() => {});
+  await module.link(async specifier => {
+    if (specifier !== './chart-measure.js') throw new Error(`Unexpected import ${specifier}`);
+    const measure = await readFile(new URL('chart-measure.js', root), 'utf8');
+    return new vm.SourceTextModule(measure, { context });
+  });
   await module.evaluate();
   const chart = module.namespace.createHistoricalChart({ api: async () => ({ instruments: [] }) });
   chart.bind();

@@ -21,7 +21,7 @@ import sqlite3
 import sys
 import time
 import urllib.parse
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from contextlib import closing
 from http import HTTPStatus
 from http.cookies import SimpleCookie
@@ -75,6 +75,14 @@ from earnings_research import analyze_event
 from paper_trading import get_paper_session
 from paper_watchlist import get_paper_watchlist
 from intraday_margins import get_intraday_margins
+from trading_agent import (
+    IST as AGENT_IST,
+    LOOKBACK_BARS as AGENT_LOOKBACK_BARS,
+    WARMUP_BARS as AGENT_WARMUP_BARS,
+    decide as agent_decide,
+    ollama_review as agent_ollama_review,
+    replay as agent_replay,
+)
 from ipo_service import get_ipo_service
 from company_study import get_company_study
 from fyers_history import (
@@ -145,6 +153,7 @@ rate_limiter_track = RateLimiter(limit=10, window_sec=60)
 rate_limiter_export = RateLimiter(limit=5, window_sec=60)
 rate_limiter_login = RateLimiter(limit=12, window_sec=60)
 rate_limiter_history = RateLimiter(limit=8, window_sec=60)
+rate_limiter_agent = RateLimiter(limit=4, window_sec=60)
 server_start_time = time.time()
 
 
@@ -289,8 +298,12 @@ class MarketScopeHandler(BaseHTTPRequestHandler):
         path = parsed.path
         query = urllib.parse.parse_qs(parsed.query)
 
-        # Static assets
+        # Keep the full workspace as the homepage so all navigation and owner
+        # controls remain available. The animated terminal stays on /bloomberg.
         if path in ("/", "/index.html"):
+            self._serve_static_file("workspace.html")
+            return
+        elif path in ("/workspace", "/workspace.html"):
             self._serve_static_file("workspace.html")
             return
         elif path in ("/flow", "/flow.html"):
@@ -404,6 +417,14 @@ class MarketScopeHandler(BaseHTTPRequestHandler):
             self._handle_stock(query)
         elif path == "/api/historical/symbols":
             self._handle_historical_symbols(query)
+        elif path == "/api/trading-agent/analyze":
+            if not rate_limiter_agent.is_allowed(client_ip):
+                self._send_rate_limited(
+                    retry_after=rate_limiter_agent.retry_after(client_ip),
+                    detail="Trading-agent analysis is limited to 4 per minute.",
+                )
+                return
+            self._handle_trading_agent_analyze(query)
         elif path == "/api/historical/candles":
             if not rate_limiter_history.is_allowed(client_ip):
                 self._send_rate_limited(
@@ -1117,6 +1138,78 @@ class MarketScopeHandler(BaseHTTPRequestHandler):
             self._send_json({"error": "fyers_history_unavailable", "detail": str(exc)}, status=503)
             return
         self._send_json(result)
+
+    def _handle_trading_agent_analyze(self, query: Dict[str, List[str]]) -> None:
+        """Read-only analysis: a decision record and an optional hypothetical replay.
+
+        This endpoint never places or routes an order. Live broker order routing is not implemented.
+        """
+        symbol = (query.get("symbol", [""])[0] or "").strip().upper()
+        if not re.fullmatch(r"NSE:[A-Z0-9&_-]{1,30}-EQ", symbol):
+            self._send_json({"error": "invalid_symbol",
+                             "detail": "Use an NSE equity symbol such as NSE:RELIANCE-EQ."}, status=400)
+            return
+        product = (query.get("product", ["MIS"])[0] or "MIS").upper()
+        if product not in {"MIS", "CNC", "NRML"}:
+            self._send_json({"error": "invalid_product", "detail": "Product must be MIS, CNC or NRML."}, status=400)
+            return
+        resolution = str(query.get("resolution", ["5"])[0])
+        try:
+            days = min(30, max(2, int(query.get("days", ["10"])[0])))
+        except ValueError:
+            self._send_json({"error": "invalid_days", "detail": "days must be a whole number."}, status=400)
+            return
+        today = datetime.now(AGENT_IST).date()
+        try:
+            result = get_fyers_history_provider().get_candles(
+                symbol=symbol,
+                start=(today - timedelta(days=days * 2)).isoformat(),
+                end=today.isoformat(),
+                resolution=resolution,
+            )
+        except FyersHistoryNotConfigured as exc:
+            self._send_json({"error": "fyers_not_configured", "detail": str(exc)}, status=503)
+            return
+        except FyersHistoryAuthError as exc:
+            self._send_json({"error": "fyers_auth_error", "detail": str(exc)}, status=503)
+            return
+        except FyersHistoryRateLimitError as exc:
+            self._send_json({"error": "fyers_rate_limited", "detail": str(exc)}, status=429)
+            return
+        except FyersHistoryError as exc:
+            self._send_json({"error": "fyers_history_unavailable", "detail": str(exc)}, status=503)
+            return
+        candles = [c for c in result.get("candles", []) if c.get("closed", True)]
+        if len(candles) < AGENT_WARMUP_BARS + 2:
+            self._send_json({"error": "insufficient_history",
+                             "detail": f"At least {AGENT_WARMUP_BARS + 2} closed candles are needed; got {len(candles)}."},
+                            status=422)
+            return
+        base = symbol[len("NSE:"):-len("-EQ")]
+        margins = get_intraday_margins().payload().get("records", {})
+        mis_eligible = bool(margins.get(base, {}).get("eligible"))
+        # Broker permission is a deployment setting, off unless the operator enables it explicitly.
+        broker_allows_short = os.environ.get("TRADING_AGENT_BROKER_SHORT", "0") == "1"
+        use_llm = query.get("llm", ["0"])[0] == "1"
+        window = candles[-AGENT_LOOKBACK_BARS:]
+        decision = agent_decide(
+            window, product=product, now=datetime.now(AGENT_IST), mis_eligible=mis_eligible,
+            broker_allows_short=broker_allows_short, symbol=symbol,
+            llm_review=agent_ollama_review if use_llm else None,
+        )
+        response = {
+            "symbol": symbol,
+            "resolution": resolution,
+            "candles_used": len(window),
+            "decision": decision,
+            "replay": None,
+            "notice": "Paper analysis only. No orders are placed. Not investment advice.",
+        }
+        if query.get("replay", ["0"])[0] == "1":
+            response["replay"] = agent_replay(
+                candles, side_mode="BOTH", product=product, mis_eligible=mis_eligible,
+                broker_allows_short=broker_allows_short)
+        self._send_json(response)
 
     def _handle_intraday_margins(self) -> None:
         """Expose the published broker reference only for the website catalogue."""

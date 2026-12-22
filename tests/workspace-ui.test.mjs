@@ -101,6 +101,12 @@ async function workspace({ offline = false, candlesUnavailable = false, sessionS
   });
   const researchModule = new vm.SourceTextModule(quantResearch, { context, identifier: 'quant-research.js' });
   const chartModule = new vm.SourceTextModule(historicalChart, { context, identifier: 'historical-chart.js' });
+  const measureSource = await readFile(new URL('chart-measure.js', staticRoot), 'utf8');
+  const measureModule = new vm.SourceTextModule(measureSource, { context, identifier: 'chart-measure.js' });
+  await chartModule.link(async specifier => {
+    assert.equal(specifier, './chart-measure.js');
+    return measureModule;
+  });
   const watchModule = new vm.SourceTextModule(paperWatchlist, { context, identifier: 'paper-watchlist.js' });
   const paperModule = new vm.SourceTextModule(paperTrading, { context, identifier: 'paper-trading.js' });
   const apiModule = new vm.SourceTextModule(adapter, { context, identifier: 'workspace-api.js' });
@@ -138,7 +144,9 @@ test('workspace groups tasks, prioritizes the selected chart and keeps secondary
  assert.equal(document.querySelector('#navigation [aria-current="page"]').dataset.view,'overview');
  const content=document.querySelector('#mainContent');
  assert.ok(content.innerHTML.indexOf('mainChartPanel')<content.innerHTML.indexOf('dailyFormulaPanel'));
- assert.ok(content.innerHTML.indexOf('dailyFormulaPanel')<content.innerHTML.indexOf('signalTerminal'));
+ // The Intraday Flow River and its signals sit directly under the page header, above the chart and the formula panel.
+ assert.ok(content.innerHTML.indexOf('signalTerminal')>=0);
+ assert.ok(content.innerHTML.indexOf('signalTerminal')<content.innerHTML.indexOf('mainChartPanel'));
  assert.equal(document.querySelector('#sessionContextDisclosure').hasAttribute('open'),false);
  assert.ok(document.querySelector('#sessionContextDisclosure [data-margin-legend]'));
  assert.equal(document.querySelector('[data-overlay="vwap"]').getAttribute('aria-pressed'),'true');

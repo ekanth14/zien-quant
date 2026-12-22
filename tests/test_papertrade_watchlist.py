@@ -28,6 +28,14 @@ class MathTests(unittest.TestCase):
   self.assertEqual(atr_levels(100,2,'LONG'),{'entry':100,'stop':98,'target':104,'rr':2})
   self.assertEqual(atr_levels(100,2,'SHORT')['target'],96)
   with self.assertRaises(ValueError):atr_levels(100,2,'LONG',2,2,1.5)
+ def test_chandelier_formula_and_monotonic_ratchet(self):
+  self.assertEqual(chandelier_stop(110,2,2,'LONG'),106)
+  self.assertEqual(chandelier_stop(90,2,2,'SHORT'),94)
+  self.assertEqual(ratchet_stop(100,101,'LONG'),101)
+  self.assertEqual(ratchet_stop(101,100,'LONG'),101)
+  self.assertEqual(ratchet_stop(100,99,'SHORT'),99)
+  self.assertEqual(ratchet_stop(99,100,'SHORT'),99)
+  self.assertIsNone(chandelier_stop(1,2,2,'LONG'))
  def test_long_short_pnl_no_cost(self):
   self.assertEqual(gross_pnl(100,110,10,'LONG'),100)
   self.assertEqual(gross_pnl(100,90,10,'SHORT'),100)
@@ -111,9 +119,28 @@ class LifecycleTests(unittest.TestCase):
   self.assertEqual(len(e.trades),1)
  def test_trailing_only_uses_prior_bars(self):
   e=PaperEngine(config(trailing_enabled=True,k_tp=10));t=emit(e);consume(e,bar())
-  consume(e,bar('09:25',o=100.5,h=101,l=100,c=100.8))
-  self.assertEqual(t['status'],'OPEN');consume(e,bar('09:30',o=100.5,h=100.7,l=99.8,c=100))
+  consume(e,bar('09:25',o=100.5,h=102.2,l=100.4,c=101.8))
+  self.assertEqual(t['status'],'OPEN');self.assertAlmostEqual(t['stop'],100.2)
+  consume(e,bar('09:30',o=100.5,h=100.7,l=99.8,c=100))
   self.assertEqual(t['close_reason'],'TRAILING_STOP')
+ def test_trailing_stop_uses_since_entry_extreme_and_never_loosens(self):
+  e=PaperEngine(config(trailing_enabled=True,k_tp=10));t=emit(e);consume(e,bar());
+  consume(e,bar('09:25',o=100.5,h=102.2,l=100.4,c=101.8))
+  self.assertEqual(t['status'],'OPEN')
+  first=t['stop'];self.assertAlmostEqual(first,100.2)
+  self.assertEqual(t['trailing_extreme'],102.2)
+  consume(e,bar('09:30',o=101,h=101.8,l=100.5,c=101.2))
+  self.assertEqual(t['status'],'OPEN');self.assertGreaterEqual(t['stop'],first)
+  self.assertEqual(t['trailing_extreme'],102.2)
+ def test_short_trailing_stop_mirrors_long_ratchet(self):
+  e=PaperEngine(config(trailing_enabled=True,k_tp=10));t=emit(e,'SHORT');consume(e,bar());
+  consume(e,bar('09:25',o=99.5,h=99.6,l=97.8,c=98.2))
+  self.assertEqual(t['status'],'OPEN')
+  first=t['stop'];self.assertAlmostEqual(first,99.8)
+  self.assertEqual(t['trailing_extreme'],97.8)
+  consume(e,bar('09:30',o=99,h=99.5,l=98.2,c=98.8))
+  self.assertEqual(t['status'],'OPEN');self.assertLessEqual(t['stop'],first)
+  self.assertEqual(t['trailing_extreme'],97.8)
  def test_reversal_flag_off_and_on_no_flip(self):
   for enabled in (False,True):
    e=PaperEngine(config(reversal_enabled=enabled));t=emit(e);consume(e,bar());emit(e,'SHORT','09:25')

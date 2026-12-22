@@ -97,14 +97,15 @@
           <span id="bbMarketState" class="font-extrabold text-xs text-white">LIVE OPEN</span>
           <span class="text-slate-600">·</span>
           <span id="bbCountdownPhrase" class="text-[#ffb000] text-[10px] font-semibold">Closes in --:--</span>
+          <span id="bbQuoteStatus" role="status" aria-live="polite" class="ml-1 rounded border border-amber-700/50 bg-amber-950/40 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">CONNECTING TO MARKET DATA</span>
         </div>
 
         <div class="hidden lg:flex items-center space-x-1.5 text-slate-400 text-[11px]">
           <span>FEED:</span>
-          <span class="text-cyan-400 font-bold">YAHOO NSE 5M</span>
+          <span id="bbFeedSource" class="text-cyan-400 font-bold">WAITING</span>
           <span class="text-slate-600">|</span>
           <span>RTT:</span>
-          <span id="bbLatency" class="text-emerald-400 font-bold">12 ms</span>
+          <span id="bbLatency" class="text-emerald-400 font-bold">—</span>
         </div>
 
         <!-- Laya AI Status Indicator -->
@@ -134,7 +135,7 @@
         <button onclick="handleCancelKey()" class="px-1.5 py-0.5 bg-[#0e1422] hover:bg-[#1a2538] text-[#ffb000] border border-[#2a3a52] rounded transition-colors">&lt;ESC&gt; CANCEL</button>
         <button onclick="openHelpModal()" class="px-1.5 py-0.5 bg-[#0e1422] hover:bg-[#1a2538] text-[#ffb000] border border-[#2a3a52] rounded transition-colors">&lt;F1&gt; HELP</button>
         <button onclick="openSearchModal()" class="px-1.5 py-0.5 bg-[#0e1422] hover:bg-[#1a2538] text-[#ffb000] border border-[#2a3a52] rounded transition-colors">&lt;F2&gt; GO</button>
-        <a href="/" class="px-1.5 py-0.5 bg-[#0e1422] hover:bg-[#1a2538] text-[#ffb000] border border-[#2a3a52] rounded transition-colors inline-block">&lt;F3&gt; WORKSPACE</a>
+        <a href="/workspace" class="px-1.5 py-0.5 bg-[#0e1422] hover:bg-[#1a2538] text-[#ffb000] border border-[#2a3a52] rounded transition-colors inline-block">&lt;F3&gt; WORKSPACE</a>
         <a href="/flow" class="px-1.5 py-0.5 bg-[#0e1422] hover:bg-[#1a2538] text-[#ffb000] border border-[#2a3a52] rounded transition-colors inline-block">&lt;F4&gt; FLOW RIVER</a>
         <button onclick="openLayaAiModal()" class="px-1.5 py-0.5 bg-gradient-to-r from-purple-950 via-indigo-950 to-purple-900 hover:from-purple-900 hover:to-indigo-800 text-purple-200 border border-purple-500/80 rounded font-bold flex items-center gap-1 transition-colors shadow">
           <span class="w-1.5 h-1.5 rounded-full bg-purple-400 animate-pulse"></span>
@@ -181,15 +182,15 @@
           <div class="flex items-center space-x-1 text-[#00ff88] font-bold">
             <span>▲</span>
             <span>BULL</span>
-            <span id="bbBullRatio" class="bg-[#00ff88]/20 px-1 rounded">68%</span>
+            <span id="bbBullRatio" class="bg-[#00ff88]/20 px-1 rounded">—</span>
           </div>
           <!-- Dual Spectrum Progress Bar -->
           <div class="w-28 h-2 bg-[#05080e] rounded-sm overflow-hidden flex items-center">
-            <div id="bbBullBar" class="h-full bg-[#00ff88] glow-bull" style="width: 68%;"></div>
-            <div id="bbBearBar" class="h-full bg-[#ff1744] glow-bear" style="width: 32%;"></div>
+            <div id="bbBullBar" class="h-full bg-[#00ff88] glow-bull" style="width: 0%;"></div>
+            <div id="bbBearBar" class="h-full bg-[#ff1744] glow-bear" style="width: 0%;"></div>
           </div>
           <div class="flex items-center space-x-1 text-[#ff1744] font-bold">
-            <span id="bbBearRatio" class="bg-[#ff1744]/20 px-1 rounded">32%</span>
+            <span id="bbBearRatio" class="bg-[#ff1744]/20 px-1 rounded">—</span>
             <span>BEAR</span>
             <span>▼</span>
           </div>
@@ -222,7 +223,7 @@
           <!-- ------------------------------------------------------------- -->
           <!-- FLOATING HUD ORDER BLOCK TERMINAL CARD (EXACTLY AS IN IMAGE 2) -->
           <!-- ------------------------------------------------------------- -->
-          <div id="floatingHudCard" class="absolute top-3 left-3 w-72 sm:w-80 bg-[#060d16]/95 border-2 border-[#00ff88]/80 rounded-xl p-3 shadow-2xl backdrop-blur-md z-30 glow-bull transition-all duration-150">
+          <div id="floatingHudCard" class="hidden absolute top-3 left-3 w-72 sm:w-80 bg-[#060d16]/95 border-2 border-[#00ff88]/80 rounded-xl p-3 shadow-2xl backdrop-blur-md z-30 glow-bull transition-all duration-150">
             <!-- HUD Card Header -->
             <div class="flex items-center justify-between border-b border-[#00ff88]/30 pb-2 mb-2">
               <div class="flex items-center space-x-2">
@@ -381,7 +382,7 @@
     <div class="flex items-center space-x-4">
       <div class="flex items-center space-x-1.5">
         <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-        <span id="footerFeedStatus" class="text-white font-semibold">FEED: YAHOO FINANCE 5M VERIFIED</span>
+        <span id="footerFeedStatus" class="text-white font-semibold">FEED: WAITING FOR A VERIFIED QUOTE</span>
       </div>
       <span class="text-slate-600">|</span>
       <div>
@@ -843,7 +844,29 @@
         if (latEl) latEl.textContent = `${Math.round(performance.now() - t0)} ms`;
 
         state.stocks = data.stocks || {};
-        state.stockList = Object.values(state.stocks);
+        state.stockList = Object.values(state.stocks).filter(s => Number.isFinite(Number(s.price)) && Number(s.price) > 0);
+        const receivedQuotes = state.stockList;
+        const isLiveSnapshot = data.session_state === 'LIVE' && data.data_mode === 'LIVE' && Number(data.feed?.ok_count) > 0;
+        const source = data.provider || data.data_source || 'Market data provider';
+        const quoteStatus = document.getElementById('bbQuoteStatus');
+        const sourceEl = document.getElementById('bbFeedSource');
+        const footerSource = document.getElementById('footerFeedStatus');
+        if (isLiveSnapshot && receivedQuotes.length) {
+          const label = `LIVE · ${source}`;
+          if (quoteStatus) { quoteStatus.textContent = label; quoteStatus.className = 'ml-1 rounded border border-emerald-700/50 bg-emerald-950/40 px-1.5 py-0.5 text-[9px] font-bold text-emerald-300'; }
+          if (sourceEl) sourceEl.textContent = source;
+          if (footerSource) footerSource.textContent = `LIVE FEED · ${source}`;
+        } else if (receivedQuotes.length) {
+          const archiveDate = data.session_date || 'date unavailable';
+          const label = `ARCHIVED SESSION · ${archiveDate}`;
+          if (quoteStatus) { quoteStatus.textContent = label; quoteStatus.className = 'ml-1 rounded border border-amber-700/50 bg-amber-950/40 px-1.5 py-0.5 text-[9px] font-bold text-amber-300'; }
+          if (sourceEl) sourceEl.textContent = `ARCHIVE ${archiveDate}`;
+          if (footerSource) footerSource.textContent = `STORED SESSION · ${archiveDate}`;
+        } else {
+          if (quoteStatus) { quoteStatus.textContent = 'NO MARKET DATA RECEIVED'; quoteStatus.className = 'ml-1 rounded border border-rose-700/50 bg-rose-950/40 px-1.5 py-0.5 text-[9px] font-bold text-rose-300'; }
+          if (sourceEl) sourceEl.textContent = 'UNAVAILABLE';
+          if (footerSource) footerSource.textContent = 'FEED UNAVAILABLE · NO CURRENT QUOTES';
+        }
         state.dailyRanking = data.daily_ranking || [];
         state.bestStock = data.best_stock || (state.dailyRanking[0] ?? null);
         state.worstStock = data.worst_stock || (state.dailyRanking[state.dailyRanking.length - 1] ?? null);
@@ -854,13 +877,31 @@
           state.spotlightStock = state.stocks[state.bestStock.symbol] || state.bestStock;
         }
 
+        if (!receivedQuotes.length) {
+          state.spotlightStock = null;
+          state.bestStock = null;
+          state.worstStock = null;
+          state.dailyRanking = [];
+        }
         renderHeaderStats();
         renderFloatingHud();
         renderLongBuildup();
         renderShortBuildup();
 
+        if (!receivedQuotes.length) {
+          ['longBuildupGrid', 'longHeroCards', 'shortBuildupGrid', 'shortHeroCards'].forEach(id => {
+            const target = document.getElementById(id);
+            if (target) target.innerHTML = '<div class="p-3 rounded border border-slate-700/60 bg-slate-950/70 text-center text-xs text-slate-400">No verified quote data is available for this view.</div>';
+          });
+        }
+
         fetchFlowTrajectories();
       } catch (err) {
+        const quoteStatus = document.getElementById('bbQuoteStatus');
+        const footerSource = document.getElementById('footerFeedStatus');
+        if (quoteStatus) { quoteStatus.textContent = 'MARKET DATA REQUEST FAILED'; quoteStatus.className = 'ml-1 rounded border border-rose-700/50 bg-rose-950/40 px-1.5 py-0.5 text-[9px] font-bold text-rose-300'; }
+        if (footerSource) footerSource.textContent = 'FEED UNAVAILABLE · REQUEST FAILED';
+        if (!state.stockList.length) renderFloatingHud();
         console.warn('Market fetch error:', err);
       }
     }
@@ -868,7 +909,17 @@
     // Render Header & Spectrum Stats
     function renderHeaderStats() {
       const stocks = state.stockList;
-      if (stocks.length === 0) return;
+      if (stocks.length === 0) {
+        const bullRatEl = document.getElementById('bbBullRatio');
+        const bearRatEl = document.getElementById('bbBearRatio');
+        const bullBarEl = document.getElementById('bbBullBar');
+        const bearBarEl = document.getElementById('bbBearBar');
+        if (bullRatEl) bullRatEl.textContent = '—';
+        if (bearRatEl) bearRatEl.textContent = '—';
+        if (bullBarEl) bullBarEl.style.width = '0%';
+        if (bearBarEl) bearBarEl.style.width = '0%';
+        return;
+      }
 
       let adv = 0, dec = 0;
       stocks.forEach(s => {
@@ -892,7 +943,12 @@
     // Render Floating HUD
     function renderFloatingHud() {
       const s = state.spotlightStock || state.bestStock || state.stockList[0];
-      if (!s) return;
+      const hud = document.getElementById('floatingHudCard');
+      if (!s || !Number.isFinite(Number(s.price)) || Number(s.price) <= 0) {
+        if (hud) hud.classList.add('hidden');
+        return;
+      }
+      if (hud) hud.classList.remove('hidden');
 
       const symEl = document.getElementById('hudSymbol');
       const scoreEl = document.getElementById('hudScore');

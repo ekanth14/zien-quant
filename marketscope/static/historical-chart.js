@@ -1,3 +1,5 @@
+import { formatDuration, measureMove, nearestCandleIndex, signedPercent } from './chart-measure.js';
+
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const safe = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
@@ -29,6 +31,7 @@ export function createHistoricalChart({ api }) {
     range: '1M', resolution: '5', dailyCandles: [], lineCandles: [], intradayCandles: [],
     selectedDate: null, selectedPoint: null, selectedCandle: null, loading: false, intradayMessage: null, intradayMessageKind: '',
     error: null, requestId: 0, intradayRequestId: 0, latestAvailableDate: null,
+    measure: null, measurePlot: null,
   };
   let resizeObserver = null;
   let returnFocus = null;
@@ -406,6 +409,7 @@ export function createHistoricalChart({ api }) {
   async function selectTradingDay(day) {
     if (!day || day < MIN_DATE || day > (state.latestAvailableDate || todayIST())) return;
     state.selectedDate = day;
+    state.measure = null;
     if (state.range !== '1D') state.requestId += 1;
     const visibleIndex = state.lineCandles.findIndex(candle => isoDate(candle.t) === day);
     if (visibleIndex >= 0) updateSummary(visibleIndex);
@@ -481,6 +485,9 @@ export function createHistoricalChart({ api }) {
     tickIndices.forEach(index => {
       svg += `<text x="${x(index)}" y="${height - 8}" class="history-axis-label" text-anchor="${index === 0 ? 'start' : index === candles.length - 1 ? 'end' : 'middle'}">${formatTime(candles[index].t)}</text>`;
     });
+    state.measurePlot = { width, height, pad, step, candles };
+    const measured = currentMeasure();
+    if (measured) svg += measureSvg(measured, x, y, width, pad);
     svg += '</svg>';
     area.innerHTML = svg;
     $$('[data-history-candle]', area).forEach(candleNode => {
@@ -498,10 +505,124 @@ export function createHistoricalChart({ api }) {
     $('#historyCandleFoot').textContent = `${candles.length} actual candles · ${state.resolution} min · FYERS historical${hasVolume ? ' · volume included' : ' · volume unavailable'}.`;
   }
 
+  // ---- Right-drag measurement on the intraday candle chart ----
+  // The measurement is stored as candle timestamps, so it stays on the same instants when the
+  // interval changes and the candles are reloaded. Prices are candle closes.
+
+  function currentMeasure() {
+    const candles = state.intradayCandles;
+    const m = state.measure;
+    if (!m || !candles.length) return null;
+    const startIndex = nearestCandleIndex(candles, m.start.time);
+    const endIndex = nearestCandleIndex(candles, m.end.time);
+    if (startIndex < 0 || endIndex < 0) return null;
+    const startCandle = candles[startIndex];
+    const endCandle = candles[endIndex];
+    const result = measureMove(
+      { price: startCandle.c, time: startCandle.t },
+      { price: endCandle.c, time: endCandle.t },
+      endIndex - startIndex,
+    );
+    return result ? { ...result, startIndex, endIndex, startCandle, endCandle } : null;
+  }
+
+  function measureSvg(m, x, y, width, pad) {
+    const color = m.direction === 'up' ? 'var(--green)' : m.direction === 'down' ? 'var(--red)' : 'var(--muted)';
+    const sign = m.absoluteChange > 0 ? '+' : m.absoluteChange < 0 ? '−' : '';
+    const label = `${signedPercent(m.percentChange)}  ${sign}${money(Math.abs(m.absoluteChange))}`;
+    const x1 = x(m.startIndex), x2 = x(m.endIndex);
+    const y1 = y(m.startPrice), y2 = y(m.endPrice);
+    const boxWidth = 168;
+    const labelX = Math.min(width - boxWidth - 4, Math.max(pad.left, x2 + 8));
+    const labelY = Math.max(16, y2 - 12);
+    return `<g class="history-measure" aria-hidden="true">`
+      + `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="1.4" stroke-dasharray="4 3"/>`
+      + `<circle cx="${x1}" cy="${y1}" r="3.5" fill="${color}"/><circle cx="${x2}" cy="${y2}" r="3.5" fill="${color}"/>`
+      + `<rect x="${labelX}" y="${labelY - 13}" width="${boxWidth}" height="19" rx="4" fill="var(--panel2)" stroke="${color}"/>`
+      + `<text x="${labelX + 7}" y="${labelY}" font-size="11" font-weight="600" fill="${color}">${safe(label)}</text></g>`;
+  }
+
+  function indexAtPointer(event) {
+    const area = $('#historyCandleChart');
+    const plot = state.measurePlot;
+    if (!plot || !plot.candles.length) return -1;
+    const svg = area.querySelector('svg');
+    let svgX;
+    if (svg?.getScreenCTM && svg.getScreenCTM()) {
+      svgX = new DOMPoint(event.clientX, event.clientY).matrixTransform(svg.getScreenCTM().inverse()).x;
+    } else {
+      const rect = area.getBoundingClientRect();
+      svgX = (event.clientX - rect.left) * (plot.width / (rect.width || plot.width));
+    }
+    const index = Math.round((svgX - plot.pad.left) / plot.step - 0.5);
+    return Math.min(plot.candles.length - 1, Math.max(0, index));
+  }
+
+  function clearMeasure() {
+    if (!state.measure) return;
+    state.measure = null;
+    drawCharts();
+  }
+
+  function injectMeasureStyle() {
+    if (document.getElementById('chart-measure-style')) return;
+    const style = document.createElement('style');
+    style.id = 'chart-measure-style';
+    style.textContent = `
+      .measure-bar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:8px 0;padding:9px 11px;border:1px solid var(--border);border-radius:6px;background:var(--panel2);font-size:12px;color:var(--text)}
+      .measure-bar[hidden]{display:none}
+      .measure-bar .measure-title{font-weight:600;color:var(--muted)}
+      .measure-bar.up .measure-title,.measure-bar.up .measure-value{color:var(--green)}
+      .measure-bar.down .measure-title,.measure-bar.down .measure-value{color:var(--red)}
+      .measure-bar .measure-cell{display:flex;flex-direction:column;gap:2px;min-width:0}
+      .measure-bar .measure-cell span{color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.04em}
+      .measure-bar .measure-clear{margin-left:auto;padding:5px 10px;border:1px solid var(--border);border-radius:5px;background:var(--bg);color:var(--text);font-size:11px;cursor:pointer}
+      .measure-bar .measure-clear:hover{border-color:var(--subtle)}
+    `;
+    document.head.append(style);
+  }
+
+  function ensureMeasureBar() {
+    if ($('#historyMeasureBar')) return;
+    injectMeasureStyle();
+    const bar = document.createElement('div');
+    bar.id = 'historyMeasureBar';
+    bar.className = 'measure-bar';
+    bar.setAttribute('role', 'status');
+    bar.setAttribute('aria-live', 'polite');
+    bar.hidden = true;
+    bar.addEventListener('click', event => {
+      if (event.target.closest('[data-measure-clear]')) clearMeasure();
+    });
+    $('#historyCandleReadout').insertAdjacentElement('afterend', bar);
+  }
+
+  function renderMeasure() {
+    const bar = $('#historyMeasureBar');
+    if (!bar) return;
+    const m = state.expanded ? currentMeasure() : null;
+    bar.hidden = !m;
+    if (!m) return;
+    const arrow = m.direction === 'up' ? '▲' : m.direction === 'down' ? '▼' : '•';
+    const sign = m.absoluteChange > 0 ? '+' : m.absoluteChange < 0 ? '−' : '';
+    bar.className = `measure-bar ${m.direction}`;
+    bar.innerHTML = `
+      <span class="measure-title">${arrow} Measurement</span>
+      <span class="measure-cell"><span>Start price</span>${safe(money(m.startPrice))}</span>
+      <span class="measure-cell"><span>End price</span>${safe(money(m.endPrice))}</span>
+      <span class="measure-cell measure-value"><span>Change</span>${safe(sign)}${safe(money(Math.abs(m.absoluteChange)))}</span>
+      <span class="measure-cell measure-value"><span>Change %</span>${safe(signedPercent(m.percentChange))}</span>
+      <span class="measure-cell"><span>Candles between</span>${safe(m.candlesBetween)}</span>
+      <span class="measure-cell"><span>Duration</span>${safe(formatDuration(m.durationSeconds))}</span>
+      <span class="measure-cell"><span>From → to (IST)</span>${safe(formatTime(m.startCandle.t))} → ${safe(formatTime(m.endCandle.t))}</span>
+      <button type="button" class="measure-clear" data-measure-clear>Clear (Esc)</button>`;
+  }
+
   function drawCharts() {
     if (!state.open) return;
     drawLineChart();
     if (state.expanded) drawIntradayChart();
+    renderMeasure();
   }
 
   function bind() {
@@ -512,6 +633,11 @@ export function createHistoricalChart({ api }) {
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
+        // First Escape removes an active measurement; a second closes the panel.
+        if (state.measure) {
+          clearMeasure();
+          return;
+        }
         setPanelOpen(false);
         return;
       }
@@ -535,6 +661,42 @@ export function createHistoricalChart({ api }) {
       }
     });
     $('#historyClose').onclick = () => setPanelOpen(false);
+    ensureMeasureBar();
+    const chartArea = $('#historyCandleChart');
+    // Right-button drag measures between candles; the browser context menu stays off this chart.
+    chartArea.addEventListener('contextmenu', event => event.preventDefault());
+    chartArea.addEventListener('pointerdown', event => {
+      if (event.button !== 2 || !state.intradayCandles.length) return;
+      const index = indexAtPointer(event);
+      if (index < 0) return;
+      event.preventDefault();
+      const time = state.intradayCandles[index].t;
+      state.measure = { start: { time }, end: { time }, dragging: true };
+      try { chartArea.setPointerCapture(event.pointerId); } catch { /* capture is best-effort */ }
+      drawIntradayChart();
+      renderMeasure();
+    });
+    chartArea.addEventListener('pointermove', event => {
+      if (!state.measure?.dragging) return;
+      const index = indexAtPointer(event);
+      if (index < 0) return;
+      const time = state.intradayCandles[index].t;
+      if (state.measure.end.time === time) return;
+      state.measure.end = { time };
+      drawIntradayChart();
+      renderMeasure();
+    });
+    const finishMeasure = event => {
+      if (!state.measure?.dragging) return;
+      state.measure.dragging = false;
+      try { chartArea.releasePointerCapture(event.pointerId); } catch { /* already released */ }
+      // A right-click without a drag is not a measurement: discard it.
+      if (state.measure.start.time === state.measure.end.time) state.measure = null;
+      drawIntradayChart();
+      renderMeasure();
+    };
+    chartArea.addEventListener('pointerup', finishMeasure);
+    chartArea.addEventListener('pointercancel', finishMeasure);
     backdrop.onclick = () => setPanelOpen(false);
     $('#historyExpand').onclick = () => setExpanded(!state.expanded);
     $('#historySymbolSearch').addEventListener('input', event => {
@@ -583,6 +745,7 @@ export function createHistoricalChart({ api }) {
     state.lineCandles = [];
     state.intradayCandles = [];
     state.selectedPoint = null;
+    state.measure = null;
     state.error = null;
     state.intradayMessage = null;
     state.intradayMessageKind = '';
