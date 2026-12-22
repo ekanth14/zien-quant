@@ -29,7 +29,7 @@ class AuthHTTPTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.db = DatabaseManager(str(Path(self.tmp.name)/"auth.db"))
         self.secret = generate_totp_secret()
-        self.uid = self.db.create_user("owner@example.test", "test-only-owner-password", role="owner", totp_secret=self.secret)
+        self.uid = self.db.create_user("owner@example.com", "test-only-owner-password", role="owner", totp_secret=self.secret)
         self.patches = ExitStack()
         self.patches.enter_context(patch.object(service,"rate_limiter",RateLimiter(1000)))
         self.patches.enter_context(patch.object(service,"rate_limiter_login",RateLimiter(1000)))
@@ -64,12 +64,12 @@ class AuthHTTPTests(unittest.TestCase):
 
     def login(self):
         token,_ = get_totp_token(self.secret)
-        status,headers,payload = self.request("/api/login",{"email":"OWNER@EXAMPLE.TEST ","password":"test-only-owner-password","totp_code":token})
+        status,headers,payload = self.request("/api/login",{"email":"OWNER@EXAMPLE.COM ","password":"test-only-owner-password","totp_code":token})
         self.assertEqual(status,200,payload)
         return headers["Set-Cookie"].split(";",1)[0],payload["csrf_token"]
 
     def test_password_first_mfa_challenge_and_replay(self):
-        credentials = {"email":"owner@example.test","password":"test-only-owner-password"}
+        credentials = {"email":"owner@example.com","password":"test-only-owner-password"}
         status,_,payload = self.request("/api/login",credentials)
         self.assertEqual(status,400)
         self.assertTrue(payload["requires_mfa"])
@@ -81,8 +81,8 @@ class AuthHTTPTests(unittest.TestCase):
         self.assertIsNotNone(self.db.validate_session(cookie.split("=",1)[1]))
 
     def test_non_mfa_member_can_sign_in_without_dummy_authenticator_code(self):
-        self.db.create_user("member@example.test","member-test-password",role="member")
-        status,_,payload = self.request("/api/login",{"email":"member@example.test","password":"member-test-password"})
+        self.db.create_user("member@example.com","member-test-password",role="member")
+        status,_,payload = self.request("/api/login",{"email":"member@example.com","password":"member-test-password"})
         self.assertEqual(status,200,payload)
         self.assertEqual(payload["user"]["role"],"member")
 
@@ -103,7 +103,7 @@ class AuthHTTPTests(unittest.TestCase):
     def test_cookie_http_flags_and_optional_secure_setting(self):
         with patch.dict(os.environ,{"MS_COOKIE_SECURE":"true"}):
             code,_ = get_totp_token(self.secret)
-            status,headers,_ = self.request("/api/login",{"email":"owner@example.test","password":"test-only-owner-password","totp_code":code})
+            status,headers,_ = self.request("/api/login",{"email":"owner@example.com","password":"test-only-owner-password","totp_code":code})
         self.assertEqual(status,200)
         for flag in ("HttpOnly","SameSite=Strict","Path=/","Secure"):
             self.assertIn(flag,headers["Set-Cookie"])
@@ -111,13 +111,13 @@ class AuthHTTPTests(unittest.TestCase):
     def test_invalid_types_and_json_receive_http_errors(self):
         for raw in ('[]','"not an object"','{broken', '{"email":null,"password":[]}', '{}'):
             self.assertEqual(self.request("/api/login",raw=raw)[0],400)
-        status,_,payload = self.request("/api/login",{"email":"unknown@example.test","password":"wrong"})
+        status,_,payload = self.request("/api/login",{"email":"unknown@example.com","password":"wrong"})
         self.assertEqual(status,401)
         self.assertNotIn("requires_mfa",payload)
 
     def test_login_throttling_and_cross_origin_rejection(self):
         with patch.object(service,"rate_limiter_login",RateLimiter(1,60)):
-            request={"email":"unknown@example.test","password":"wrong"}
+            request={"email":"unknown@example.com","password":"wrong"}
             self.assertEqual(self.request("/api/login",request)[0],401)
             status,headers,_ = self.request("/api/login",request)
             self.assertEqual(status,429)
@@ -158,7 +158,7 @@ class AuthRecoveryTests(unittest.TestCase):
         self.path=Path(self.tmp.name)/"auth.db"
         self.db=DatabaseManager(str(self.path))
         self.old=generate_totp_secret()
-        self.uid=self.db.create_user("owner@example.test","test-only-owner-password",role="owner",totp_secret=self.old)
+        self.uid=self.db.create_user("owner@example.com","test-only-owner-password",role="owner",totp_secret=self.old)
 
     def tearDown(self):
         self.tmp.cleanup()

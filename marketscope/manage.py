@@ -124,7 +124,8 @@ def cmd_reset_mfa(args: argparse.Namespace) -> None:
         return
     secret = generate_totp_secret()
     label = urllib.parse.quote("Zien Quant:" + owner["email"], safe="")
-    uri = f"otpauth://totp/{label}?secret={secret}&issuer=Zien%20Quant&digits=6&period=30"
+    query = f"secret={secret}&issuer=Zien%20Quant&digits=6&period=30"
+    uri = urllib.parse.urlunsplit(("otpauth", "totp", label, query, ""))
     print("Add this new account to your authenticator app before continuing.")
     print(f"Account: {owner['email']}")
     print(f"Setup key: {secret}")

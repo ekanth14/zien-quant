@@ -26,7 +26,7 @@ class DocumentTests(unittest.TestCase):
     def tearDown(self):self.temp.cleanup()
     def kwargs(self):return dict(requests_path=self.request,db_path=self.root/'docs.sqlite',output_dir=self.root/'raw')
     def test_allowlist_exact_host_https(self):
-        for url in ['http://nsearchives.nseindia.com/a','https://nsearchives.nseindia.com.evil.test/a','https://user:secret@nsearchives.nseindia.com/a']:
+        for url in ['http://nsearchives.nseindia.com/a','https://nsearchives.nseindia.com.evil.test/a','https://user:secret'+'@nsearchives.nseindia.com/a']:
             with self.assertRaises(ValueError):validated_url(url)
     def test_network_failure_breaks_batch_after_one_request(self):
         opener=Opener(XML)

@@ -71,7 +71,7 @@ async function workspace({ offline = false, candlesUnavailable = false, sessionS
     requests.push({ path, options });
     const url = new URL(path, 'http://workspace.test');
     switch (url.pathname) {
-      case '/api/bootstrap': return response({ config: { monitored_symbols: symbols, default_timeframe: 5, score_threshold: 65 }, catalogue: Object.fromEntries(symbols.map(s => [s, { name: rawStocks[s].name }])), session: { authenticated: signedIn, email:signedIn?'owner@example.test':null, role:signedIn?'owner':null, csrf_token:signedIn?'test-csrf-token':null }, has_owner: ownerExists });
+      case '/api/bootstrap': return response({ config: { monitored_symbols: symbols, default_timeframe: 5, score_threshold: 65 }, catalogue: Object.fromEntries(symbols.map(s => [s, { name: rawStocks[s].name }])), session: { authenticated: signedIn, email:signedIn?'owner@example.com':null, role:signedIn?'owner':null, csrf_token:signedIn?'test-csrf-token':null }, has_owner: ownerExists });
       case '/api/login': {
         const body=JSON.parse(options.body);
         if(loginMfa&&!body.totp_code)return response({error:'mfa_required',detail:'Enter authenticator code',requires_mfa:true},400);
@@ -271,7 +271,7 @@ test('password-only sign-in never demands an authenticator and logout clears the
   const {document,ui,requests}=await workspace({ownerExists:true});
   document.getElementById('account').onclick();
   const form=document.getElementById('loginForm');
-  form.querySelector('[name=email]').value='owner@example.test';
+  form.querySelector('[name=email]').value='owner@example.com';
   form.querySelector('[name=password]').value='test-only-password';
   assert.equal(form.querySelector('[name=totp_code]').disabled,true);
   await form.onsubmit({preventDefault(){}});
@@ -288,7 +288,7 @@ test('MFA is requested only after credentials, recovery is visible and fresh-cod
   const {document,ui}=await workspace({ownerExists:true,loginMfa:true});
   document.getElementById('account').onclick();
   const form=document.getElementById('loginForm'),code=form.querySelector('[name=totp_code]');
-  form.querySelector('[name=email]').value='owner@example.test';
+  form.querySelector('[name=email]').value='owner@example.com';
   form.querySelector('[name=password]').value='test-only-password';
   await form.onsubmit({preventDefault(){}});
   assert.equal(ui.state.user,null);
@@ -336,7 +336,7 @@ test('signed-in stored-session chat reaches model with context; visitors remain 
  assert.equal(requests.filter(r=>r.path==='/api/ai/chat').length,0);
  document.getElementById('account').onclick();
  const form=document.getElementById('loginForm');
- form.querySelector('[name=email]').value='owner@example.test';
+ form.querySelector('[name=email]').value='owner@example.com';
  form.querySelector('[name=password]').value='test-only-password';
  await form.onsubmit({preventDefault(){}});
  await ui.sendAiMessage('Explain VWAP after hours');

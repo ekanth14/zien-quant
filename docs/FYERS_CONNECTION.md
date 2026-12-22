@@ -7,7 +7,7 @@ The temporary callback listener runs on 8765; the website stays on 8766.
 Run locally:
 
 ```sh
-cd /Users/chethan/Documents/finance/zien-quant
+cd /path/to/zien-quant
 python3.12 scripts/connect_fyers.py
 ```
 

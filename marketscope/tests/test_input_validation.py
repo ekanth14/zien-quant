@@ -19,7 +19,7 @@ class EndpointInputValidationTests(unittest.TestCase):
         handler.db.get_latest_config.return_value = None
         handler.db.save_config.return_value = 7
         handler._get_current_session = MagicMock(return_value={
-            "role": "owner", "email": "owner@example.test", "csrf_token": "test-only-token",
+            "role": "owner", "email": "owner@example.com", "csrf_token": "test-only-token",
         })
         handler.headers = {"X-CSRF-Token": "test-only-token"}
         handler._parse_json_body = MagicMock(return_value=body)
@@ -76,7 +76,7 @@ class CredentialStateRaceTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.db = DatabaseManager(str(Path(self.tmp.name) / "auth.db"))
         self.secret = generate_totp_secret()
-        self.user_id = self.db.create_user("owner@example.test", "test-only-password", role="owner", totp_secret=self.secret)
+        self.user_id = self.db.create_user("owner@example.com", "test-only-password", role="owner", totp_secret=self.secret)
         with self.db.get_connection() as connection:
             row = connection.execute("SELECT password_hash,totp_secret FROM users WHERE id=?", (self.user_id,)).fetchone()
             self.verified_credentials = dict(row)
