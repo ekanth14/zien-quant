@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lab · Avyakta</title>
+<link rel="icon" href="/assets/z-app-icon.png">
+<link rel="stylesheet" href="/desk.css">
+<link rel="stylesheet" href="/india.css">
+<style>.gate-ok{color:var(--green);font-weight:600}.gate-no{color:var(--muted)}#replay-chart{height:220px}
+#framework-panel select,#lean-panel select,#framework-panel label{max-width:100%;min-width:0}#framework-panel label{white-space:normal}</style>
+</head>
+<body>
+<header class="strip" id="strip"></header>
+<main class="page">
+  <section class="panel">
+    <div class="ph"><span><b>STRATEGY LAB</b> <em id="meta">every candidate · same closed bars · Indian charges</em></span>
+      <span class="tools">
+        <input id="symbol" list="symbols" value="RELIANCE" spellcheck="false" aria-label="NSE stock"><datalist id="symbols"></datalist>
+        <select id="interval" aria-label="Interval"><option>5m</option><option>15m</option><option>1h</option><option selected>1d</option></select>
+        <select id="product" aria-label="Product"><option value="CNC" selected>CNC (delivery)</option><option value="MIS">MIS (intraday)</option></select>
+        <button id="run" class="btn primary">RUN</button>
+      </span></div>
+    <div class="tiles" id="summary"></div>
+    <p class="warn" id="warn"></p>
+    <div id="table"></div>
+    <details class="how"><summary>How the gate works</summary><p>Every strategy trades ₹1 lakh per opportunity on closed bars. It enters at the next open, with brokerage, STT, exchange and SEBI fees, stamp duty, GST and DP charges, plus volume-based slippage capped at 1% of a bar's volume. A strategy is promoted only if all of these hold: at least 100 out-of-sample trades; Deflated-Sharpe p below 0.05, deflated by every candidate tried; PBO below 0.30 across purged CPCV splits; positive net expectancy; a positive out-of-sample return at double the slippage; it beats random timing after Bonferroni correction; and its corporate actions are verified, which requires broker-sourced bars. Promotions are recorded per stock, interval and product, and only those reach the paper fleet. Past results do not predict future returns.</p></details>
+  </section>
+  <section class="panel" id="lean-panel"></section>
+  <section class="panel" id="framework-panel"></section>
+  <section class="panel" id="discovery-panel"></section>
+  <section class="panel">
+    <div class="ph"><span><b>PORTFOLIO REPLAY</b> <em>monthly, long-only, settlement-aware · your watchlist</em></span>
+      <span class="tools"><input id="r-symbols" style="width:260px" aria-label="Watchlist" placeholder="RELIANCE, TCS, INFY, HDFCBANK">
+        <select id="r-model" aria-label="Model"></select>
+        <select id="r-stress" aria-label="Slippage"><option value="1">base slippage</option><option value="2">2× slippage</option></select>
+        <button id="r-run" class="btn">RUN REPLAY</button></span></div>
+    <div id="replay"><p class="muted">Signals use the first archived close each month. Sales execute at the next open, and buys at the following open after modelled T+1 settlement.</p></div>
+  </section>
+  <section class="panel half"><div class="ph"><span><b>INDICATOR CATALOG</b> <em id="cat-meta"></em></span></div><div id="catalog" class="note"></div></section>
+  <section class="panel half"><div class="ph"><span><b>CANDIDATES</b> <em>what the Lab tests</em></span></div><div id="cands" class="note"></div></section>
+</main>
+<footer class="foot"><span class="foot-brand"><img src="/assets/z-emblem-large.png" alt="" width="18" height="14"> Avyakta · NSE research &amp; paper terminal</span><span>Paper by default · real orders only when armed on the Live page · not investment advice</span></footer>
+<script src="/common.js"></script>
+<script src="/lab.js"></script>
+<script src="/lab-discovery.js"></script>
+<script src="/lab-lean.js"></script>
+<script src="/lab-framework.js"></script>
+</body>
+</html>

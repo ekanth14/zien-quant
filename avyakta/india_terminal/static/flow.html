@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flow · Avyakta</title>
+<link rel="icon" href="/assets/z-app-icon.png">
+<link rel="stylesheet" href="/desk.css">
+<link rel="stylesheet" href="/india.css">
+<style>
+  .river { width: 100%; display: block; }
+  .river text { font: 10px Consolas, monospace; fill: #8b919e; }
+  .tip { position: absolute; pointer-events: none; background: rgba(14,16,21,.95); border: 1px solid rgba(220,225,235,.16);
+         border-radius: 8px; padding: 8px 10px; font: 11px Consolas, monospace; color: #dfe3ea; white-space: nowrap; display: none; z-index: 5; }
+  .rwrap { position: relative; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 6px 0 2px; font-size: 11px; color: #8b919e; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  /* Big player radar: its own panel at the top of the page (owner, 8 Dec 2026); the rivers below it */
+  .radar { min-width: 0; }
+  #flow-panel { scroll-margin-top: calc(var(--strip-h, 126px) + 14px); }   /* below the sticky header when a radar stock is clicked */
+  .rhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .rhead b { font: 700 12px var(--mono, Consolas, monospace); letter-spacing: .08em; }
+  .newbadge { background: var(--red); color: #fff; border-radius: 9px; padding: 1px 7px; font: 700 11px Consolas, monospace; display: none; }
+  .rtabs { display: flex; gap: 4px; margin: 4px 0 8px; flex-wrap: wrap; }
+  .rtabs button { background: none; border: 1px solid var(--line); color: var(--muted); border-radius: 6px; padding: 3px 8px; font: 600 11px Consolas, monospace; cursor: pointer; }
+  .rtabs button.on { color: var(--txt); background: var(--panel2); }
+  .alerts { max-height: 640px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 2px; }
+  .alerts.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); align-content: start; }
+  .al { border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; font-size: 12px; background: rgba(255,255,255,.015); }
+  .al.big { border-color: rgba(255,197,107,.45); }
+  .al.fresh { animation: flash 2.4s ease-out 3; }
+  @keyframes flash { 0% { background: rgba(255,197,107,.28); } 100% { background: rgba(255,255,255,.015); } }
+  .al .top { display: flex; justify-content: space-between; gap: 6px; align-items: baseline; }
+  .al .sym { font: 700 13px Consolas, monospace; cursor: pointer; color: var(--txt); background: none; border: 0; padding: 0; }
+  .al .sym:hover { text-decoration: underline; }
+  .al .lab { font: 600 10.5px Consolas, monospace; letter-spacing: .03em; margin: 2px 0; }
+  .al .fig, .al .rev, .al .aft { color: var(--muted); font: 11px Consolas, monospace; }
+  .tag { display: inline-block; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font: 600 10px Consolas, monospace; color: var(--muted); }
+  .tag.big { color: var(--amber); border-color: rgba(255,197,107,.5); }
+  .tag.peak { color: #fff; background: rgba(255,92,92,.85); border-color: rgba(255,92,92,.9); }
+  .pk { margin-top: 5px; padding: 5px 7px; border-radius: 6px; border: 1px dashed var(--line); font: 11px Consolas, monospace; color: var(--muted); line-height: 1.45; }
+  .pk b { color: var(--txt); }
+  .pk.likely { border: 1px solid rgba(255,92,92,.75); background: rgba(255,92,92,.08); }
+  .pk.likely.conf { border-width: 2px; background: rgba(255,92,92,.14); }
+  .pk.held { border-color: rgba(70,200,140,.6); }
+  .pk.wrong { border-color: rgba(255,197,107,.6); }
+  .pk.paused { border-style: dotted; opacity: .8; }
+  .pk .st { font-weight: 700; letter-spacing: .03em; }
+  .pk .pkbar { display: block; width: 100%; position: relative; height: 6px; border-radius: 3px; background: rgba(255,255,255,.07); margin: 4px 0 2px; }
+  .pk .pkbar i { position: absolute; top: -2px; width: 2px; height: 10px; background: var(--txt); }
+  .pk .pkbar span { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: linear-gradient(90deg, rgba(70,200,140,.55), rgba(255,92,92,.7)); }
+  .al.peakfresh { animation: peakflash 2.4s ease-out 4; }
+  @keyframes peakflash { 0% { background: rgba(255,92,92,.30); } 100% { background: rgba(255,255,255,.015); } }
+  .deals { width: 100%; border-collapse: collapse; font: 11px Consolas, monospace; }
+  .deals td, .deals th { padding: 4px 4px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  .deals th { color: var(--muted); font-weight: 600; }
+  .deals td.num { text-align: right; white-space: nowrap; }
+  .hist { font: 11px Consolas, monospace; color: var(--muted); line-height: 1.5; }
+  .hist b { color: var(--txt); }
+  /* Big Player Paper Bot */
+  .bb { min-width: 0; }
+  .bb .rhead { flex-wrap: wrap; }
+  .bb .st { display: inline-block; white-space: nowrap; }
+  .bb-say { margin: 2px 0 8px; font-size: 13px; }
+  .bb-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+  .bb-bar select, .bb-fix input, .bb-dlg input:not([type=radio]):not([type=checkbox]) { background: var(--panel2); color: var(--txt); border: 1px solid var(--line); border-radius: 6px; padding: 4px 7px; font: inherit; }
+  .bb-bar select { font-size: 11px; max-width: 100%; }
+  .bb-export { display: inline-flex; gap: 4px; }
+  .bb .btn.danger { color: var(--red); border-color: var(--red); }
+  .bb .btn.primary { background: var(--accent2); color: #0b0c0f; box-shadow: none; }
+  .bb .kpis { margin-bottom: 10px; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); }
+  .bb .rtabs button i { font-style: normal; color: var(--amber); }
+  .bb h4 { margin: 14px 0 6px; font-size: 12px; font-weight: 600; }
+  .bb .tbl td, .bb .tbl th { white-space: nowrap; }
+  .bb .tbl td.bb-why { white-space: normal; min-width: 270px; color: var(--muted); }
+  .bb .tbl td.bb-what { white-space: normal; min-width: 90px; max-width: 230px; color: var(--muted); }
+  .bb-sym { font: 700 12px var(--mono); color: var(--txt); background: none; border: 0; padding: 0; cursor: pointer; }
+  .bb-sym:hover, .bb-ans:hover { text-decoration: underline; }
+  .bb-ans { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  .bb .tbl td small { display: block; font-weight: 400; font-size: 10.5px; color: var(--muted); }
+  .bb .tbl td small .up { color: var(--green); } .bb .tbl td small .dn { color: var(--red); }
+  .bb .tbl td.up b { color: var(--green); } .bb .tbl td.dn b { color: var(--red); }
+  .bb #bb-money { margin-bottom: 12px; } .bb #bb-money .tbl-wrap { max-width: 640px; } .bb #bb-money th { white-space: normal; }
+  .bb-m { font-style: normal; } .bb-m.alert { color: var(--amber); } .bb-m.trigger { color: var(--blue); } .bb-m.fill { color: var(--txt); }
+  .bb-more { margin: 10px 0; border-top: 1px solid var(--line); padding-top: 8px; }
+  .bb-more > summary { cursor: pointer; font-size: 12px; font-weight: 600; margin-bottom: 6px; }
+  .bb-more .bb-more { margin-left: 12px; }
+  .bb-wide { width: min(860px, calc(100vw - 24px)); max-width: none; }
+  .bb-at { margin: 0 0 4px; font: 12px var(--mono); color: var(--muted); min-height: 18px; }
+  .bb-svg { display: block; max-width: 100%; touch-action: pan-y; }
+  .bb-svg text { fill: var(--muted); font: 10.5px var(--mono); }
+  .bb-svg .grid { stroke: var(--line); } .bb-svg .price { fill: none; stroke: var(--txt); stroke-width: 2; stroke-linejoin: round; }
+  .bb-svg .bb-stop { stroke: var(--red); stroke-dasharray: 5 4; } .bb-svg .bb-target { stroke: var(--green); stroke-dasharray: 5 4; }
+  .bb-svg .alert, .bb-svg .trigger, .bb-svg .fill { stroke: var(--bg2); stroke-width: 2; paint-order: stroke; }
+  .bb-svg .alert { fill: var(--amber); } .bb-svg .trigger { fill: var(--blue); } .bb-svg .fill { fill: var(--txt); }
+  .bb-svg [hidden] { display: none; } .bb-svg .cross { stroke: var(--muted); } .bb-svg .dot { fill: none; stroke: var(--accent2); stroke-width: 2; }
+  .bb-marks { display: grid; gap: 4px; margin: 8px 0; font-size: 12px; }
+  .bb-marks div { display: grid; grid-template-columns: 16px 66px 92px 1fr; gap: 8px; align-items: baseline; }
+  .bb-spark { width: 110px; height: 26px; display: block; }
+  .bb-spark polyline { fill: none; stroke: var(--txt); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+  .bb-spark line { stroke: var(--line); }
+  .bb-check, .bb-inline { display: inline-flex; gap: 6px; align-items: center; margin: 0 12px 8px 0; font-size: 12px; }
+  .bb-fix { border: 1px solid var(--red); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; }
+  .bb-health { display: grid; gap: 6px; }
+  .bb-health div { display: grid; grid-template-columns: 74px 150px 1fr; gap: 8px; align-items: baseline; }
+  .bb-health .st { text-align: center; }
+  .bb-read { margin: 0 0 4px; padding-left: 18px; line-height: 1.6; max-width: 1000px; }
+  .bb-dlg { max-width: min(680px, calc(100vw - 24px)); max-height: calc(100vh - 40px); overflow-y: auto; }
+  .bb-dlg fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 10px 0; padding: 8px 10px; }
+  .bb-dlg input[type=radio], .bb-dlg input[type=checkbox] { display: inline-block; width: auto; margin: 2px 0 0; padding: 0; flex: none; accent-color: var(--accent2); }
+  .bb-dlg legend { padding: 0 5px; color: var(--muted); font-size: 11px; }
+  .bb-dlg small { color: var(--muted); font-size: 11px; line-height: 1.4; }
+  .bb-rule { display: flex; gap: 8px; align-items: flex-start; margin: 4px 0 8px; } .bb-rule small { display: block; }
+  .bb-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px 14px; margin: 10px 0; }
+  .bb-fields label { display: grid; gap: 3px; align-content: start; font-size: 12px; }
+  .bb-fields input { width: 100%; min-width: 0; }
+  .bb-sum { font-size: 12px; margin: 6px 0; }
+  .bb-act { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+  @media (max-width: 640px) { .bb-health div { grid-template-columns: 74px 1fr; } .bb-health div > :last-child { grid-column: 1 / -1; } }
+</style>
+</head>
+<body>
+<header class="strip" id="strip"></header>
+<main class="page">
+  <section class="panel radar" aria-label="Big player radar">
+    <div class="ph rhead"><span><b>BIG PLAYER RADAR</b> <span class="newbadge" id="r-new" title="new since you last looked"></span> <span class="newbadge" id="r-peak" title="new peak calls since you last looked (notification only)" style="display:none;background:rgba(255,92,92,.85)"></span></span>
+      <span class="muted" id="r-meta" style="font-size:11px">loading…</span></div>
+    <div class="rtabs" role="tablist">
+      <button data-rt="big" class="on" title="z ≥ 8, volume ≥ 6× normal, ≥ 1 % against the market">Big moves</button>
+      <button data-rt="all" title="every alert at the study's thresholds">All alerts</button>
+      <button data-rt="deals" title="NSE's own report: client names, published the same evening">NSE bulk/block deals</button>
+      <button data-rt="history" title="what happened after past alerts">History check</button>
+    </div>
+    <div id="r-body" class="alerts"></div>
+    <p class="note" style="margin-top:8px">Notification only: the paper fleet never reads this. Market data can't name a buyer, so an alert says <i>participant unknown</i>; names come only from NSE's bulk/block deal report, published the same evening. Click a stock to open its order flow river at the bottom of the page.</p>
+    <details class="how"><summary>How the big player radar works</summary><p>Each stock's 15-minute bar is compared with the same stock at the same time of day over its previous 15–40 sessions. <b>vs market</b> is the bar's move (open → close) minus the median move of all ~300 archived stocks in that bar; <b>z</b> is how unusual that is for this stock at this time; <b>RVOL</b> is volume ÷ its usual volume at this time. An alert needs ≥ 0.3 % vs market, z ≥ 3, RVOL ≥ 2.5 and the bar moving that way; a <b>big</b> move needs ≥ 1 %, z ≥ 8 and RVOL ≥ 6. <b>Timing:</b> during the session the radar's own feed takes an Upstox quote of every radar stock twice a minute (at :02 and :32), so a bar is judged about 2 seconds after it closes and this page checks every 30 seconds: an alert for the 13:00–13:15 bar shows by about 13:15:40 (<b>seen</b> on each card is when it was first recorded). The bar's high and low come from those snapshots and the day's high/low; the exchange's own bars replace them after the evening candle refresh. Where Angel One's live order book was sampled (the stocks the fleet watches), best-bid/ask order-flow imbalance (Cont, Kukanov &amp; Stoikov) must agree before it is called <b>unusual buying/selling pressure</b>; for every other stock the Upstox snapshots' 5-level depth lean (bids − offers) ÷ (bids + offers), averaged over the bar, must be at least 0.25 that way (a starting threshold, not yet checked against outcomes). After a rise, the <b>reversal watch</b> follows the next four bars: no new high, a close below the alert bar's close, ≥ 35 % of the rise given back, still above the pre-rise price, and selling in the book where it was sampled. <b>History check</b> shows what the market-adjusted price did 15/30/60 minutes after past alerts, before costs. A big trade or a named bulk deal does not tell you the next move; check the history before acting.</p></details>
+    <details class="how"><summary>How the peak watch works</summary><p>On each rising stock's latest card, the <b>peak watch</b> follows the spike minute by minute from the radar's own 30-second snapshots. A spike starts when the price closes ≥ 3 % above its lowest point of the past hour; the <b>top</b> is the highest price since. <b>▼ PEAK LIKELY</b> fires when the stock has given back at least a third of the rise, made no new high for 3 minutes, and its last 5 minutes' volume has dropped to ≤ 60 % of the spike's busiest 5 minutes (the buying has dried up). It can never fire <i>at</i> the top: in the past year calls came a median 1.5 % below it. A new high cancels the call (<b>✗</b>) and the watch starts again; <b>✓ PEAK HELD</b> means the price then fell halfway back. <b>▼▼ PEAK CONFIRMED</b> is a stricter second check on the same spike: the close is below the day's VWAP (the day's buyers are now under water), the stock tried to bounce after the pullback and failed (a lower high, at least a fifth of the rise), and it is before 12:30; the volume rule is dropped. It comes later and on about one spike in three, but in the past year it was right on 79 % of 670 calls (79 % in Dec–Jun and in Jul–Dec, every month 69–91 %), against 58 % for the early call. The <b>confidence</b> is how often early calls on spikes like this one were right in the past year (2,008 calls on 292 stocks, Dec 2025 – Dec 2026, from 1-minute bars): fast spikes topping before 10:30 were right about two times in three, slow or midday ones about half the time. The <b>dip zone</b> is the buy-back range after the top (from the call down to 60 % back), with the spike's start as the line that must hold; its history line shows what buying there with a stop below the spike start and selling at 15:00 did, after costs. In the study, shorting at the call lost money after costs on average, while buying the dip after morning calls was positive in 8 of 12 months; both are notes from history, not advice, and the peak watch never trades.</p></details>
+  </section>
+  <!-- Big Player Paper Bot (owner, 22 Dec 2026): paper only, drawn by bigbot.js. Its own section, so the radar above and the rivers below work without it. -->
+  <section class="panel bb" id="bigbot-panel" aria-label="Big Player Paper Bot"></section>
+  <section class="panel">
+    <div class="ph"><span><b>MARKET RIVER</b> <em id="m-meta">net buying above · net selling below · most liquid NSE stocks</em></span>
+      <span class="tools">
+        <select id="by" aria-label="Group"><option value="sector">by sector</option><option value="stock">by stock</option></select>
+        <select id="m-interval" aria-label="Interval"><option value="1d" selected>daily</option><option value="15m">15 minutes</option></select>
+        <select id="bars" aria-label="Bars"><option value="30" selected>30 bars</option><option value="60">60 bars</option><option value="120">120 bars</option></select>
+      </span></div>
+    <div class="legend" id="m-legend"></div>
+    <div class="rwrap"><svg id="m-river" class="river" viewBox="0 0 1000 380" preserveAspectRatio="none" role="img" aria-label="Market flow river"></svg><div class="tip" id="m-tip"></div></div>
+  </section>
+  <section class="panel" id="flow-panel">
+    <div class="ph"><span><b>ORDER FLOW RIVER</b> <em id="s-meta">buyer vs seller volume · bulk volume classification</em></span>
+      <span class="tools">
+        <input id="symbol" list="symbols" value="RELIANCE" spellcheck="false" aria-label="NSE stock" style="width:130px"><datalist id="symbols"></datalist>
+        <select id="interval" aria-label="Interval"><option>1m</option><option>5m</option><option selected>15m</option><option>1h</option><option>1d</option></select>
+        <select id="limit" aria-label="Bars"><option value="120">120 bars</option><option value="300" selected>300 bars</option><option value="600">600 bars</option></select>
+      </span></div>
+    <div class="tiles" id="s-tiles"></div>
+    <div class="rwrap"><svg id="s-river" class="river" viewBox="0 0 1000 440" preserveAspectRatio="none" role="img" aria-label="Order flow river"></svg><div class="tip" id="s-tip"></div></div>
+    <p class="note" id="s-note"></p>
+    <details class="how"><summary>How the river is computed</summary><p>NSE doesn't publish who started each trade, so every bar's volume is split by Bulk Volume Classification (Easley, López de Prado &amp; O'Hara, 2012): the buyer-initiated share is Φ(price change ÷ the standard deviation of recent price changes), using past bars only. Buy volume flows above the centre line, sell volume below; the white current is the net (buy − sell). Cumulative delta adds up the net. VPIN (volume-synchronised probability of informed trading) is |buy − sell| ÷ volume over the last 50 bars; a reading in its top 10 % marks unusually one-sided, "toxic" flow. The market river adds up net flow in rupees (net volume × price) by sector or stock. It is a statistical classification, not exchange aggressor data, and it is research only, not investment advice.</p></details>
+  </section>
+</main>
+<footer class="foot"><span class="foot-brand"><img src="/assets/z-emblem-large.png" alt="" width="18" height="14"> Avyakta · NSE research &amp; paper terminal</span><span>Paper by default · real orders only when armed on the Live page · not investment advice</span></footer>
+<script src="/common.js"></script>
+<script src="/flow.js"></script>
+<script src="/bigbot.js"></script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>System · Avyakta</title>
+<link rel="icon" href="/assets/z-app-icon.png">
+<link rel="stylesheet" href="/desk.css">
+<link rel="stylesheet" href="/india.css">
+</head>
+<body>
+<header class="strip" id="strip"></header>
+<main class="page">
+  <section class="kpis" id="kpis" aria-label="Key numbers"></section>
+  <nav class="ptabs" id="ptabs" aria-label="Sections"></nav>
+  <section data-tab="run" class="panel">
+    <div class="ph"><span><b>START ALL</b> <em id="verdict">checks every data feed, safety system and model, then launches the paper fleet</em></span>
+      <span class="tools"><select id="mode" aria-label="Mode"><option value="PAPER">PAPER</option><option value="OBSERVE">OBSERVE</option></select>
+        <button class="btn" data-action="check">RUN CHECKS</button><button class="btn" id="c-run" title="Bring the daily and 15-minute candles up to the last close, most-traded stocks first">BACKFILL CANDLES</button><button class="btn primary" data-action="start">START ALL</button>
+        <button class="btn" data-action="stop">STOP FLEET</button><button class="btn danger" data-action="release">RELEASE HALT</button></span></div>
+    <div id="history"></div>
+    <div id="checks"></div>
+  </section>
+  <section data-tab="run" class="panel half"><div class="ph"><span><b>FLEET HEALTH</b> <em>agents and heartbeat</em></span></div><div id="agents"></div></section>
+  <section data-tab="run" class="panel half"><div class="ph"><span><b>ACCOUNT PROTECTIONS</b> <em>risk limits (config/india.json)</em></span></div><div id="risk"></div></section>
+  <section data-tab="data" class="panel" id="md-panel"><div class="ph"><span><b>DATA PROVIDERS</b> <em id="md-meta">FYERS primary · Angel One and Dhan join route by route after their tests</em></span>
+    <span class="tools"><label class="muted">Mode <select id="md-mode"><option value="single">Single provider (FYERS only)</option><option value="multi">Multi-provider</option></select></label><button class="btn sm" id="md-mode-save">SAVE</button></span></div>
+    <div id="md-accounts"></div><div id="md-shadow"></div></section>
+  <section data-tab="data" class="panel half" id="fleet"><div class="ph"><span><b>DATA PROVIDER</b> <em>where prices come from</em></span></div><div id="provider"></div></section>
+  <section data-tab="data" class="panel half"><div class="ph"><span><b>UNIVERSE</b> <em>NSE stocks with verified Zerodha MIS leverage above 3×, ranked by median turnover</em></span>
+    <button class="btn" id="u-run">REFRESH + BACKFILL</button></div><div id="universe"></div></section>
+  <section data-tab="more" class="panel half"><div class="ph"><span><b>AI SYSTEMS</b> <em>local LLM debate · THX-02 / Laya veto</em></span></div><div id="ai"></div></section>
+  <section data-tab="more" class="panel half"><div class="ph"><span><b>DEVICE &amp; CALENDAR</b></span></div><div id="device"></div></section>
+  <section data-tab="access" class="panel" id="access-panel"><div class="ph"><span><b>VIEWER ACCESS</b> <em id="access-meta">personal invite links for the public link · read-only</em></span></div>
+    <div id="access"><p class="muted">Sign in as administrator to manage invites.</p></div></section>
+</main>
+<footer class="foot"><span class="foot-brand"><img src="/assets/z-emblem-large.png" alt="" width="18" height="14"> Avyakta · NSE research &amp; paper terminal</span><span>Paper by default · real orders only when armed on the Live page · not investment advice</span></footer>
+<script src="/common.js"></script>
+<script src="/system.js"></script>
+<script src="/access.js"></script>
+</body>
+</html>

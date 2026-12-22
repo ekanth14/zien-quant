@@ -1,0 +1,238 @@
+{
+ "n": 2008,
+ "held_share": 0.583,
+ "median_drop_pct": 0.83,
+ "median_below_top_pct": 1.51,
+ "dip": {
+  "n": 2008,
+  "avg_bp": 11.5,
+  "win_share": 0.493
+ },
+ "calls": 2008,
+ "stocks": 292,
+ "days": 232,
+ "from": "2025-12-19",
+ "to": "2026-12-08",
+ "first_half": {
+  "n": 849,
+  "held_share": 0.62,
+  "median_drop_pct": 0.93,
+  "median_below_top_pct": 1.52,
+  "dip": {
+   "n": 849,
+   "avg_bp": 0.1,
+   "win_share": 0.477
+  }
+ },
+ "second_half": {
+  "n": 1159,
+  "held_share": 0.556,
+  "median_drop_pct": 0.78,
+  "median_below_top_pct": 1.5,
+  "dip": {
+   "n": 1159,
+   "avg_bp": 19.9,
+   "win_share": 0.505
+  }
+ },
+ "groups": {
+  "fast/afternoon": {
+   "n": 39,
+   "held_share": 0.692,
+   "median_drop_pct": 1.13,
+   "median_below_top_pct": 1.63,
+   "dip": {
+    "n": 39,
+    "avg_bp": -24.0,
+    "win_share": 0.41
+   },
+   "held_first_half": 0.714,
+   "held_second_half": 0.667
+  },
+  "fast/morning": {
+   "n": 445,
+   "held_share": 0.672,
+   "median_drop_pct": 1.13,
+   "median_below_top_pct": 1.54,
+   "dip": {
+    "n": 445,
+    "avg_bp": 42.8,
+    "win_share": 0.51
+   },
+   "held_first_half": 0.695,
+   "held_second_half": 0.653
+  },
+  "slow/afternoon": {
+   "n": 130,
+   "held_share": 0.454,
+   "median_drop_pct": 0.57,
+   "median_below_top_pct": 1.73,
+   "dip": {
+    "n": 130,
+    "avg_bp": -9.3,
+    "win_share": 0.446
+   },
+   "held_first_half": 0.491,
+   "held_second_half": 0.427
+  },
+  "slow/midday": {
+   "n": 467,
+   "held_share": 0.484,
+   "median_drop_pct": 0.69,
+   "median_below_top_pct": 1.69,
+   "dip": {
+    "n": 467,
+    "avg_bp": -8.7,
+    "win_share": 0.484
+   },
+   "held_first_half": 0.552,
+   "held_second_half": 0.432
+  },
+  "slow/morning": {
+   "n": 82,
+   "held_share": 0.512,
+   "median_drop_pct": 0.79,
+   "median_below_top_pct": 1.55,
+   "dip": {
+    "n": 82,
+    "avg_bp": 6.8,
+    "win_share": 0.451
+   },
+   "held_first_half": 0.514,
+   "held_second_half": 0.511
+  },
+  "steady/afternoon": {
+   "n": 89,
+   "held_share": 0.685,
+   "median_drop_pct": 0.77,
+   "median_below_top_pct": 1.45,
+   "dip": {
+    "n": 89,
+    "avg_bp": -1.4,
+    "win_share": 0.506
+   },
+   "held_first_half": 0.784,
+   "held_second_half": 0.615
+  },
+  "steady/midday": {
+   "n": 145,
+   "held_share": 0.621,
+   "median_drop_pct": 0.89,
+   "median_below_top_pct": 1.28,
+   "dip": {
+    "n": 145,
+    "avg_bp": -19.1,
+    "win_share": 0.455
+   },
+   "held_first_half": 0.593,
+   "held_second_half": 0.637
+  },
+  "steady/morning": {
+   "n": 583,
+   "held_share": 0.588,
+   "median_drop_pct": 0.82,
+   "median_below_top_pct": 1.41,
+   "dip": {
+    "n": 583,
+    "avg_bp": 23.6,
+    "win_share": 0.525
+   },
+   "held_first_half": 0.622,
+   "held_second_half": 0.567
+  }
+ },
+ "note": "1-minute bars of radar up-shock days (>=3% rise within ~1 h), Upstox history; first and repeat calls; dip = buy at the call, stop below the spike start, sell at 15:00, after ~18 bp costs.",
+ "confirmed": {
+  "n": 670,
+  "held_share": 0.793,
+  "median_drop_pct": 1.07,
+  "median_below_top_pct": 1.76,
+  "dip": {
+   "n": 670,
+   "avg_bp": 15.4,
+   "win_share": 0.466
+  },
+  "calls": 670,
+  "stocks": 193,
+  "days": 183,
+  "from": "2025-12-22",
+  "to": "2026-12-08",
+  "first_half": {
+   "n": 292,
+   "held_share": 0.795,
+   "median_drop_pct": 1.05,
+   "median_below_top_pct": 1.8,
+   "dip": {
+    "n": 292,
+    "avg_bp": 5.5,
+    "win_share": 0.476
+   }
+  },
+  "second_half": {
+   "n": 378,
+   "held_share": 0.791,
+   "median_drop_pct": 1.09,
+   "median_below_top_pct": 1.75,
+   "dip": {
+    "n": 378,
+    "avg_bp": 23.0,
+    "win_share": 0.458
+   }
+  },
+  "groups": {
+   "fast/morning": {
+    "n": 303,
+    "held_share": 0.782,
+    "median_drop_pct": 1.18,
+    "median_below_top_pct": 1.78,
+    "dip": {
+     "n": 303,
+     "avg_bp": 43.2,
+     "win_share": 0.502
+    },
+    "held_first_half": 0.776,
+    "held_second_half": 0.787
+   },
+   "slow/midday": {
+    "n": 48,
+    "held_share": 0.812,
+    "median_drop_pct": 1.26,
+    "median_below_top_pct": 2.03,
+    "dip": {
+     "n": 48,
+     "avg_bp": -56.4,
+     "win_share": 0.375
+    },
+    "held_first_half": 0.824,
+    "held_second_half": 0.806
+   },
+   "steady/midday": {
+    "n": 30,
+    "held_share": 0.933,
+    "median_drop_pct": 1.22,
+    "median_below_top_pct": 1.57,
+    "dip": {
+     "n": 30,
+     "avg_bp": -73.5,
+     "win_share": 0.367
+    },
+    "held_first_half": 1.0,
+    "held_second_half": 0.882
+   },
+   "steady/morning": {
+    "n": 255,
+    "held_share": 0.776,
+    "median_drop_pct": 0.85,
+    "median_below_top_pct": 1.69,
+    "dip": {
+     "n": 255,
+     "avg_bp": 14.8,
+     "win_share": 0.475
+    },
+    "held_first_half": 0.776,
+    "held_second_half": 0.777
+   }
+  },
+  "note": "Stricter rule (PEAK CONFIRMED): same spike, >=1/3 given back, >=3 min since the top, close below the day's VWAP, a bounce of >=20 % of the rise has failed, called before 12:30; no volume condition."
+ }
+}

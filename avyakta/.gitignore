@@ -1,0 +1,5 @@
+# Built on each Mac by the installer
+ocaml/risk_gate/risk_gate
+ocaml/risk_gate/*.cm*
+ocaml/risk_gate/*.o
+Shortcuts/

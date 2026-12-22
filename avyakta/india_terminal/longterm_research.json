@@ -1,0 +1,1974 @@
+{
+ "made": "2026-12-08",
+ "window": {
+  "from": "2024-05-13",
+  "to": "2026-12-08",
+  "holdout_from": "2026-02-26",
+  "sessions": 640,
+  "stocks": 1266
+ },
+ "method": "Daily candles of every NSE stock in the local archive (May 2023 to 8 Dec 2026), split / bonus jumps adjusted. Signals at the close, orders at the next open, Zerodha CNC charges plus 0.05 % slippage a side, the long-term book's own limits (Rs 10 lakh, 12 holdings, 10 % a stock, 95 % invested, 3 a sector, 4 new a day). The last 30 % of the window is a holdout. Benchmarks over the same days: NIFTY 50 and an equal-weight basket of the 200 most traded stocks (rebalanced monthly, no costs).",
+ "benchmarks": [
+  {
+   "name": "NIFTY 50, bought and held",
+   "cagr": 0.0639,
+   "dd": -0.1577,
+   "sharpe": 0.52,
+   "total": 0.1733,
+   "holdout": 0.0223
+  },
+  {
+   "name": "Equal weight, 200 most traded",
+   "cagr": 0.0814,
+   "dd": -0.2277,
+   "sharpe": 0.52,
+   "total": 0.2239,
+   "holdout": 0.0734
+  }
+ ],
+ "chosen": {
+  "name": "Momentum (Clenow) \u00b7 monthly review \u00b7 keep the top 24 \u00b7 weekly 100-day exit \u00b7 25 % disaster stop",
+  "cagr": 0.1457,
+  "dd": -0.2387,
+  "sharpe": 0.78,
+  "total": 0.4205,
+  "holdout": 0.4695,
+  "trades": 148,
+  "won": 0.4,
+  "avg_trade": 0.0058,
+  "exits": {
+   "lt_rank": 65,
+   "lt_trend": 67,
+   "lt_filter": 13,
+   "stop": 3
+  },
+  "years": [
+   {
+    "year": 2024,
+    "rules": 0.2076,
+    "ew": 0.0912,
+    "nifty": 0.0697
+   },
+   {
+    "year": 2025,
+    "rules": -0.1719,
+    "ew": 0.061,
+    "nifty": 0.1051
+   },
+   {
+    "year": 2026,
+    "rules": 0.4205,
+    "ew": 0.0571,
+    "nifty": -0.0074
+   }
+  ],
+  "dsr": 0.3,
+  "psr": 0.89,
+  "trials": 92,
+  "t_excess": 0.78,
+  "excess": 0.0615
+ },
+ "verdict": "Momentum was the only family that beat both benchmarks over the whole window, at every rebalance timing tried. The evidence is moderate, not proof: after the 92 variants tried, the deflated Sharpe ratio is about 0.3 (0.95 would be convincing), 2025 was a losing year (-17 % while NIFTY rose 10 %), and some settings (a 120-session lookback, a 100-stock universe) lose. It runs with the published default settings, not the best-scoring ones, and it is watched in paper money against the same two benchmarks.",
+ "rows": [
+  {
+   "family": "rotation",
+   "strategy": "Clenow, Stocks on the Move",
+   "rule": "monthly rotation",
+   "cagr": 0.1487,
+   "dd": -0.2564,
+   "sharpe": 0.71,
+   "holdout": 0.4677,
+   "trades": 152
+  },
+  {
+   "family": "rotation",
+   "strategy": "Clenow, Stocks on the Move",
+   "rule": "monthly rotation \u00b7 only while NIFTY > 200-day avg",
+   "cagr": 0.0271,
+   "dd": -0.2128,
+   "sharpe": 0.24,
+   "holdout": -0.0636,
+   "trades": 109
+  },
+  {
+   "family": "rotation",
+   "strategy": "Clenow, Stocks on the Move",
+   "rule": "monthly rotation \u00b7 only while NIFTY's 12-month return > 0",
+   "cagr": 0.0388,
+   "dd": -0.2564,
+   "sharpe": 0.29,
+   "holdout": 0.0361,
+   "trades": 135
+  },
+  {
+   "family": "rotation",
+   "strategy": "Clenow, Stocks on the Move",
+   "rule": "quarterly rotation",
+   "cagr": 0.1883,
+   "dd": -0.272,
+   "sharpe": 0.86,
+   "holdout": 0.4116,
+   "trades": 97
+  },
+  {
+   "family": "rotation",
+   "strategy": "Clenow, Stocks on the Move",
+   "rule": "quarterly rotation \u00b7 only while NIFTY > 200-day avg",
+   "cagr": 0.092,
+   "dd": -0.2146,
+   "sharpe": 0.55,
+   "holdout": 0.0655,
+   "trades": 73
+  },
+  {
+   "family": "rotation",
+   "strategy": "Clenow, Stocks on the Move",
+   "rule": "quarterly rotation \u00b7 only while NIFTY's 12-month return > 0",
+   "cagr": 0.0728,
+   "dd": -0.272,
+   "sharpe": 0.44,
+   "holdout": 0.0039,
+   "trades": 83
+  },
+  {
+   "family": "rotation",
+   "strategy": "NSE NIFTY200 Momentum 30 method",
+   "rule": "monthly rotation",
+   "cagr": 0.0913,
+   "dd": -0.3701,
+   "sharpe": 0.47,
+   "holdout": 0.4251,
+   "trades": 99
+  },
+  {
+   "family": "rotation",
+   "strategy": "NSE NIFTY200 Momentum 30 method",
+   "rule": "monthly rotation \u00b7 only while NIFTY > 200-day avg",
+   "cagr": -0.0316,
+   "dd": -0.297,
+   "sharpe": -0.08,
+   "holdout": -0.0922,
+   "trades": 79
+  },
+  {
+   "family": "rotation",
+   "strategy": "NSE NIFTY200 Momentum 30 method",
+   "rule": "monthly rotation \u00b7 only while NIFTY's 12-month return > 0",
+   "cagr": -0.01,
+   "dd": -0.3701,
+   "sharpe": 0.07,
+   "holdout": 0.0066,
+   "trades": 92
+  },
+  {
+   "family": "rotation",
+   "strategy": "NSE NIFTY200 Momentum 30 method",
+   "rule": "quarterly rotation",
+   "cagr": 0.1192,
+   "dd": -0.3092,
+   "sharpe": 0.58,
+   "holdout": 0.4773,
+   "trades": 70
+  },
+  {
+   "family": "rotation",
+   "strategy": "NSE NIFTY200 Momentum 30 method",
+   "rule": "quarterly rotation \u00b7 only while NIFTY > 200-day avg",
+   "cagr": -0.0204,
+   "dd": -0.3466,
+   "sharpe": 0.01,
+   "holdout": 0.0431,
+   "trades": 60
+  },
+  {
+   "family": "rotation",
+   "strategy": "NSE NIFTY200 Momentum 30 method",
+   "rule": "quarterly rotation \u00b7 only while NIFTY's 12-month return > 0",
+   "cagr": -0.0117,
+   "dd": -0.3092,
+   "sharpe": 0.06,
+   "holdout": -0.0239,
+   "trades": 63
+  },
+  {
+   "family": "rotation",
+   "strategy": "Zerodha Varsity momentum portfolio",
+   "rule": "monthly rotation",
+   "cagr": 0.1074,
+   "dd": -0.2802,
+   "sharpe": 0.54,
+   "holdout": 0.3319,
+   "trades": 159
+  },
+  {
+   "family": "rotation",
+   "strategy": "Zerodha Varsity momentum portfolio",
+   "rule": "monthly rotation \u00b7 only while NIFTY > 200-day avg",
+   "cagr": -0.0327,
+   "dd": -0.2894,
+   "sharpe": -0.08,
+   "holdout": -0.0877,
+   "trades": 106
+  },
+  {
+   "family": "rotation",
+   "strategy": "Zerodha Varsity momentum portfolio",
+   "rule": "monthly rotation \u00b7 only while NIFTY's 12-month return > 0",
+   "cagr": 0.0411,
+   "dd": -0.2802,
+   "sharpe": 0.29,
+   "holdout": 0.0425,
+   "trades": 132
+  },
+  {
+   "family": "rotation",
+   "strategy": "Zerodha Varsity momentum portfolio",
+   "rule": "quarterly rotation",
+   "cagr": 0.1453,
+   "dd": -0.2486,
+   "sharpe": 0.67,
+   "holdout": 0.2325,
+   "trades": 98
+  },
+  {
+   "family": "rotation",
+   "strategy": "Zerodha Varsity momentum portfolio",
+   "rule": "quarterly rotation \u00b7 only while NIFTY > 200-day avg",
+   "cagr": 0.0541,
+   "dd": -0.2226,
+   "sharpe": 0.35,
+   "holdout": 0.0508,
+   "trades": 72
+  },
+  {
+   "family": "rotation",
+   "strategy": "Zerodha Varsity momentum portfolio",
+   "rule": "quarterly rotation \u00b7 only while NIFTY's 12-month return > 0",
+   "cagr": 0.0703,
+   "dd": -0.2486,
+   "sharpe": 0.41,
+   "holdout": -0.0164,
+   "trades": 81
+  },
+  {
+   "family": "rotation",
+   "strategy": "Marketcalls low-volatility (NIFTY 100)",
+   "rule": "monthly rotation",
+   "cagr": 0.0394,
+   "dd": -0.1733,
+   "sharpe": 0.38,
+   "holdout": -0.0059,
+   "trades": 10
+  },
+  {
+   "family": "rotation",
+   "strategy": "Marketcalls low-volatility (NIFTY 100)",
+   "rule": "monthly rotation \u00b7 only while NIFTY > 200-day avg",
+   "cagr": -0.016,
+   "dd": -0.1868,
+   "sharpe": -0.15,
+   "holdout": -0.105,
+   "trades": 32
+  },
+  {
+   "family": "rotation",
+   "strategy": "Marketcalls low-volatility (NIFTY 100)",
+   "rule": "monthly rotation \u00b7 only while NIFTY's 12-month return > 0",
+   "cagr": 0.0231,
+   "dd": -0.1733,
+   "sharpe": 0.28,
+   "holdout": -0.0529,
+   "trades": 30
+  },
+  {
+   "family": "rotation",
+   "strategy": "Marketcalls low-volatility (NIFTY 100)",
+   "rule": "quarterly rotation",
+   "cagr": 0.0445,
+   "dd": -0.1725,
+   "sharpe": 0.43,
+   "holdout": -0.0259,
+   "trades": 12
+  },
+  {
+   "family": "rotation",
+   "strategy": "Marketcalls low-volatility (NIFTY 100)",
+   "rule": "quarterly rotation \u00b7 only while NIFTY > 200-day avg",
+   "cagr": -0.003,
+   "dd": -0.2159,
+   "sharpe": 0.01,
+   "holdout": -0.0492,
+   "trades": 31
+  },
+  {
+   "family": "rotation",
+   "strategy": "Marketcalls low-volatility (NIFTY 100)",
+   "rule": "quarterly rotation \u00b7 only while NIFTY's 12-month return > 0",
+   "cagr": 0.0231,
+   "dd": -0.1656,
+   "sharpe": 0.27,
+   "holdout": -0.0907,
+   "trades": 19
+  },
+  {
+   "family": "signal",
+   "strategy": "Minervini trend template",
+   "rule": "chandelier 3 ATR",
+   "cagr": -0.0869,
+   "dd": -0.3452,
+   "sharpe": -0.78,
+   "holdout": 0.0705,
+   "trades": 491
+  },
+  {
+   "family": "signal",
+   "strategy": "Minervini trend template",
+   "rule": "chandelier 3 ATR \u00b7 only while NIFTY > 200-day avg",
+   "cagr": -0.0532,
+   "dd": -0.2024,
+   "sharpe": -0.6,
+   "holdout": -0.0245,
+   "trades": 320
+  },
+  {
+   "family": "signal",
+   "strategy": "Minervini trend template",
+   "rule": "close below 150-day avg (12 % stop)",
+   "cagr": -0.0167,
+   "dd": -0.3989,
+   "sharpe": -0.04,
+   "holdout": 0.479,
+   "trades": 139
+  },
+  {
+   "family": "signal",
+   "strategy": "Minervini trend template",
+   "rule": "close below 150-day avg (12 % stop) \u00b7 only while NIFTY > 200-day avg",
+   "cagr": 0.0542,
+   "dd": -0.2463,
+   "sharpe": 0.47,
+   "holdout": 0.408,
+   "trades": 91
+  },
+  {
+   "family": "signal",
+   "strategy": "Minervini trend template",
+   "rule": "close below 50-day avg (8 % stop)",
+   "cagr": -0.1486,
+   "dd": -0.5238,
+   "sharpe": -0.75,
+   "holdout": 0.1788,
+   "trades": 342
+  },
+  {
+   "family": "signal",
+   "strategy": "Minervini trend template",
+   "rule": "close below 50-day avg (8 % stop) \u00b7 only while NIFTY > 200-day avg",
+   "cagr": -0.0806,
+   "dd": -0.3414,
+   "sharpe": -0.46,
+   "holdout": 0.0682,
+   "trades": 212
+  },
+  {
+   "family": "signal",
+   "strategy": "Minervini trend template",
+   "rule": "close 3 ATR below the high close",
+   "cagr": 0.0063,
+   "dd": -0.1875,
+   "sharpe": 0.11,
+   "holdout": 0.1176,
+   "trades": 245
+  },
+  {
+   "family": "signal",
+   "strategy": "Minervini trend template",
+   "rule": "close 3 ATR below the high close \u00b7 only while NIFTY > 200-day avg",
+   "cagr": -0.0122,
+   "dd": -0.1389,
+   "sharpe": -0.12,
+   "holdout": 0.0078,
+   "trades": 164
+  },
+  {
+   "family": "signal",
+   "strategy": "George & Hwang 52-week high",
+   "rule": "chandelier 3 ATR",
+   "cagr": -0.0763,
+   "dd": -0.2929,
+   "sharpe": -0.7,
+   "holdout": -0.0154,
+   "trades": 458
+  },
+  {
+   "family": "signal",
+   "strategy": "George & Hwang 52-week high",
+   "rule": "chandelier 3 ATR \u00b7 only while NIFTY > 200-day avg",
+   "cagr": -0.035,
+   "dd": -0.1802,
+   "sharpe": -0.38,
+   "holdout": -0.0212,
+   "trades": 302
+  },
+  {
+   "family": "signal",
+   "strategy": "George & Hwang 52-week high",
+   "rule": "close below 150-day avg (12 % stop)",
+   "cagr": -0.0065,
+   "dd": -0.3261,
+   "sharpe": 0.02,
+   "holdout": 0.4526,
+   "trades": 128
+  },
+  {
+   "family": "signal",
+   "strategy": "George & Hwang 52-week high",
+   "rule": "close below 150-day avg (12 % stop) \u00b7 only while NIFTY > 200-day avg",
+   "cagr": 0.0179,
+   "dd": -0.257,
+   "sharpe": 0.21,
+   "holdout": 0.4138,
+   "trades": 89
+  },
+  {
+   "family": "signal",
+   "strategy": "George & Hwang 52-week high",
+   "rule": "close below 50-day avg (8 % stop)",
+   "cagr": -0.081,
+   "dd": -0.4089,
+   "sharpe": -0.36,
+   "holdout": 0.1807,
+   "trades": 298
+  },
+  {
+   "family": "signal",
+   "strategy": "George & Hwang 52-week high",
+   "rule": "close below 50-day avg (8 % stop) \u00b7 only while NIFTY > 200-day avg",
+   "cagr": -0.0305,
+   "dd": -0.2329,
+   "sharpe": -0.13,
+   "holdout": 0.076,
+   "trades": 182
+  },
+  {
+   "family": "signal",
+   "strategy": "George & Hwang 52-week high",
+   "rule": "close 3 ATR below the high close",
+   "cagr": -0.0495,
+   "dd": -0.2214,
+   "sharpe": -0.48,
+   "holdout": 0.0488,
+   "trades": 236
+  },
+  {
+   "family": "signal",
+   "strategy": "George & Hwang 52-week high",
+   "rule": "close 3 ATR below the high close \u00b7 only while NIFTY > 200-day avg",
+   "cagr": -0.0418,
+   "dd": -0.1612,
+   "sharpe": -0.5,
+   "holdout": -0.0065,
+   "trades": 164
+  },
+  {
+   "family": "signal",
+   "strategy": "Weinstein stage 2",
+   "rule": "chandelier 3 ATR",
+   "cagr": -0.005,
+   "dd": -0.2013,
+   "sharpe": 0.0,
+   "holdout": 0.0084,
+   "trades": 402
+  },
+  {
+   "family": "signal",
+   "strategy": "Weinstein stage 2",
+   "rule": "chandelier 3 ATR \u00b7 only while NIFTY > 200-day avg",
+   "cagr": 0.0106,
+   "dd": -0.1357,
+   "sharpe": 0.17,
+   "holdout": -0.0101,
+   "trades": 255
+  },
+  {
+   "family": "signal",
+   "strategy": "Weinstein stage 2",
+   "rule": "close below 150-day avg (12 % stop)",
+   "cagr": -0.0014,
+   "dd": -0.2105,
+   "sharpe": 0.04,
+   "holdout": 0.0822,
+   "trades": 106
+  },
+  {
+   "family": "signal",
+   "strategy": "Weinstein stage 2",
+   "rule": "close below 150-day avg (12 % stop) \u00b7 only while NIFTY > 200-day avg",
+   "cagr": -0.0102,
+   "dd": -0.1737,
+   "sharpe": -0.08,
+   "holdout": 0.012,
+   "trades": 75
+  },
+  {
+   "family": "signal",
+   "strategy": "Weinstein stage 2",
+   "rule": "close below 50-day avg (8 % stop)",
+   "cagr": -0.0237,
+   "dd": -0.2918,
+   "sharpe": -0.06,
+   "holdout": 0.151,
+   "trades": 258
+  },
+  {
+   "family": "signal",
+   "strategy": "Weinstein stage 2",
+   "rule": "close below 50-day avg (8 % stop) \u00b7 only while NIFTY > 200-day avg",
+   "cagr": 0.0111,
+   "dd": -0.1792,
+   "sharpe": 0.15,
+   "holdout": 0.0695,
+   "trades": 169
+  },
+  {
+   "family": "signal",
+   "strategy": "Weinstein stage 2",
+   "rule": "close 3 ATR below the high close",
+   "cagr": -0.014,
+   "dd": -0.1487,
+   "sharpe": -0.11,
+   "holdout": -0.0106,
+   "trades": 214
+  },
+  {
+   "family": "signal",
+   "strategy": "Weinstein stage 2",
+   "rule": "close 3 ATR below the high close \u00b7 only while NIFTY > 200-day avg",
+   "cagr": -0.0018,
+   "dd": -0.0792,
+   "sharpe": 0.01,
+   "holdout": -0.0303,
+   "trades": 137
+  },
+  {
+   "family": "signal",
+   "strategy": "Turtle / Donchian 55-day",
+   "rule": "chandelier 3 ATR",
+   "cagr": -0.105,
+   "dd": -0.3702,
+   "sharpe": -0.9,
+   "holdout": -0.0162,
+   "trades": 500
+  },
+  {
+   "family": "signal",
+   "strategy": "Turtle / Donchian 55-day",
+   "rule": "chandelier 3 ATR \u00b7 only while NIFTY > 200-day avg",
+   "cagr": -0.0699,
+   "dd": -0.259,
+   "sharpe": -0.76,
+   "holdout": -0.0357,
+   "trades": 325
+  },
+  {
+   "family": "signal",
+   "strategy": "Turtle / Donchian 55-day",
+   "rule": "close below 150-day avg (12 % stop)",
+   "cagr": 0.0267,
+   "dd": -0.2949,
+   "sharpe": 0.26,
+   "holdout": 0.4363,
+   "trades": 123
+  },
+  {
+   "family": "signal",
+   "strategy": "Turtle / Donchian 55-day",
+   "rule": "close below 150-day avg (12 % stop) \u00b7 only while NIFTY > 200-day avg",
+   "cagr": 0.0248,
+   "dd": -0.197,
+   "sharpe": 0.27,
+   "holdout": 0.2193,
+   "trades": 85
+  },
+  {
+   "family": "signal",
+   "strategy": "Turtle / Donchian 55-day",
+   "rule": "close below 50-day avg (8 % stop)",
+   "cagr": -0.0537,
+   "dd": -0.3969,
+   "sharpe": -0.22,
+   "holdout": 0.2834,
+   "trades": 290
+  },
+  {
+   "family": "signal",
+   "strategy": "Turtle / Donchian 55-day",
+   "rule": "close below 50-day avg (8 % stop) \u00b7 only while NIFTY > 200-day avg",
+   "cagr": -0.0697,
+   "dd": -0.2941,
+   "sharpe": -0.4,
+   "holdout": 0.0491,
+   "trades": 195
+  },
+  {
+   "family": "signal",
+   "strategy": "Turtle / Donchian 55-day",
+   "rule": "close 3 ATR below the high close",
+   "cagr": -0.036,
+   "dd": -0.2391,
+   "sharpe": -0.35,
+   "holdout": 0.1034,
+   "trades": 249
+  },
+  {
+   "family": "signal",
+   "strategy": "Turtle / Donchian 55-day",
+   "rule": "close 3 ATR below the high close \u00b7 only while NIFTY > 200-day avg",
+   "cagr": -0.0451,
+   "dd": -0.1827,
+   "sharpe": -0.59,
+   "holdout": 0.0017,
+   "trades": 171
+  },
+  {
+   "family": "signal",
+   "strategy": "Golden cross 50/200",
+   "rule": "chandelier 3 ATR",
+   "cagr": -0.0486,
+   "dd": -0.1993,
+   "sharpe": -0.53,
+   "holdout": -0.06,
+   "trades": 324
+  },
+  {
+   "family": "signal",
+   "strategy": "Golden cross 50/200",
+   "rule": "chandelier 3 ATR \u00b7 only while NIFTY > 200-day avg",
+   "cagr": -0.0433,
+   "dd": -0.1881,
+   "sharpe": -0.66,
+   "holdout": -0.0271,
+   "trades": 208
+  },
+  {
+   "family": "signal",
+   "strategy": "Golden cross 50/200",
+   "rule": "close below 150-day avg (12 % stop)",
+   "cagr": 0.0072,
+   "dd": -0.1768,
+   "sharpe": 0.12,
+   "holdout": -0.0146,
+   "trades": 115
+  },
+  {
+   "family": "signal",
+   "strategy": "Golden cross 50/200",
+   "rule": "close below 150-day avg (12 % stop) \u00b7 only while NIFTY > 200-day avg",
+   "cagr": 0.0251,
+   "dd": -0.1328,
+   "sharpe": 0.35,
+   "holdout": 0.0568,
+   "trades": 77
+  },
+  {
+   "family": "signal",
+   "strategy": "Golden cross 50/200",
+   "rule": "close below 50-day avg (8 % stop)",
+   "cagr": 0.0078,
+   "dd": -0.1491,
+   "sharpe": 0.13,
+   "holdout": -0.0395,
+   "trades": 265
+  },
+  {
+   "family": "signal",
+   "strategy": "Golden cross 50/200",
+   "rule": "close below 50-day avg (8 % stop) \u00b7 only while NIFTY > 200-day avg",
+   "cagr": 0.0128,
+   "dd": -0.1041,
+   "sharpe": 0.18,
+   "holdout": -0.0576,
+   "trades": 162
+  },
+  {
+   "family": "signal",
+   "strategy": "Golden cross 50/200",
+   "rule": "close 3 ATR below the high close",
+   "cagr": 0.0225,
+   "dd": -0.1065,
+   "sharpe": 0.31,
+   "holdout": -0.0446,
+   "trades": 181
+  },
+  {
+   "family": "signal",
+   "strategy": "Golden cross 50/200",
+   "rule": "close 3 ATR below the high close \u00b7 only while NIFTY > 200-day avg",
+   "cagr": 0.0039,
+   "dd": -0.0921,
+   "sharpe": 0.1,
+   "holdout": -0.0449,
+   "trades": 120
+  }
+ ],
+ "robust": [
+  {
+   "test": "monthly 21",
+   "cagr": 0.1453,
+   "low": 0.1281,
+   "high": 0.1717,
+   "dd": -0.2512,
+   "sharpe": 0.72,
+   "phases": 3
+  },
+  {
+   "test": "quarterly 63",
+   "cagr": 0.1013,
+   "low": 0.0536,
+   "high": 0.1855,
+   "dd": -0.2728,
+   "sharpe": 0.54,
+   "phases": 3
+  },
+  {
+   "test": "monthly + refill daily",
+   "cagr": 0.1236,
+   "low": 0.091,
+   "high": 0.1413,
+   "dd": -0.2704,
+   "sharpe": 0.63,
+   "phases": 3
+  },
+  {
+   "test": "quarterly + refill daily",
+   "cagr": 0.1106,
+   "low": 0.034,
+   "high": 0.2327,
+   "dd": -0.2835,
+   "sharpe": 0.57,
+   "phases": 3
+  },
+  {
+   "test": "weekly (Clenow) keep top 20 % = 40",
+   "cagr": 0.1414,
+   "low": 0.1216,
+   "high": 0.1611,
+   "dd": -0.2695,
+   "sharpe": 0.72,
+   "phases": 2
+  },
+  {
+   "test": "monthly keep 12",
+   "cagr": 0.1069,
+   "low": 0.0969,
+   "high": 0.1244,
+   "dd": -0.2585,
+   "sharpe": 0.6,
+   "phases": 3
+  },
+  {
+   "test": "monthly keep 18",
+   "cagr": 0.1419,
+   "low": 0.1354,
+   "high": 0.1521,
+   "dd": -0.2426,
+   "sharpe": 0.71,
+   "phases": 3
+  },
+  {
+   "test": "monthly keep 36",
+   "cagr": 0.0993,
+   "low": 0.0498,
+   "high": 0.1393,
+   "dd": -0.2884,
+   "sharpe": 0.53,
+   "phases": 3
+  },
+  {
+   "test": "monthly keep 40",
+   "cagr": 0.1003,
+   "low": 0.0429,
+   "high": 0.136,
+   "dd": -0.2926,
+   "sharpe": 0.54,
+   "phases": 3
+  },
+  {
+   "test": "monthly hard stop -15 %",
+   "cagr": 0.1287,
+   "low": 0.1123,
+   "high": 0.1419,
+   "dd": -0.2387,
+   "sharpe": 0.67,
+   "phases": 3
+  },
+  {
+   "test": "monthly hard stop -20 %",
+   "cagr": 0.1207,
+   "low": 0.092,
+   "high": 0.1485,
+   "dd": -0.2527,
+   "sharpe": 0.63,
+   "phases": 3
+  },
+  {
+   "test": "monthly hard stop -25 %",
+   "cagr": 0.1412,
+   "low": 0.1148,
+   "high": 0.1752,
+   "dd": -0.254,
+   "sharpe": 0.7,
+   "phases": 3
+  },
+  {
+   "test": "monthly 100-DMA exit weekly",
+   "cagr": 0.1439,
+   "low": 0.1089,
+   "high": 0.1704,
+   "dd": -0.2195,
+   "sharpe": 0.75,
+   "phases": 3
+  },
+  {
+   "test": "monthly 100-DMA exit daily",
+   "cagr": 0.1256,
+   "low": 0.0971,
+   "high": 0.1488,
+   "dd": -0.2248,
+   "sharpe": 0.7,
+   "phases": 3
+  },
+  {
+   "test": "monthly buys only NIFTY>200DMA",
+   "cagr": 0.0315,
+   "low": 0.015,
+   "high": 0.0557,
+   "dd": -0.248,
+   "sharpe": 0.26,
+   "phases": 3
+  },
+  {
+   "test": "monthly book DD pause 15 % (review 5d)",
+   "cagr": 0.151,
+   "low": 0.1359,
+   "high": 0.1717,
+   "dd": -0.2427,
+   "sharpe": 0.74,
+   "phases": 3
+  },
+  {
+   "test": "monthly lookback 60",
+   "cagr": 0.0981,
+   "low": 0.0758,
+   "high": 0.1139,
+   "dd": -0.3145,
+   "sharpe": 0.54,
+   "phases": 3
+  },
+  {
+   "test": "monthly lookback 120",
+   "cagr": 0.0338,
+   "low": 0.0243,
+   "high": 0.0407,
+   "dd": -0.3037,
+   "sharpe": 0.26,
+   "phases": 3
+  },
+  {
+   "test": "monthly lookback 250",
+   "cagr": 0.1356,
+   "low": 0.1155,
+   "high": 0.1636,
+   "dd": -0.2589,
+   "sharpe": 0.68,
+   "phases": 3
+  },
+  {
+   "test": "monthly universe 100",
+   "cagr": 0.0356,
+   "low": 0.0198,
+   "high": 0.0653,
+   "dd": -0.2723,
+   "sharpe": 0.27,
+   "phases": 3
+  },
+  {
+   "test": "monthly universe 300",
+   "cagr": 0.2015,
+   "low": 0.1797,
+   "high": 0.2377,
+   "dd": -0.2898,
+   "sharpe": 0.89,
+   "phases": 3
+  },
+  {
+   "test": "monthly 8 holdings",
+   "cagr": 0.1137,
+   "low": 0.0797,
+   "high": 0.1337,
+   "dd": -0.2625,
+   "sharpe": 0.6,
+   "phases": 3
+  },
+  {
+   "test": "monthly 15 holdings",
+   "cagr": 0.0964,
+   "low": 0.0673,
+   "high": 0.1212,
+   "dd": -0.2597,
+   "sharpe": 0.55,
+   "phases": 3
+  },
+  {
+   "test": "monthly 20 holdings",
+   "cagr": 0.0601,
+   "low": 0.0405,
+   "high": 0.0755,
+   "dd": -0.2601,
+   "sharpe": 0.4,
+   "phases": 3
+  },
+  {
+   "test": "monthly ATR sizing (0.1 %/ATR)",
+   "cagr": 0.0668,
+   "low": 0.0603,
+   "high": 0.0721,
+   "dd": -0.093,
+   "sharpe": 0.76,
+   "phases": 3
+  },
+  {
+   "test": "monthly incl. General sector",
+   "cagr": 0.1453,
+   "low": 0.1281,
+   "high": 0.1717,
+   "dd": -0.2512,
+   "sharpe": 0.72,
+   "phases": 3
+  },
+  {
+   "test": "monthly slippage 15 bp",
+   "cagr": 0.135,
+   "low": 0.1172,
+   "high": 0.1618,
+   "dd": -0.2549,
+   "sharpe": 0.68,
+   "phases": 3
+  },
+  {
+   "test": "monthly slippage 30 bp",
+   "cagr": 0.1204,
+   "low": 0.1048,
+   "high": 0.1428,
+   "dd": -0.2627,
+   "sharpe": 0.62,
+   "phases": 3
+  }
+ ],
+ "curve": [
+  {
+   "t": "2024-05-13",
+   "rules": 100.0,
+   "ew": 100.0,
+   "nifty": 100.0
+  },
+  {
+   "t": "2024-05-18",
+   "rules": 106.33,
+   "ew": 105.05,
+   "nifty": 101.8
+  },
+  {
+   "t": "2024-05-27",
+   "rules": 105.67,
+   "ew": 107.52,
+   "nifty": 103.75
+  },
+  {
+   "t": "2024-06-03",
+   "rules": 107.28,
+   "ew": 109.22,
+   "nifty": 105.25
+  },
+  {
+   "t": "2024-06-10",
+   "rules": 105.28,
+   "ew": 108.49,
+   "nifty": 105.23
+  },
+  {
+   "t": "2024-06-18",
+   "rules": 111.06,
+   "ew": 112.55,
+   "nifty": 106.58
+  },
+  {
+   "t": "2024-06-25",
+   "rules": 110.94,
+   "ew": 111.88,
+   "nifty": 107.32
+  },
+  {
+   "t": "2024-07-02",
+   "rules": 114.32,
+   "ew": 113.04,
+   "nifty": 109.14
+  },
+  {
+   "t": "2024-07-09",
+   "rules": 116.0,
+   "ew": 116.19,
+   "nifty": 110.54
+  },
+  {
+   "t": "2024-07-16",
+   "rules": 114.41,
+   "ew": 117.48,
+   "nifty": 111.35
+  },
+  {
+   "t": "2024-07-24",
+   "rules": 108.54,
+   "ew": 115.14,
+   "nifty": 110.45
+  },
+  {
+   "t": "2024-07-31",
+   "rules": 113.12,
+   "ew": 118.93,
+   "nifty": 112.88
+  },
+  {
+   "t": "2024-08-07",
+   "rules": 106.13,
+   "ew": 114.2,
+   "nifty": 109.92
+  },
+  {
+   "t": "2024-08-14",
+   "rules": 108.02,
+   "ew": 112.48,
+   "nifty": 109.23
+  },
+  {
+   "t": "2024-08-22",
+   "rules": 111.8,
+   "ew": 116.91,
+   "nifty": 112.25
+  },
+  {
+   "t": "2024-08-29",
+   "rules": 112.13,
+   "ew": 117.18,
+   "nifty": 113.79
+  },
+  {
+   "t": "2024-09-05",
+   "rules": 110.92,
+   "ew": 117.72,
+   "nifty": 113.76
+  },
+  {
+   "t": "2024-09-12",
+   "rules": 112.24,
+   "ew": 117.37,
+   "nifty": 114.86
+  },
+  {
+   "t": "2024-09-19",
+   "rules": 112.56,
+   "ew": 116.3,
+   "nifty": 114.98
+  },
+  {
+   "t": "2024-09-26",
+   "rules": 115.1,
+   "ew": 119.29,
+   "nifty": 118.6
+  },
+  {
+   "t": "2024-10-04",
+   "rules": 112.6,
+   "ew": 115.28,
+   "nifty": 113.17
+  },
+  {
+   "t": "2024-10-11",
+   "rules": 116.64,
+   "ew": 116.23,
+   "nifty": 112.94
+  },
+  {
+   "t": "2024-10-18",
+   "rules": 115.62,
+   "ew": 114.84,
+   "nifty": 112.44
+  },
+  {
+   "t": "2024-10-25",
+   "rules": 113.06,
+   "ew": 107.85,
+   "nifty": 109.4
+  },
+  {
+   "t": "2024-11-01",
+   "rules": 113.08,
+   "ew": 110.96,
+   "nifty": 109.95
+  },
+  {
+   "t": "2024-11-08",
+   "rules": 113.0,
+   "ew": 110.02,
+   "nifty": 109.25
+  },
+  {
+   "t": "2024-11-18",
+   "rules": 109.58,
+   "ew": 105.44,
+   "nifty": 106.11
+  },
+  {
+   "t": "2024-11-26",
+   "rules": 113.54,
+   "ew": 108.33,
+   "nifty": 109.46
+  },
+  {
+   "t": "2024-12-03",
+   "rules": 116.56,
+   "ew": 112.18,
+   "nifty": 110.65
+  },
+  {
+   "t": "2024-12-10",
+   "rules": 120.83,
+   "ew": 114.15,
+   "nifty": 111.34
+  },
+  {
+   "t": "2024-12-17",
+   "rules": 122.42,
+   "ew": 113.09,
+   "nifty": 110.1
+  },
+  {
+   "t": "2024-12-24",
+   "rules": 118.23,
+   "ew": 108.97,
+   "nifty": 107.35
+  },
+  {
+   "t": "2025-01-01",
+   "rules": 121.26,
+   "ew": 109.73,
+   "nifty": 107.41
+  },
+  {
+   "t": "2025-01-08",
+   "rules": 117.32,
+   "ew": 107.83,
+   "nifty": 107.17
+  },
+  {
+   "t": "2025-01-15",
+   "rules": 111.0,
+   "ew": 103.42,
+   "nifty": 105.02
+  },
+  {
+   "t": "2025-01-22",
+   "rules": 104.76,
+   "ew": 102.87,
+   "nifty": 104.76
+  },
+  {
+   "t": "2025-01-29",
+   "rules": 106.36,
+   "ew": 101.53,
+   "nifty": 104.79
+  },
+  {
+   "t": "2025-02-04",
+   "rules": 107.05,
+   "ew": 103.32,
+   "nifty": 107.4
+  },
+  {
+   "t": "2025-02-11",
+   "rules": 102.4,
+   "ew": 98.85,
+   "nifty": 104.38
+  },
+  {
+   "t": "2025-02-18",
+   "rules": 99.45,
+   "ew": 95.92,
+   "nifty": 103.81
+  },
+  {
+   "t": "2025-02-25",
+   "rules": 99.28,
+   "ew": 96.17,
+   "nifty": 102.01
+  },
+  {
+   "t": "2025-03-05",
+   "rules": 97.8,
+   "ew": 95.36,
+   "nifty": 101.06
+  },
+  {
+   "t": "2025-03-12",
+   "rules": 98.48,
+   "ew": 94.74,
+   "nifty": 101.66
+  },
+  {
+   "t": "2025-03-20",
+   "rules": 101.71,
+   "ew": 99.37,
+   "nifty": 104.92
+  },
+  {
+   "t": "2025-03-27",
+   "rules": 103.18,
+   "ew": 101.34,
+   "nifty": 106.73
+  },
+  {
+   "t": "2025-04-04",
+   "rules": 101.82,
+   "ew": 98.44,
+   "nifty": 103.62
+  },
+  {
+   "t": "2025-04-15",
+   "rules": 103.91,
+   "ew": 101.34,
+   "nifty": 105.54
+  },
+  {
+   "t": "2025-04-23",
+   "rules": 106.57,
+   "ew": 106.29,
+   "nifty": 110.07
+  },
+  {
+   "t": "2025-04-30",
+   "rules": 103.85,
+   "ew": 104.14,
+   "nifty": 110.09
+  },
+  {
+   "t": "2025-05-08",
+   "rules": 102.63,
+   "ew": 102.04,
+   "nifty": 109.82
+  },
+  {
+   "t": "2025-05-15",
+   "rules": 103.72,
+   "ew": 108.49,
+   "nifty": 113.38
+  },
+  {
+   "t": "2025-05-22",
+   "rules": 102.55,
+   "ew": 108.81,
+   "nifty": 111.34
+  },
+  {
+   "t": "2025-05-29",
+   "rules": 101.91,
+   "ew": 110.72,
+   "nifty": 112.35
+  },
+  {
+   "t": "2025-06-05",
+   "rules": 100.3,
+   "ew": 111.52,
+   "nifty": 111.97
+  },
+  {
+   "t": "2025-06-12",
+   "rules": 101.35,
+   "ew": 111.75,
+   "nifty": 112.6
+  },
+  {
+   "t": "2025-06-19",
+   "rules": 100.11,
+   "ew": 109.58,
+   "nifty": 112.17
+  },
+  {
+   "t": "2025-06-26",
+   "rules": 103.32,
+   "ew": 113.7,
+   "nifty": 115.59
+  },
+  {
+   "t": "2025-07-03",
+   "rules": 104.55,
+   "ew": 114.27,
+   "nifty": 114.94
+  },
+  {
+   "t": "2025-07-10",
+   "rules": 102.95,
+   "ew": 113.74,
+   "nifty": 114.71
+  },
+  {
+   "t": "2025-07-17",
+   "rules": 102.34,
+   "ew": 114.09,
+   "nifty": 113.61
+  },
+  {
+   "t": "2025-07-24",
+   "rules": 100.02,
+   "ew": 112.8,
+   "nifty": 113.38
+  },
+  {
+   "t": "2025-07-31",
+   "rules": 97.59,
+   "ew": 109.95,
+   "nifty": 112.05
+  },
+  {
+   "t": "2025-08-07",
+   "rules": 98.46,
+   "ew": 109.03,
+   "nifty": 111.27
+  },
+  {
+   "t": "2025-08-14",
+   "rules": 98.97,
+   "ew": 108.52,
+   "nifty": 111.43
+  },
+  {
+   "t": "2025-08-22",
+   "rules": 98.76,
+   "ew": 110.53,
+   "nifty": 112.51
+  },
+  {
+   "t": "2025-09-01",
+   "rules": 97.68,
+   "ew": 109.3,
+   "nifty": 111.41
+  },
+  {
+   "t": "2025-09-08",
+   "rules": 96.11,
+   "ew": 110.53,
+   "nifty": 112.08
+  },
+  {
+   "t": "2025-09-15",
+   "rules": 98.7,
+   "ew": 113.1,
+   "nifty": 113.41
+  },
+  {
+   "t": "2025-09-22",
+   "rules": 97.87,
+   "ew": 114.56,
+   "nifty": 114.02
+  },
+  {
+   "t": "2025-09-29",
+   "rules": 96.39,
+   "ew": 111.08,
+   "nifty": 111.45
+  },
+  {
+   "t": "2025-10-07",
+   "rules": 98.32,
+   "ew": 113.76,
+   "nifty": 113.59
+  },
+  {
+   "t": "2025-10-14",
+   "rules": 98.12,
+   "ew": 113.23,
+   "nifty": 113.76
+  },
+  {
+   "t": "2025-10-21",
+   "rules": 100.25,
+   "ew": 115.69,
+   "nifty": 117.03
+  },
+  {
+   "t": "2025-10-29",
+   "rules": 99.78,
+   "ew": 117.02,
+   "nifty": 117.87
+  },
+  {
+   "t": "2025-11-06",
+   "rules": 97.23,
+   "ew": 114.59,
+   "nifty": 115.41
+  },
+  {
+   "t": "2025-11-13",
+   "rules": 98.1,
+   "ew": 116.46,
+   "nifty": 117.08
+  },
+  {
+   "t": "2025-11-20",
+   "rules": 96.6,
+   "ew": 116.48,
+   "nifty": 118.49
+  },
+  {
+   "t": "2025-11-27",
+   "rules": 95.62,
+   "ew": 115.96,
+   "nifty": 118.6
+  },
+  {
+   "t": "2025-12-04",
+   "rules": 94.7,
+   "ew": 114.35,
+   "nifty": 117.78
+  },
+  {
+   "t": "2025-12-11",
+   "rules": 93.69,
+   "ew": 112.88,
+   "nifty": 117.17
+  },
+  {
+   "t": "2025-12-18",
+   "rules": 94.05,
+   "ew": 112.63,
+   "nifty": 116.79
+  },
+  {
+   "t": "2025-12-26",
+   "rules": 97.06,
+   "ew": 115.28,
+   "nifty": 117.82
+  },
+  {
+   "t": "2026-01-02",
+   "rules": 100.02,
+   "ew": 117.28,
+   "nifty": 119.11
+  },
+  {
+   "t": "2026-01-09",
+   "rules": 96.06,
+   "ew": 113.92,
+   "nifty": 116.19
+  },
+  {
+   "t": "2026-01-19",
+   "rules": 98.55,
+   "ew": 113.84,
+   "nifty": 115.75
+  },
+  {
+   "t": "2026-01-27",
+   "rules": 99.05,
+   "ew": 110.06,
+   "nifty": 113.89
+  },
+  {
+   "t": "2026-02-02",
+   "rules": 99.19,
+   "ew": 110.96,
+   "nifty": 113.5
+  },
+  {
+   "t": "2026-02-09",
+   "rules": 102.72,
+   "ew": 116.12,
+   "nifty": 117.03
+  },
+  {
+   "t": "2026-02-16",
+   "rules": 101.88,
+   "ew": 115.08,
+   "nifty": 116.19
+  },
+  {
+   "t": "2026-02-23",
+   "rules": 102.75,
+   "ew": 115.06,
+   "nifty": 116.33
+  },
+  {
+   "t": "2026-03-02",
+   "rules": 105.47,
+   "ew": 112.51,
+   "nifty": 112.49
+  },
+  {
+   "t": "2026-03-10",
+   "rules": 104.48,
+   "ew": 110.5,
+   "nifty": 109.76
+  },
+  {
+   "t": "2026-03-17",
+   "rules": 100.22,
+   "ew": 106.59,
+   "nifty": 106.68
+  },
+  {
+   "t": "2026-03-24",
+   "rules": 98.45,
+   "ew": 104.14,
+   "nifty": 103.66
+  },
+  {
+   "t": "2026-04-02",
+   "rules": 99.6,
+   "ew": 104.04,
+   "nifty": 102.76
+  },
+  {
+   "t": "2026-04-10",
+   "rules": 105.09,
+   "ew": 111.9,
+   "nifty": 108.81
+  },
+  {
+   "t": "2026-04-20",
+   "rules": 108.6,
+   "ew": 116.17,
+   "nifty": 110.23
+  },
+  {
+   "t": "2026-04-27",
+   "rules": 110.25,
+   "ew": 117.31,
+   "nifty": 109.0
+  },
+  {
+   "t": "2026-05-05",
+   "rules": 110.92,
+   "ew": 117.48,
+   "nifty": 108.73
+  },
+  {
+   "t": "2026-05-12",
+   "rules": 107.69,
+   "ew": 114.94,
+   "nifty": 105.77
+  },
+  {
+   "t": "2026-05-19",
+   "rules": 108.18,
+   "ew": 115.87,
+   "nifty": 106.85
+  },
+  {
+   "t": "2026-05-26",
+   "rules": 112.15,
+   "ew": 118.81,
+   "nifty": 108.19
+  },
+  {
+   "t": "2026-06-03",
+   "rules": 112.31,
+   "ew": 116.92,
+   "nifty": 105.89
+  },
+  {
+   "t": "2026-06-10",
+   "rules": 112.72,
+   "ew": 115.25,
+   "nifty": 105.03
+  },
+  {
+   "t": "2026-06-17",
+   "rules": 115.85,
+   "ew": 120.08,
+   "nifty": 108.97
+  },
+  {
+   "t": "2026-06-24",
+   "rules": 116.54,
+   "ew": 119.74,
+   "nifty": 108.68
+  },
+  {
+   "t": "2026-07-02",
+   "rules": 119.01,
+   "ew": 120.09,
+   "nifty": 109.37
+  },
+  {
+   "t": "2026-07-09",
+   "rules": 119.11,
+   "ew": 118.96,
+   "nifty": 108.41
+  },
+  {
+   "t": "2026-07-16",
+   "rules": 122.5,
+   "ew": 120.02,
+   "nifty": 108.91
+  },
+  {
+   "t": "2026-07-23",
+   "rules": 118.66,
+   "ew": 118.54,
+   "nifty": 107.99
+  },
+  {
+   "t": "2026-07-30",
+   "rules": 119.37,
+   "ew": 120.47,
+   "nifty": 110.01
+  },
+  {
+   "t": "2026-08-06",
+   "rules": 124.8,
+   "ew": 123.42,
+   "nifty": 111.45
+  },
+  {
+   "t": "2026-08-13",
+   "rules": 127.16,
+   "ew": 124.06,
+   "nifty": 110.37
+  },
+  {
+   "t": "2026-08-20",
+   "rules": 124.42,
+   "ew": 123.04,
+   "nifty": 109.63
+  },
+  {
+   "t": "2026-08-27",
+   "rules": 126.91,
+   "ew": 123.49,
+   "nifty": 108.99
+  },
+  {
+   "t": "2026-09-03",
+   "rules": 125.52,
+   "ew": 121.95,
+   "nifty": 108.0
+  },
+  {
+   "t": "2026-09-10",
+   "rules": 125.02,
+   "ew": 120.85,
+   "nifty": 106.21
+  },
+  {
+   "t": "2026-09-18",
+   "rules": 125.46,
+   "ew": 119.6,
+   "nifty": 105.62
+  },
+  {
+   "t": "2026-09-25",
+   "rules": 123.41,
+   "ew": 118.32,
+   "nifty": 104.69
+  },
+  {
+   "t": "2026-10-05",
+   "rules": 123.84,
+   "ew": 114.49,
+   "nifty": 102.04
+  },
+  {
+   "t": "2026-10-12",
+   "rules": 128.71,
+   "ew": 113.99,
+   "nifty": 101.17
+  },
+  {
+   "t": "2026-10-19",
+   "rules": 124.96,
+   "ew": 114.03,
+   "nifty": 103.55
+  },
+  {
+   "t": "2026-10-27",
+   "rules": 124.59,
+   "ew": 111.42,
+   "nifty": 102.92
+  },
+  {
+   "t": "2026-11-03",
+   "rules": 129.27,
+   "ew": 114.48,
+   "nifty": 107.72
+  },
+  {
+   "t": "2026-11-09",
+   "rules": 133.2,
+   "ew": 119.11,
+   "nifty": 113.3
+  },
+  {
+   "t": "2026-11-17",
+   "rules": 133.67,
+   "ew": 119.89,
+   "nifty": 114.85
+  },
+  {
+   "t": "2026-11-25",
+   "rules": 133.19,
+   "ew": 119.51,
+   "nifty": 116.81
+  },
+  {
+   "t": "2026-12-02",
+   "rules": 137.91,
+   "ew": 120.66,
+   "nifty": 116.13
+  },
+  {
+   "t": "2026-12-08",
+   "rules": 142.05,
+   "ew": 122.39,
+   "nifty": 117.33
+  }
+ ],
+ "sources": [
+  {
+   "name": "Andreas F. Clenow, Stocks on the Move (2015)",
+   "url": null,
+   "took": "The ranking (90-session exponential regression slope x R^2), the 100-day average and 15 % gap filters, keeping holdings while well ranked; tested weekly as in the book and monthly"
+  },
+  {
+   "name": "GGabriele/momentum (GitHub)",
+   "url": "https://github.com/GGabriele/momentum",
+   "took": "An open-source Clenow momentum implementation: the score's details"
+  },
+  {
+   "name": "QuantConnect: Andreas F. Clenow momentum",
+   "url": "https://www.quantconnect.com/forum/discussion/3136/andreas-f-clenow-momentum/",
+   "took": "Community backtests of the Clenow rules: rebalance, filters, position sizing"
+  },
+  {
+   "name": "QuantConnect: Stocks on the Move equity momentum",
+   "url": "https://www.quantconnect.com/forum/discussion/3106/stocks-on-the-move-equity-momentum/",
+   "took": "ATR risk-parity sizing (tested: lower return, lower drawdown)"
+  },
+  {
+   "name": "QuantConnect: Clenow momentum with the framework",
+   "url": "https://www.quantconnect.com/forum/discussion/10493/andreas-clenow-momentum-strategy-using-framework-from-stocks-on-the-move-book/",
+   "took": "The market filter (index above its 200-day average; tested, it hurt here)"
+  },
+  {
+   "name": "NSE Indices: momentum strategy whitepaper (2026)",
+   "url": "https://www.niftyindices.com/docs/default-source/indices/nifty200-momentum-30/momentum-strategy-whitepaper_2026.pdf",
+   "took": "Normalised momentum score (6 and 12-month returns over volatility), the 200-stock universe, reviews with a buffer"
+  },
+  {
+   "name": "NSE Indices: NIFTY200 Momentum 30 factsheet",
+   "url": "https://www.niftyindices.com/Factsheet/Factsheet_Nifty200_Momentum30.pdf",
+   "took": "The index's long record against NIFTY 200 (the outside evidence for momentum in India)"
+  },
+  {
+   "name": "Zerodha Varsity: momentum portfolios",
+   "url": "https://zerodha.com/varsity/chapter/momentum-portfolios/",
+   "took": "A fixed number of top-return stocks, rotated (the 63-day variant)"
+  },
+  {
+   "name": "Marketcalls: NIFTY 100 momentum and survivorship bias",
+   "url": "https://www.marketcalls.in/python/nifty-100-momentum-survivorship-bias.html",
+   "took": "Why a backtest on today's listed stocks flatters results (the archive holds current stocks only)"
+  },
+  {
+   "name": "Marketcalls: NIFTY 100 low-volatility strategy",
+   "url": "https://www.marketcalls.in/python/nifty-100-low-volatility-strategy.html",
+   "took": "The low-volatility rotation variant"
+  },
+  {
+   "name": "RyanJHamby/stock-screener (GitHub)",
+   "url": "https://github.com/RyanJHamby/stock-screener",
+   "took": "Minervini trend template and stage-2 screening logic"
+  },
+  {
+   "name": "pkjmesra/PKScreener (GitHub)",
+   "url": "https://github.com/pkjmesra/PKScreener",
+   "took": "NSE breakout, 52-week-high and trend scans"
+  },
+  {
+   "name": "mcf-long-short/stocks-momentum-strategy (GitHub)",
+   "url": "https://www.github.com/mcf-long-short/stocks-momentum-strategy",
+   "took": "Cross-sectional momentum ranking and rebalancing"
+  },
+  {
+   "name": "TradingView: Minervini Trend Template",
+   "url": "https://www.tradingview.com/script/zygjiw4C-Minervini-Trend-Template",
+   "took": "The eight trend-template conditions"
+  },
+  {
+   "name": "LuxAlgo: Weinstein stage analysis",
+   "url": "https://www.luxalgo.com/library/concept/weinstein-stage-analysis.md",
+   "took": "Stage 2: above a rising 30-week (150-day) average, breakout on volume"
+  },
+  {
+   "name": "TradingView: Stage Analysis",
+   "url": "https://www.tradingview.com/script/zwO4XZlA-Stage-Analysis/",
+   "took": "Stage definitions cross-checked"
+  },
+  {
+   "name": "StockCharts ChartSchool: Chandelier Exit",
+   "url": "https://chartschool.stockcharts.com/table-of-contents/technical-indicators-and-overlays/technical-overlays/chandelier-exit",
+   "took": "The 22-day, 3 ATR chandelier exit"
+  },
+  {
+   "name": "TradingView: Turtles Strategy",
+   "url": "https://www.tradingview.com/script/EHnZGhY5-Turtles-Strategy",
+   "took": "The 55-day Donchian breakout"
+  },
+  {
+   "name": "George & Hwang, The 52-Week High and Momentum Investing (Journal of Finance, 2004)",
+   "url": null,
+   "took": "The 52-week-high breakout variant"
+  },
+  {
+   "name": "Bailey & Lopez de Prado, The Deflated Sharpe Ratio (2014)",
+   "url": null,
+   "took": "The check for luck after trying many variants"
+  }
+ ],
+ "followup": {
+  "made": "2026-12-15",
+  "title": "15 Dec 2026 \u00b7 the owner's CNC research lab: position size and ranking",
+  "file": "docs/research/Avyakta_CNC_Research_Lab_20261215.py",
+  "window": {
+   "from": "2024-07-01",
+   "to": "2026-12-14",
+   "sessions": 610,
+   "symbols": 1267
+  },
+  "verdict": "At the live size (7.92 % a holding) the book's worst fall in the replay was 24 %, deeper than its 15 % drawdown pause. Once paused the book sells but never buys, and cash cannot climb back to the peak, so without the owner re-basing the peak it ends in cash: -15.7 % instead of +19.4 %. At half size (3.96 %) the worst fall was 12.5 %, the pause fired on one day, and the book made +10.5 % (NIFTY 50 +8.0 %, worst fall 15.8 %). The 50/25/25 blend (Clenow's score with 6- and 12-month momentum) made +23.4 % against +19.4 %, but its lead shrank to 0.6 points at 0.30 % slippage a side, it trailed the rules from a fresh January 2026 start, and the bootstrap range of its yearly edge (-10.0 to +12.6 points) includes zero; at half size its lead was 0.4 points. The volatility-sized variant had the smallest falls. None is proven better; half size is the change that fits the book's own limits.",
+  "decision": "Owner, 15 Dec 2026: new holdings at half size (3.96 % of the book, Rs 39,583 on Rs 10 lakh; 7.92 % before), nothing in shadow, and later the same day the blend made the live ranking (\"Make blend live\"; trades tagged momentum_v2). Also live from the lab: a plan only from complete daily candles (90 % of a usual day's stocks on each of the last 5 sessions), missing data never sells a holding, a buy waits while the bid-ask spread is over 0.20 %, and the page shows a pause's date, peak, value, fall and waiting buys. The volatility sizing is not live.",
+  "method": "An independent replay of these rules: the ranking, filters, review plan and charges are this site's own functions, copied unchanged and checked identical. 610 sessions from 1 Jul 2024 to 14 Dec 2026 on the local daily archive (1,267 stocks, earlier bars for the warm-up); decisions at the close, fills at the next open with 0.05 % slippage a side, CNC charges, 12 holdings, 3 a sector, 4 new a day, 10 % at most, the 25 % disaster stop, cash earning nothing, no income tax. First without the book's pauses (to compare the rankings), then with them as on this site: no new buys after a 3 % day loss or 15 % below the highest daily value, never re-based by hand. Re-run on 15 Dec: every figure reproduced. Simulated results, not a forecast.",
+  "nifty": {
+   "name": "NIFTY 50 (price index, no costs)",
+   "total": 0.08,
+   "cagr": 0.0323,
+   "dd": -0.1577,
+   "sharpe": 0.3,
+   "y2025": 0.1051
+  },
+  "cases": [
+   {
+    "key": "reference",
+    "name": "Clenow ranking: the rules until 15 Dec 2026",
+    "total": 0.1936,
+    "cagr": 0.0758,
+    "dd": -0.2425,
+    "sharpe": 0.48,
+    "y2025": -0.17559999999999998,
+    "closed": 142,
+    "cost30_total": 0.156,
+    "paused_total": -0.15689999999999998,
+    "pause_days": 454,
+    "edge_interval_pp": null,
+    "half_total": 0.10529999999999999,
+    "half_cagr": 0.042199999999999994,
+    "half_dd": -0.1249,
+    "half_sharpe": 0.46,
+    "half_y2025": -0.08789999999999999,
+    "half_pause_days": 1,
+    "half_cost30_total": 0.0726
+   },
+   {
+    "key": "blend",
+    "name": "Blend: 50 % Clenow, 25 % 6-month, 25 % 12-month momentum (live)",
+    "total": 0.2335,
+    "cagr": 0.0906,
+    "dd": -0.233,
+    "sharpe": 0.55,
+    "y2025": -0.10550000000000001,
+    "closed": 134,
+    "cost30_total": 0.16219999999999998,
+    "paused_total": -0.1173,
+    "pause_days": 467,
+    "edge_interval_pp": [
+     -9.98,
+     12.64
+    ],
+    "half_total": 0.1092,
+    "half_cagr": 0.0438,
+    "half_dd": -0.12369999999999999,
+    "half_sharpe": 0.49,
+    "half_y2025": -0.051399999999999994,
+    "half_pause_days": 1,
+    "half_cost30_total": 0.08039999999999999
+   },
+   {
+    "key": "risk",
+    "name": "Clenow, sized by volatility, correlation and an 18 % risk cap",
+    "total": 0.1804,
+    "cagr": 0.0709,
+    "dd": -0.1882,
+    "sharpe": 0.5,
+    "y2025": -0.1292,
+    "closed": 141,
+    "cost30_total": 0.1231,
+    "paused_total": -0.1346,
+    "pause_days": 449,
+    "edge_interval_pp": [
+     -4.6,
+     4.09
+    ],
+    "half_total": 0.1032,
+    "half_cagr": 0.0414,
+    "half_dd": -0.0926,
+    "half_sharpe": 0.51,
+    "half_y2025": -0.060700000000000004,
+    "half_pause_days": 1,
+    "half_cost30_total": 0.0738
+   },
+   {
+    "key": "combined",
+    "name": "Blend and the volatility sizing together",
+    "total": 0.16260000000000002,
+    "cagr": 0.0642,
+    "dd": -0.2114,
+    "sharpe": 0.46,
+    "y2025": -0.0793,
+    "closed": 133,
+    "cost30_total": 0.121,
+    "paused_total": -0.1604,
+    "pause_days": 455,
+    "edge_interval_pp": [
+     -11.11,
+     9.24
+    ]
+   },
+   {
+    "key": "guarded",
+    "name": "Combined, plus a market-volatility brake and a 5 % gap veto",
+    "total": 0.1188,
+    "cagr": 0.0475,
+    "dd": -0.20489999999999997,
+    "sharpe": 0.37,
+    "y2025": -0.073,
+    "closed": 135,
+    "cost30_total": 0.0701,
+    "paused_total": -0.1568,
+    "pause_days": 453,
+    "edge_interval_pp": [
+     -13.22,
+     8.42
+    ]
+   }
+  ],
+  "live": "blend"
+ }
+}

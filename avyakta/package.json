@@ -1,0 +1,6 @@
+{
+  "name": "avyakta",
+  "private": true,
+  "description": "Not a Node program. This file keeps Avyakta's scripts classic (CommonJS), because the repository's package.json above it sets \"type\": \"module\".",
+  "type": "commonjs"
+}

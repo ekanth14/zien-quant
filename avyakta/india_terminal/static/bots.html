@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bots · Avyakta</title>
+<link rel="icon" href="/assets/z-app-icon.png">
+<link rel="stylesheet" href="/desk.css">
+<link rel="stylesheet" href="/india.css">
+</head>
+<body>
+<header class="strip" id="strip"></header>
+<main class="page">
+  <section class="panel half">
+    <div class="ph"><span><b>NEW PAPER BOT</b> <em>SIP or grid · its own paper wallet</em></span></div>
+    <form id="f-bot" class="tools" style="gap:10px">
+      <label class="muted">Stock <input name="symbol" value="NIFTYBEES" required list="symbols"></label><datalist id="symbols"></datalist>
+      <label class="muted">Type <select name="kind"><option value="SIP">Weekly SIP</option><option value="GRID">Grid</option></select></label>
+      <label class="muted">Wallet ₹ <input type="number" name="budget" value="120000" min="1000" required style="width:110px;text-transform:none"></label>
+      <label class="muted">Grid step % <input type="number" name="step" value="2" min="0.2" max="15" step="0.1" required style="width:70px"></label>
+      <button class="btn primary">CREATE BOT</button>
+    </form>
+    <p class="note">A SIP buys a fixed amount each week. A grid buys every step down and sells every step up, and only runs on stocks the scanner currently rates eligible. Both fill on broker quotes with full Indian charges. Signing in is required.</p>
+  </section>
+  <section class="panel half"><div class="ph"><span><b>HOW THEY COMPARE</b> <em>vs simply holding</em></span></div><div id="summary"></div></section>
+  <section class="panel"><div class="ph"><span><b>PAPER WALLETS</b></span></div><div id="wallets"></div></section>
+</main>
+<footer class="foot"><span class="foot-brand"><img src="/assets/z-emblem-large.png" alt="" width="18" height="14"> Avyakta · NSE research &amp; paper terminal</span><span>Paper by default · real orders only when armed on the Live page · not investment advice</span></footer>
+<script src="/common.js"></script>
+<script src="/bots.js"></script>
+</body>
+</html>

@@ -1,0 +1,252 @@
+{
+  "sources": {
+    "charges": "https://fyers.in/charges-list",
+    "dp": "https://support.fyers.in/portal/en/kb/articles/how-are-dp-charges-levied-in-fyers",
+    "calendar": "https://archives.nseindia.com/content/circulars/CMTR71775.pdf",
+    "muhurat": "https://archives.nseindia.com/content/circulars/CMTR76941.pdf",
+    "cas": "https://www.nseindia.com/static/products-services/closing-auction-session",
+    "tax": "https://www.incometaxindia.gov.in/en/sale-of-shares"
+  },
+  "calendar": {
+    "years": [
+      2026
+    ],
+    "holidays": [
+      "2026-01-15",
+      "2026-01-26",
+      "2026-03-03",
+      "2026-03-26",
+      "2026-03-31",
+      "2026-04-03",
+      "2026-04-14",
+      "2026-05-01",
+      "2026-05-28",
+      "2026-06-26",
+      "2026-09-14",
+      "2026-10-02",
+      "2026-10-20",
+      "2026-11-10",
+      "2026-11-24",
+      "2026-12-25"
+    ],
+    "regular": [
+      "09:00",
+      "09:15",
+      "15:30"
+    ],
+    "special": {
+      "2026-11-08": [
+        "14:05",
+        "14:20",
+        "15:30"
+      ]
+    },
+    "cas_close": "15:15",
+    "cas_from": "2026-08-03",
+    "cas_to": "2026-12-06",
+    "mis_cutoff": "14:45",
+    "mis_flat": "15:00"
+  },
+  "fees": {
+    "CNC": {
+      "brokerage": 0.003,
+      "stt_buy": 0.001,
+      "stt_sell": 0.001,
+      "stamp": 0.00015
+    },
+    "MIS": {
+      "brokerage": 0.0003,
+      "stt_buy": 0,
+      "stt_sell": 0.00025,
+      "stamp": 0.00003
+    },
+    "brokerage_cap": 20,
+    "dp": 12.5,
+    "exchange": 0.000030699,
+    "sebi": 0.000001,
+    "ipft": 1e-9,
+    "gst": 0.18
+  },
+  "tax": {
+    "stcg": 0.2,
+    "ltcg": 0.125,
+    "ltcg_exemption": 125000
+  },
+  "risk": {
+    "initial_nav": 1000000,
+    "risk_fraction": 0.005,
+    "position_cap": 0.15,
+    "participation": 0.01,
+    "daily_cap": 40,
+    "open_cap": 35,
+    "sector_cap": 10,
+    "loss_limit": 0.03,
+    "drawdown_limit": 0.15,
+    "stop_floor": 0.006,
+    "max_candidate_age_s": 900
+  },
+  "scanner": {
+    "min_turnover": 250000000,
+    "min_price": 50,
+    "max_spread": 0.001,
+    "min_depth": 500000,
+    "vix": 20,
+    "breadth": 0.5,
+    "min_history_share": 0.8,
+    "exclude": []
+  },
+  "research_execution": {
+    "volume_window": 20,
+    "max_volume_share": 0.01,
+    "base_bps": 5,
+    "volume_impact": 0.25
+  },
+  "bars_per_year": {
+    "1m": 93000,
+    "5m": 18600,
+    "15m": 6200,
+    "1h": 1736,
+    "1d": 248,
+    "1wk": 52
+  },
+  "paused_since_30nov": {
+    "note": "7 Dec 2026, owner: strategy and formula additions made after 30 Nov 2026 are switched off for now; the short-direction rules (short_rules) stay on. To bring one back, set its switch to  the previous value below.",
+    "previous": {"brackets.round_levels": true, "brackets.stressed_sizing": true, "brackets.open_risk_cap": 0.02,
+                 "brackets.net_r_gate": true, "brackets.chandelier_trail": true, "cnc.lock": true,
+                 "cnc.adaptive_target.mode": "active", "cnc.adaptive_target.intraday_mode": "active",
+                 "models.meta_enforce": true, "risk.max_candidate_age_s": 150}
+  },
+  "long_rules": {
+    "note": "8 Dec 2026, owner's review of the long trades (india_terminal/long_rules.py has the numbers): no new long after last_entry IST; an intraday long needs target/stop distance of at least mis_min_reward_risk. Shorts are not affected. Set enabled to false to switch both off.",
+    "enabled": true,
+    "last_entry": "13:00",
+    "mis_min_reward_risk": 1.15
+  },
+  "books": {
+    "note": "8 Dec 2026, owner: two separately funded paper books from the 9 Dec session (india_terminal/books.py). Intraday: MIS, long and short, Rs 2 lakh, Zerodha MIS leverage (up to 5x) with at most max_exposure x its value in shares. Long-term: CNC, long only, Rs 10 lakh, cash only. Each book sizes trades from its own value and cash (risk_fraction of it lost at the stop, at most position_cap of it in one stock), and has its own open, sector and daily caps, stop guard and loss limits: losing loss_limit in a day stops its new entries for that day; drawdown_limit below its peak stops them until peak_from is moved to the day of the owner's review. Open positions are always managed. The fleet-wide halt (risk.loss_limit 3 %, drawdown_limit 15 % of the total) is the last line, wider than both books. 15 Dec 2026, owner (testing phase), intraday only: 25 new entries a day (was 12) and a 5 % day loss limit (was 2.5 %); the halt stays at 3 %, wider than either book's day limit alone but not both at once. Trades closed before 'since' (one Rs 10 lakh pot) count in neither book. The fleet reads this at START ALL.",
+    "enabled": true,
+    "since": "2026-12-09T00:00:00+05:30",
+    "intraday": {"label": "Intraday", "capital": 200000, "leverage": true, "risk_fraction": 0.005, "position_cap": 1.0, "max_exposure": 4.0, "open_cap": 6, "sector_cap": 2, "daily_cap": 25, "loss_limit": 0.05, "drawdown_limit": 0.1, "peak_from": "2026-12-21"},
+    "delivery": {"label": "Long-term (CNC)", "capital": 1000000, "leverage": false, "risk_fraction": 0.005, "position_cap": 0.1, "max_exposure": 0.95, "open_cap": 12, "sector_cap": 3, "daily_cap": 4, "loss_limit": 0.03, "drawdown_limit": 0.15, "peak_from": null}
+  },
+  "longterm": {
+    "note": "8 Dec 2026, owner: real long-term holding rules for the delivery (CNC) book, from the strategies on GitHub and in published sources (india_terminal/longterm.py; research, sources and results: docs/LONGTERM_RESEARCH.md). A momentum portfolio: the 200 most traded stocks ranked by Clenow's adjusted slope (90-session exponential regression x R^2), above their 100-day average, no one-day move above 15 %; 12 holdings of size_scale x 95 % / 12 of the book each, 3 per sector, 4 new a day; reviewed after each month's last session (sell below rank 24 or a failed filter, buy the best into empty slots), a holding that closes a week below its 100-day average is sold, disaster stop 25 % below the entry. Orders at the next session's open; the book's own caps and loss pauses apply. mode: off | shadow (plan only) | paper. trend_tier: where TREND-tier long signals go now the delivery book holds for the long term: mis (the intraday book), cnc (the old five-session swing) or off. The fleet reads this at START ALL. 15 Dec 2026, owner, from the CNC research lab (docs/LONGTERM_RESEARCH.md, '15 Dec 2026'): size_scale 0.5, so a new holding is 3.96 % of the book (Rs 39,583 on Rs 10 lakh; 7.92 % before): at full size the lab's replay fell past the book's 15 % drawdown pause and then sat in cash (-15.7 % instead of +19.4 %), at half size the worst fall was -12.5 % (+10.5 %, NIFTY +8.0 %). Nothing runs in shadow. min_coverage: a plan is made only when the session's daily candles cover 90 % of a usual day's stocks (11 and 14 Dec had about 140 of 1,227); a holding is never sold for missing data. max_spread_bps: a buy waits while the bid-ask spread is wider than 0.20 %. Later on 15 Dec the owner made the blend live. ranking: blend ranks the stocks that pass every filter by 50 % the percentile of Clenow's score, 25 % of 6-month and 25 % of 12-month momentum (each ending 21 sessions before the close and divided by the stock's yearly volatility, at least 8 %); a stock needs 274 consecutive closes. The lab: +23.4 % against +19.4 % for Clenow at full size, +10.9 % against +10.5 % at half size with the pauses, a lead it called weak evidence. Its trades are tagged momentum_v2. clenow restores Clenow's ranking (momentum_v1).",
+    "mode": "paper",
+    "trend_tier": "mis",
+    "universe": 200,
+    "min_price": 50,
+    "min_turnover": 100000000,
+    "min_history": 252,
+    "ranking": "blend",
+    "lookback": 90,
+    "trend_sma": 100,
+    "max_move": 0.15,
+    "holdings": 12,
+    "keep_rank": 24,
+    "sector_cap": 3,
+    "invest": 0.95,
+    "weight_cap": 0.1,
+    "size_scale": 0.5,
+    "disaster_stop": 0.25,
+    "trade_from": "09:16",
+    "trade_until": "14:30",
+    "exclude_sectors": ["General"],
+    "min_coverage": 0.9,
+    "max_spread_bps": 20
+  },
+  "flip_mode": {
+    "note": "8 Dec 2026, owner: when enabled, every automatic intraday (MIS) entry is traded as its exact mirror (opposite direction, stop and target levels swapped; strategy recorded as '<name> (flipped)'). Delivery entries and the morning short setups never flip. OFF: a year of backtests found no strategy that profits when flipped after costs (~/Documents/finance/AVYAKTA_LOSS_FLIP_RESEARCH_2026-12-08.md). The fleet reads it at START ALL.",
+    "enabled": false
+  },
+  "short_rules": {
+    "enabled": true,
+    "last_bar_end": "10:45",
+    "cover_by": "11:00",
+    "orb_rvol_sessions": 14,
+    "orb_min_rvol": 1.0,
+    "orb_atr_stop": 0.1,
+    "reward_risk": 2.0,
+    "gap_min": 0.003,
+    "gap_max": 0.02,
+    "rally_wait_minutes": 30,
+    "rally_deviation": 0.01,
+    "rally_confirm_bars": 2,
+    "high_sessions": 20,
+    "watch_when_risk_off": 5,
+    "sector_rank_watch": 3,
+    "rules": {
+      "gap_fade": false,
+      "orb5": "paper",
+      "failed_rally": "paper",
+      "failed_high": false
+    }
+  },
+  "models": {
+    "meta_enforce": false
+  },
+  "brackets": {
+    "round_levels": false,
+    "stressed_sizing": false,
+    "slippage_bps": 2.0,
+    "stop_stress_bps": 5.0,
+    "open_risk_cap": null,
+    "min_risk_room": 0.1,
+    "min_net_r": 1.0,
+    "atr_n": 14,
+    "swing_n": 6,
+    "atr_k": 1.2,
+    "spread_k": 2.0,
+    "min_ticks": 3,
+    "buffer_ticks": 1,
+    "target_r": 2.0,
+    "trail_n": 5,
+    "trail_k": 2.5,
+    "trail_after_r": 1.0,
+    "adaptive_bracket": false,
+    "net_r_gate": false,
+    "chandelier_trail": false
+  },
+  "execution": {
+    "participation": 1.0
+  },
+  "market_data": {
+    "mode": "single",
+    "providers": {
+      "ANGEL": {"history": "off", "scanner": "off", "marks": "off", "books": "off", "stream": "off"},
+      "DHAN": {"history": "off", "scanner": "off", "marks": "off", "books": "off", "stream": "off"}
+    },
+    "lanes": {
+      "ANGEL:quote": {"spacing": 1.15, "minute": 45, "hour": 2500, "day": 3500, "reserve": 0.25},
+      "ANGEL:history": {"spacing": 0.45, "minute": 120, "hour": 3500, "day": 6000, "reserve": 0.25},
+      "DHAN:quote": {"spacing": 1.15, "minute": 45, "day": 3000, "reserve": 0.25},
+      "DHAN:history": {"spacing": 0.35, "minute": 150, "hour": 8000, "day": 12000, "reserve": 0.25}
+    },
+    "shadow": {"symbols": 30, "max_task_age_s": 1.5, "queue": 64},
+    "stream": {"max_instruments": 1500, "angel_max": 50},
+    "yahoo": {"automated": true, "permission_verified": false}
+  },
+  "cnc": {
+    "lock": false,
+    "release": "next_session",
+    "settlement_holidays": [],
+    "delivery_required": [],
+    "adaptive_target": {
+      "mode": "off",
+      "intraday_mode": "off",
+      "intraday_max_per_bar": 4,
+      "intraday_min_allowance": 1500,
+      "policy": "bounded_trail",
+      "max_revisions": 2,
+      "approach_atr": 0.35,
+      "extend_atr": 0.75,
+      "cap_r": 2.0,
+      "stop_atr": 1.0,
+      "trail_k": 2.5,
+      "er_min": 0.5,
+      "rvol_min": 1.2,
+      "families_min": 2,
+      "max_spread_bps": 25.0,
+      "require_edge": true
+    }
+  }
+}

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live · Avyakta</title>
+<link rel="icon" href="/assets/z-app-icon.png">
+<link rel="stylesheet" href="/desk.css">
+<link rel="stylesheet" href="/india.css">
+</head>
+<body>
+<header class="strip" id="strip"></header>
+<main class="page">
+  <section class="panel">
+    <div class="ph"><span><b>LIVE TRADEBOT VIEW</b> <em id="meta">held · pinned · scanner picks</em></span>
+      <span class="tools" id="live-tools"></span></div>
+    <div class="tiles" id="totals"></div>
+  </section>
+  <section class="panel">
+    <div class="ph"><span><b>STOCKS</b> <em id="count"></em></span><span class="muted" id="updated"></span></div>
+    <div class="ltiles" id="tiles"><p class="muted">Loading…</p></div>
+    <details class="how"><summary>How prices are sourced</summary><p>Each tile uses the worker's broker quote (FYERS, Angel One or Upstox) while it is under 90 seconds old. Otherwise it shows a Yahoo price marked "may be delayed", or the last archived 15-minute close. The sparkline is the last 40 closed 15-minute bars. Held positions show your paper quantity, entry, stop, target and unrealised P&amp;L after the buy charges; sign in to see them.</p></details>
+  </section>
+  <section class="panel" id="controls-panel"></section>
+</main>
+<footer class="foot"><span class="foot-brand"><img src="/assets/z-emblem-large.png" alt="" width="18" height="14"> Avyakta · NSE research &amp; paper terminal</span><span>Paper by default · real orders only when armed on the Live page · not investment advice</span></footer>
+<script src="/common.js"></script>
+<script src="/live.js"></script>
+<script src="/live-admin.js"></script>
+<script src="/live-real.js"></script>
+</body>
+</html>

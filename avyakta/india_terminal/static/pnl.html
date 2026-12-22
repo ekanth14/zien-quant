@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P&amp;L · Avyakta</title>
+<link rel="icon" href="/assets/z-app-icon.png">
+<link rel="stylesheet" href="/desk.css">
+<link rel="stylesheet" href="/india.css">
+<style>#equity{height:240px}.filters{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.filters label{font-size:11px;color:#8b919e;display:flex;flex-direction:column}.filters select,.filters input{font:inherit;font-size:12px;background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:var(--radius-sm);padding:4px 6px}
+/* The two books (from 9 Dec 2026): intraday (MIS, cyan) and long-term (CNC, violet), side by side */
+.book.intraday{box-shadow:inset 0 2px 0 var(--cyan)}.book.delivery{box-shadow:inset 0 2px 0 var(--violet)}
+.bk-tag{font:700 10px var(--mono);letter-spacing:.06em;padding:1px 7px;border-radius:999px;margin-right:6px;vertical-align:1px}
+.intraday .bk-tag{color:var(--cyan);border:1px solid rgba(79,227,255,.45)}.delivery .bk-tag{color:var(--violet);border:1px solid rgba(177,140,255,.5)}
+.bk-why{font-size:11px;margin:-4px 0 10px;color:var(--muted)}.bk-why b{font-weight:600}
+.bk-hero{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:10px}
+.bk-hero.four{grid-template-columns:repeat(2,minmax(0,1fr))}
+.bk-hero div{background:var(--panel2);border:1px solid var(--line);border-radius:var(--radius-sm);padding:9px 12px;min-width:0}
+.bk-hero span,.bk-bar-h span{display:block;color:var(--muted);font-size:10px;letter-spacing:.06em;text-transform:uppercase}
+.bk-hero b{display:block;font:600 19px var(--mono);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bk-hero b i{font:600 12px var(--mono);font-style:normal;margin-left:6px;opacity:.85}
+.bk-hero small{display:block;color:var(--muted);font:11px var(--mono);margin-top:2px;overflow-wrap:anywhere}
+.bk-chart{height:150px}.bk-chart p{margin:0;padding:56px 8px;text-align:center}
+.bk-bars{display:grid;grid-template-columns:150px minmax(60px,1fr) auto;gap:7px 12px;align-items:center;margin:12px 0 12px}
+.bk-bars>span{color:var(--muted);font-size:10px;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
+.bk-bars>b{font:600 11.5px var(--mono);white-space:nowrap;text-align:right}
+.bk-bars>b em{font-style:normal;font-weight:400;color:var(--muted)}
+.bk-track{height:7px;border-radius:999px;background:rgba(255,255,255,.07);overflow:hidden;cursor:help}
+.bk-track i{display:block;height:100%;border-radius:999px;background:var(--green);min-width:2px}
+.bk-track i.warn{background:var(--amber)}.bk-track i.bad{background:var(--red)}.bk-track i.info{background:var(--blue)}
+.bk-tiles{margin:4px 0 6px}.bk-tiles div small{display:block;color:var(--muted);font-size:10px}
+.legacy{margin:10px 0 0;padding-top:8px;border-top:1px solid var(--line)}
+.bk-name.intraday{color:var(--cyan)}.bk-name.delivery{color:var(--violet)}
+/* The Intraday panel's SAME / REVERSE switch (15 Dec 2026): REVERSE shows the book with every trade the other way round */
+.bk-right{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}.bk-dir-l{color:var(--muted);font:600 10px var(--mono);letter-spacing:.08em}
+.bk-dir button{font:700 10.5px var(--mono);letter-spacing:.06em;padding:3px 10px}.bk-dir button[data-dir="reverse"].on{background:var(--amber);color:#0b0c0f}
+.bk-rev{font:700 10px var(--mono);letter-spacing:.06em;color:var(--amber);border:1px solid rgba(255,197,107,.55);padding:1px 7px;border-radius:999px;margin-left:6px;vertical-align:1px}
+.book.intraday.rev{box-shadow:inset 0 2px 0 var(--amber)}.bk-rev-note{color:var(--txt);border-left:2px solid var(--amber);padding-left:8px}.bk-rev-note b{color:var(--amber)}
+/* The long-term rules of the delivery book (8 Dec 2026): the next session's orders, the holdings, the ranking; the research */
+.lt-cols{display:grid;grid-template-columns:minmax(0,1fr);gap:0 18px}.lt-cols>div{min-width:0}@media (min-width:1400px){.lt-cols{grid-template-columns:minmax(0,2fr) minmax(0,3fr)}}
+.tbl td.lt-st{white-space:normal;min-width:150px;max-width:340px}.tbl td.lt-sec{white-space:normal;min-width:90px;max-width:190px}
+.lt-log{margin:4px 0 0;padding:0;list-style:none;font:11px var(--mono);color:var(--muted);max-height:190px;overflow:auto}
+.lt-log li{padding:3px 0;border-bottom:1px solid rgba(220,225,235,.05)}.lt-log b{color:var(--txt);font-weight:600;margin-right:8px}
+.lt-curve{height:240px}.lt-key{display:flex;flex-wrap:wrap;gap:14px;font-size:11px;color:var(--muted);margin:2px 0 8px}
+.lt-key i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:3px}
+.lt-verdict{font-size:12px;line-height:1.55;margin:0 0 8px;max-width:1100px}
+.lt-src{margin:6px 0 0;padding-left:18px;font-size:11.5px;line-height:1.55}.lt-src li{margin:3px 0}.lt-src span{color:var(--muted)}
+tr.lt-held td:first-child{box-shadow:inset 2px 0 0 var(--violet)}
+.lt-pause{font-size:11.5px;line-height:1.55;margin:0 0 10px;padding:7px 10px;border-left:2px solid var(--amber);background:rgba(255,197,107,.06);color:var(--txt)}.lt-pause b{color:var(--amber);font:700 10.5px var(--mono);letter-spacing:.06em;margin-right:6px}
+.lt-lab{margin:0 0 14px;padding:8px 10px;border-left:2px solid var(--violet)}.lt-lab h4{margin-top:0}.lt-lab td.wrap{min-width:230px}
+@media (max-width:640px){.bk-hero,.bk-hero.four{grid-template-columns:minmax(0,1fr)}.bk-bars>b em{display:none}.bk-bars{grid-template-columns:110px minmax(40px,1fr) auto}.bk-bars>span{white-space:normal}}</style>
+</head>
+<body>
+<header class="strip" id="strip"></header>
+<main class="page">
+  <section class="panel"><div class="ph"><span><b id="acct-h">PAPER ACCOUNT</b> <em id="acct-sub">SQLite paper journal · marks are the last fill or quote</em></span></div><p class="note warn" id="acct-old" role="status" hidden></p><div class="tiles" id="tiles"></div><p class="note legacy" id="legacy" hidden></p></section>
+  <section class="panel half book intraday" id="bk-intraday" hidden aria-label="Intraday book"></section>
+  <section class="panel half book delivery" id="bk-delivery" hidden aria-label="Long-term book"></section>
+  <section class="panel book delivery" id="lt-panel" hidden aria-label="Long-term rules"><div class="ph"><span><b><span class="bk-tag">CNC</span>LONG-TERM RULES</b> <em id="lt-sub"></em></span><span id="lt-status"></span></div><div id="lt"></div></section>
+  <nav class="ptabs" id="ptabs" aria-label="Sections"></nav>
+  <section data-tab="overview" class="panel"><div class="ph"><span><b>EQUITY</b> <em>last recorded NAV each session</em></span></div><div id="equity"></div><div id="eq-note"></div></section>
+  <section data-tab="overview" class="panel half"><div class="ph"><span><b>PERIODS</b></span></div><div id="periods"></div></section>
+  <section data-tab="overview" class="panel half"><div class="ph"><span><b>TAX ESTIMATE</b> <em>per financial year · before cess and surcharge</em></span></div><div id="tax"></div></section>
+  <section data-tab="overview" class="panel"><div class="ph"><span><b>OPEN POSITIONS</b></span></div><div id="positions"></div></section>
+  <section data-tab="trades" class="panel"><div class="ph"><span><b>CLOSED TRADES</b></span></div><div id="trades"></div></section>
+  <section data-tab="trades" class="panel half"><div class="ph"><span><b>RECENT FILLS</b> <em>with the full Indian charge breakdown</em></span></div><div id="fills"></div></section>
+  <section data-tab="trades" class="panel half"><div class="ph"><span><b>ATTRIBUTION</b> <em>by stock, exit reason, tier</em></span></div><div id="by"></div></section>
+  <section data-tab="performance" class="panel"><div class="ph"><span><b>WHAT WORKED</b> <em>closed trades by cohort · every view shows its denominator · legacy rows are labelled, never restated</em></span>
+    <span><button class="btn" id="exp-trades">EXPORT TRADES CSV</button> <button class="btn" id="exp-cands">EXPORT CANDIDATES CSV</button></span></div>
+    <div id="cohort-filters" class="filters"></div><div id="cohorts"></div><div id="stress"></div></section>
+  <section data-tab="performance" class="panel"><div class="ph"><span><b>BY DIRECTION</b> <em>long = buy first, sell to close · short = sell first, buy to cover</em></span></div><div id="directions"></div></section>
+  <section data-tab="performance" class="panel half"><div class="ph"><span><b>DECISION FUNNEL &amp; VETOES</b></span></div><div id="funnel"></div></section>
+  <section data-tab="performance" class="panel half"><div class="ph"><span><b>META-LABEL FILTER</b> <em>THX-02 / Laya: take vs skip outcomes</em></span></div><div id="meta"></div></section>
+  <section data-tab="research" class="panel" id="lt-research-panel"><div class="ph"><span><b>LONG-TERM RULES · THE RESEARCH</b> <em>the strategies tested for the long-term book on your daily candles, and why momentum was chosen</em></span></div><div id="lt-research"></div></section>
+  <section data-tab="research" class="panel"><div class="ph"><span><b>STRATEGY &amp; GATE REVIEW</b> <em>every candidate re-scored on the same bar-proxy exits · the evidence behind the live switches</em></span></div><div id="shadow"></div></section>
+  <section data-tab="research" class="panel" id="cnc-panel"><div class="ph"><span><b>CNC HOLDING &amp; ADAPTIVE TARGET</b> <em>no sale of shares bought on this NSE trading date · exit policy research on your own candles</em></span>
+    <span><button class="btn" id="cnc-run">RUN CNC RESEARCH</button></span></div><div id="cnc"></div></section>
+  <section data-tab="research" class="panel"><div class="ph"><span><b>DIRECTION RULES</b> <em>how each side enters, exits, sizes and is risk-checked · paper only</em></span></div><div id="rules"></div></section>
+</main>
+<footer class="foot"><span class="foot-brand"><img src="/assets/z-emblem-large.png" alt="" width="18" height="14"> Avyakta · NSE research &amp; paper terminal</span><span>Paper by default · real orders only when armed on the Live page · not investment advice</span></footer>
+<script src="/assets/lightweight-charts.standalone.production.js"></script>
+<script src="/common.js"></script>
+<script src="/pnl.js"></script>
+</body>
+</html>

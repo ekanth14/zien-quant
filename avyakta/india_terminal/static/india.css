@@ -1,0 +1,95 @@
+/* Avyakta: page pieces on top of the shared ZILLERS theme (desk.css). */
+.page{display:grid;gap:14px;padding:16px 18px;grid-template-columns:repeat(2,minmax(0,1fr));max-width:1680px;margin:0 auto}
+.page>section{grid-column:1/-1}
+.page>section.half{grid-column:auto}
+@media (max-width:1100px){.page{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){.page{padding:10px 8px;gap:10px}}
+.up{color:var(--green)}.dn{color:var(--red)}.warn{color:var(--amber)}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px solid rgba(220,225,235,.06);font-size:12px}
+.kv>span{color:var(--muted)}.kv b{font-family:var(--mono);font-weight:600;text-align:right}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 14px}
+.tiles div>span{display:block;color:var(--muted);font-size:10px;letter-spacing:.06em}
+.tiles div b{font:600 16px var(--mono)}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tools input,.tools select{background:var(--panel2);color:var(--txt);border:1px solid var(--line);font:inherit;padding:4px 6px;border-radius:3px}
+.tools input{width:140px;text-transform:uppercase}
+.tools input[type=search]{width:170px}.tools input::placeholder{text-transform:none}
+input[type=date]{color-scheme:dark}
+::-webkit-scrollbar-corner{background:transparent}
+.tbl-wrap.scroll{max-height:min(560px,68vh);border:1px solid var(--line);border-radius:var(--radius-sm)}
+.tbl-wrap.scroll th{position:sticky;top:0;z-index:2;background:var(--bg2)}
+@media (max-width:640px){.tbl-wrap.scroll{max-height:none}}
+.tbl td,.tbl th{white-space:nowrap}
+.note{color:var(--muted);font-size:11px;line-height:1.5}.note.warn{color:var(--amber)}
+details.how{margin-top:8px;font-size:11px;color:var(--muted)}
+details.how summary{cursor:pointer;color:var(--txt);width:max-content;max-width:100%}
+details.how p{margin:6px 0 0;line-height:1.55;max-width:1100px}
+.btn.sm{padding:2px 9px;font-size:10.5px}
+.toast{position:fixed;right:16px;bottom:56px;z-index:60;max-width:min(420px,calc(100vw - 32px));padding:10px 14px;border-radius:var(--radius-sm);
+  background:var(--bg2);border:1px solid var(--line);box-shadow:var(--shadow);font-size:12px;display:none}
+.toast.show{display:block}.toast.ok{border-color:rgba(46,230,166,.5)}.toast.bad{border-color:rgba(255,93,125,.5)}
+dialog{max-width:min(440px,calc(100vw - 32px))}
+dialog h3{margin:0 0 6px}
+#clock{font:12px var(--mono)}
+.st{font:700 10px var(--mono);letter-spacing:.06em;padding:2px 8px;border-radius:999px;border:1px solid var(--line)}
+.st.ok{color:var(--green);border-color:rgba(46,230,166,.5)}.st.fail{color:var(--red);border-color:rgba(255,93,125,.5)}
+.st.warn{color:var(--amber);border-color:rgba(255,197,107,.5)}.st.skipped{color:var(--muted)}
+/* Live tiles */
+.ltiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.ltile{background:var(--panel2);border:1px solid var(--line);border-radius:var(--radius-sm);padding:10px 12px;cursor:pointer;text-decoration:none;color:inherit;display:block}
+.ltile:hover{border-color:var(--accent)}
+.ltile .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.ltile .sym{font:700 13px var(--mono);color:#fff}
+.ltile .px{font:600 18px var(--mono);margin-top:2px}
+.ltile .meta{display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted);margin-top:4px;gap:6px}
+.ltile svg{display:block;width:100%;height:42px;margin-top:6px}
+.ltile.held{border-color:rgba(46,230,166,.45)}
+.why{font:700 9.5px var(--mono);letter-spacing:.06em;color:var(--muted);text-transform:uppercase}
+/* P&L direction rules: long text wraps instead of running off the page */
+.tbl.rules td,.tbl.rules th{white-space:normal;vertical-align:top;min-width:260px;line-height:1.5}
+.tbl.rules td:first-child{min-width:110px;color:var(--muted);font-weight:600}
+.tbl.rules ul{margin:0;padding-left:16px}.tbl.rules li{margin:0 0 5px}
+.rules-h{margin:16px 0 6px;font-size:12px;letter-spacing:.06em;color:var(--muted)}
+/* Real-money panel: unmistakable when armed */
+.panel.real.armed{border-color:var(--red);box-shadow:0 0 0 1px var(--red) inset}
+dialog .chk{display:flex;gap:8px;align-items:center}
+.steps{margin:6px 0 0;padding-left:20px;line-height:1.7}.tbl td.wrap{white-space:normal;max-width:560px}
+/* calculator: CALC button at the top right of every page */
+.btn.calc-btn{display:inline-flex;align-items:center;gap:6px;font-weight:600;letter-spacing:.04em}
+.btn.calc-btn.on{border-color:var(--accent2);color:var(--accent2)}
+.calc{position:fixed;top:max(60px,calc(var(--strip-h,0px) + 8px));right:14px;z-index:70;width:250px;background:var(--bg2);border:1px solid var(--line);
+  border-radius:var(--radius-sm);box-shadow:var(--shadow);padding:10px;user-select:none}
+.calc[hidden]{display:none}
+.calc-head{display:flex;justify-content:space-between;align-items:center;font-size:10px;letter-spacing:.08em;color:var(--muted);margin-bottom:6px}
+.calc-x{background:none;border:0;color:var(--muted);font-size:18px;line-height:1;cursor:pointer;padding:0 4px}
+.calc-x:hover{color:var(--txt)}
+.calc-screen{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:8px 10px;text-align:right;margin-bottom:8px}
+.calc-expr{font:12px var(--mono);color:var(--muted);min-height:16px;overflow-wrap:anywhere}
+.calc-out{font:600 22px var(--mono);color:var(--txt);overflow-wrap:anywhere;cursor:copy}
+.calc-out.err{color:var(--red);font-size:13px}
+.calc-keys{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.calc-keys button{background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:9px 0;font:600 14px var(--mono);cursor:pointer}
+.calc-keys button:hover{border-color:var(--accent)}
+.calc-keys button.op{color:var(--cyan)}
+.calc-keys button.fn{color:var(--amber)}
+.calc-keys button.eq{background:var(--accent2);color:#0b0c0f;border-color:transparent}
+@media (max-width:600px){.calc{right:8px;left:8px;width:auto;top:auto;bottom:12px}}
+
+/* header: the data and fleet chips share the row of the clock and buttons instead of taking a third one */
+@media (min-width:901px){.chips{order:0;flex:0 1 auto}}
+/* a phone's menu is wider than its screen: the faded edge has more */
+.nav.more-r{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 34px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 34px),transparent)}
+.nav.more-l{-webkit-mask-image:linear-gradient(90deg,transparent,#000 34px);mask-image:linear-gradient(90deg,transparent,#000 34px)}
+.nav.more-l.more-r{-webkit-mask-image:linear-gradient(90deg,transparent,#000 34px,#000 calc(100% - 34px),transparent);mask-image:linear-gradient(90deg,transparent,#000 34px,#000 calc(100% - 34px),transparent)}
+
+/* page tabs and key-number row (System, P&L) */
+.ptabs{grid-column:1/-1;display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:0;position:sticky;top:var(--strip-h,0px);z-index:5;background:var(--bg)}
+.ptabs button{background:none;border:1px solid transparent;border-bottom:none;color:var(--muted);font:600 11px var(--mono);letter-spacing:.08em;
+  padding:8px 14px;border-radius:var(--radius-sm) var(--radius-sm) 0 0;cursor:pointer;text-transform:uppercase}
+.ptabs button:hover{color:var(--txt)}
+.ptabs button.on{color:var(--txt);background:var(--panel);border-color:var(--line);margin-bottom:-1px}
+.kpis{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-sm);padding:10px 12px;min-width:0}
+.kpi span{display:block;color:var(--muted);font-size:10px;letter-spacing:.06em;text-transform:uppercase}
+.kpi b{display:block;font:600 15px/1.3 var(--mono);margin-top:3px;overflow-wrap:anywhere}
+.page > section[hidden]{display:none}
