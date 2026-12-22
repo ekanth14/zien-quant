@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **Avyakta** in `avyakta/`: a separate macOS program for researching and paper trading NSE shares, with its own packages, tests, README and [list of versions](avyakta/CHANGELOG.md). Zien Quant does not import it.
+- **Trading-agent analysis** at `/api/trading-agent/analyze`: a rule-based long or short decision record on closed candles, with an optional replay. It places no orders, and the optional local model can only veto. Limited to 4 requests a minute.
+- **Chart measuring**: drag on the stock detail chart, or right-drag on the historical chart, to see the change in price, percent and time between two candles.
+- `/workspace` opens the full workspace, like `/`.
+- `docs/paper-trading-algorithms.md` and a diagram of the website's features.
+
+### Changed
+- **Paper watchlist**: the trailing stop is on by default. It follows the best price since entry at 2x ATR and only ever tightens.
+- The Intraday Flow River moved to the top of the workspace and is open by default.
+- The animated terminal (`/bloomberg`) names its data source and shows live, stored or missing data as such. The placeholder percentages and latency are gone.
+
 ## [2.1.0] - 2026-10-26
 
 ### Added

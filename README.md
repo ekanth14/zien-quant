@@ -16,7 +16,7 @@ unvalidated forecasts kept unavailable. See the [integration review and commands
 
 **Zien Quant** is a deterministic quantitative trading terminal and order block analysis workstation for Indian cash equities (National Stock Exchange - NSE). Built from the ground up on a **100% Python Standard Library backend** with zero third-party pip dependencies, it delivers deterministic technical order block detection, canvas-rendered intraday flow rivers, automated risk-to-reward gating, and local AI trade reasoning powered by Ollama and Laya AI ModernBERT System 1. Data is sourced from Yahoo Finance chart candles; the terminal is a single-owner administrative system and does not rely on direct exchange feeds, Level 2/3 order flow, or institutional participant tracking.
 
-**Version 2.1.0** introduces verified previous close resolution, 1-minute candle matrix streaming with 5-second polling, canvas-rendered trajectory matrix fields, and explicit design preview labeling. The homepage provides the responsive workspace with market overview, stock scanner, watchlist, stock inspection, owner console, and Laya assistant. The Flow River remains available at `/flow`. See the [frontend version notes](docs/FRONTEND_V2.md).
+**Version 2.1.0** introduces verified previous close resolution, 1-minute candle matrix streaming with 5-second polling, canvas-rendered trajectory matrix fields, and explicit design preview labeling. The homepage opens the full workspace with market overview, stock scanner, watchlist, Results & Reactions, paper positions, owner sign-in, and Laya assistant. The animated terminal remains available at `/bloomberg`; Flow River remains at `/flow`. See the [frontend version notes](docs/FRONTEND_V2.md).
 
 The daily formula panel compares the strongest and weakest observed stocks using closed five-minute OHLCV indicators from the supplied research PDF: Central Pivot Range (CPR), Camarilla ($H_1..H_5, L_1..L_5$), Supertrend (10, 3.0), Session VWAP & $\pm 1\sigma$ bands, Wilder RSI(14), Relative Volume (RVOL), and Bollinger Bandwidth. Stocks are scored out of 100 with strict classification tiers: **Bullish** ($>70$), **Normal** ($50–70$), and **Bearish** ($<50$), with **Best Stock of the Day** and **Worst Stock of the Day** deterministic selection confirmed by Laya AI ModernBERT System 1 (`/v1/systemone`). See the [PDF analysis and local model setup](docs/PDF_FORMULA_ANALYSIS.md).
 
@@ -99,7 +99,7 @@ python manage.py init-owner
 
 Open your browser at: **`http://127.0.0.1:8765/`**
 
-The homepage opens the new reference-inspired workspace; `/index.html` opens the same interface. Open **`http://127.0.0.1:8765/flow`** for the existing Flow River. No frontend build step or Node.js installation is required to run either interface. If no live or archived observations are available, the workspace shows the data-unavailable state instead of generated sample prices.
+The homepage opens the full workspace; `/bloomberg` opens the animated terminal and `/flow` opens the Flow River. No frontend build step or Node.js installation is required. Market data shows its source and whether the screen contains live quotes, an archived session, or no received data.
 
 ---
 
@@ -354,3 +354,10 @@ npm test
 ```
 
 They also run without installing pytest using `python3.12 -m unittest discover -s tests -p 'test_papertrade*.py'`. The local real-archive replay test is skipped in source-only checkouts without `candles.db`. See [CHANGELOG_PAPERTRADE.md](CHANGELOG_PAPERTRADE.md) for the exact scope, checks and deployment limits.
+
+## Avyakta (separate program for macOS)
+
+[`avyakta/`](avyakta/README.md) holds Avyakta, a website for researching and paper trading NSE shares. It has its own
+Python packages, tests and port (`http://127.0.0.1:8900`), so Zien Quant keeps its standard-library-only runtime. Paper
+trading is the default, and its real-order module stays off until an administrator arms it. Start with its
+[README](avyakta/README.md) and its [list of versions](avyakta/CHANGELOG.md).

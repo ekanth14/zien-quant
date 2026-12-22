@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<title>Avyakta: How to Run the Website</title>
+<style>
+  @page { size: A4; margin: 15mm 14mm 17mm 14mm;
+    @bottom-center { content: "Avyakta run guide · page " counter(page) " of " counter(pages); font: 8pt -apple-system, "Helvetica Neue", Arial, sans-serif; color: #7a8394; } }
+  :root { --ink: #1b2330; --muted: #5d6778; --line: #d9dee7; --accent: #0f6e6a; --accent-soft: #e6f3f2; --warn: #9a5b00; --warn-soft: #fff4e0; --bad: #a3263a; --bad-soft: #fdecef; --navy: #14213d; }
+  * { box-sizing: border-box; }
+  body { font: 10.2pt/1.45 -apple-system, "Helvetica Neue", Arial, sans-serif; color: var(--ink); margin: 0; }
+  h1, h2, h3 { color: var(--navy); line-height: 1.2; }
+  h2 { font-size: 15pt; margin: 0 0 8px; padding-bottom: 5px; border-bottom: 2px solid var(--accent); }
+  h3 { font-size: 11.5pt; margin: 14px 0 6px; }
+  p { margin: 0 0 7px; }
+  section { break-before: auto; margin-top: 22px; }
+  section.page { break-before: page; margin-top: 0; }
+  h2, h3 { break-after: avoid; }
+  code, .mono { font: 9pt/1.35 "SF Mono", Menlo, Consolas, monospace; background: #f2f4f8; border-radius: 3px; padding: 0 3px; }
+  pre { font: 8.8pt/1.4 "SF Mono", Menlo, Consolas, monospace; background: #f2f4f8; border-left: 3px solid var(--accent); padding: 7px 10px; margin: 6px 0 9px; white-space: pre-wrap; break-inside: avoid; }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0 10px; font-size: 9.2pt; break-inside: auto; }
+  th { background: var(--navy); color: #fff; text-align: left; font-weight: 600; padding: 5px 7px; }
+  th code { background: rgba(255,255,255,.18); color: #fff; }
+  td { border-bottom: 1px solid var(--line); padding: 5px 7px; vertical-align: top; }
+  tr { break-inside: avoid; }
+  td:first-child { font-weight: 600; white-space: nowrap; }
+  td.wrap:first-child, table.wrap td:first-child { white-space: normal; }
+  .box { border-radius: 6px; padding: 9px 12px; margin: 8px 0 10px; break-inside: avoid; }
+  .tip { background: var(--accent-soft); border-left: 4px solid var(--accent); }
+  .warn { background: var(--warn-soft); border-left: 4px solid var(--warn); }
+  .bad { background: var(--bad-soft); border-left: 4px solid var(--bad); }
+  .box b.t { display: block; margin-bottom: 3px; color: var(--navy); }
+  ol, ul { margin: 4px 0 8px 18px; padding: 0; }
+  li { margin: 2px 0; }
+  .cover { height: 255mm; display: flex; flex-direction: column; justify-content: space-between; break-after: page; }
+  .band { background: var(--navy); color: #fff; padding: 22mm 12mm 12mm; margin: 0; border-radius: 8px; }
+  .band h1 { color: #fff; font-size: 30pt; margin: 0 0 6px; letter-spacing: .3px; }
+  .band .sub { font-size: 13pt; color: #c9d6ea; }
+  .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px; font-size: 9.6pt; margin-top: 14mm; }
+  .meta div b { display: block; color: var(--muted); font-weight: 600; font-size: 8.4pt; text-transform: uppercase; letter-spacing: .5px; }
+  .toc { columns: 2; column-gap: 18px; font-size: 10pt; margin: 4px 0 0; padding: 0; list-style: none; counter-reset: toc; }
+  .toc li { break-inside: avoid; position: relative; padding-left: 24px; counter-increment: toc; margin: 0 0 4px; }
+  .toc li::before { content: counter(toc) "."; position: absolute; left: 0; width: 18px; text-align: right; color: var(--accent); font-weight: 600; }
+  .check li { margin: 5px 0; }
+  .k { display: inline-block; font: 600 8.2pt -apple-system, Arial, sans-serif; color: #fff; background: var(--accent); border-radius: 3px; padding: 0 5px; }
+  .k.red { background: var(--bad); } .k.navy { background: var(--navy); } .k.grey { background: #6b7385; }
+  .small { font-size: 8.8pt; color: var(--muted); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <div>
+    <div class="band">
+      <h1>Avyakta</h1>
+      <div class="sub">How to run your NSE research &amp; paper-trading website</div>
+    </div>
+    <div class="meta">
+      <div><b>Website</b>http://127.0.0.1:8900 (this Mac only)</div>
+      <div><b>Installed in</b>~/ZillersIndia</div>
+      <div><b>Guide version</b>2 December 2026</div>
+      <div><b>Paper capital</b>₹10,00,000 (paper money)</div>
+    </div>
+    <div class="box tip" style="margin-top:12mm">
+      <b class="t">Paper trading by default</b>
+      Avyakta trades with paper money on live NSE prices. It sends real orders to FYERS only if you arm real trading on the
+      Live page, which needs your password, today's FYERS login and typing <b>LIVE</b>. Nothing here is investment advice.
+    </div>
+    <h3 style="margin-top:9mm">Contents</h3>
+    <ol class="toc">
+      <li>The daily checklist</li>
+      <li>Where everything lives</li>
+      <li>Starting, stopping and status</li>
+      <li>Sign-in and safety controls</li>
+      <li>A trading day, hour by hour</li>
+      <li>The nine pages</li>
+      <li>How the bot trades</li>
+      <li>The two books, the long-term rules, the CNC holding rule and adaptive target</li>
+      <li>Market data and providers</li>
+      <li>Telegram bot and viewer access</li>
+      <li>Maintenance (incl. the 2027 calendar)</li>
+      <li>Troubleshooting</li>
+      <li>Glossary</li>
+    </ol>
+  </div>
+  <p class="small">Written from the installed code and settings on 2 Dec 2026 (after the full site audit); updated 8 Dec 2026 for the two
+  books and the long-term rules. Values such as risk limits come from
+  <code>config/india.json</code>; if you change that file, the website follows the file, not this guide.</p>
+</div>
+
+<!-- 1 -->
+<section>
+  <h2>1. The daily checklist</h2>
+  <ol class="check">
+    <li><b>Before 09:00 IST, run the daily command.</b> Double-click <b>FYERS Daily Login</b> in <code>~/ZillersIndia/Shortcuts</code> (or run <code>~/ZillersIndia/mac/zillers.sh daily</code>). It opens the FYERS login in your browser (the only daily login: Angel One logs in by itself and the Upstox token lasts a year), tests Upstox and Angel One read-only, starts the paper fleet after its checks, and opens the System page. The FYERS token expires at 06:00 IST every day.</li>
+    <li><b>Open Avyakta.</b> Double-click the <b>Avyakta</b> app on your Desktop (it starts everything if needed and opens the site).</li>
+    <li><b>Go to SYSTEM, sign in, press <span class="k">RUN CHECKS</span>.</b> About 30 checks run: FYERS session and quotes, history,
+      order book, exchange controls, models, risk governor, calendar. Read the verdict line. <i>"Paper trading ready, with
+      warnings"</i> is normal; <b>fail</b> rows must be fixed first (see Troubleshooting).</li>
+    <li><b>Press <span class="k">START ALL</span></b> (mode PAPER). The same checks run again, then the paper fleet starts. It keeps
+      running across days until you press <span class="k grey">STOP FLEET</span>, a <span class="k red">HALT</span> happens, the Mac
+      restarts, or you run <code>zillers.sh stop</code>.</li>
+    <li><b>During the day:</b> watch <b>P&amp;L</b> (open positions, open risk) and <b>Live</b> (tiles). Telegram sends alerts.
+      In an emergency press <span class="k red">HALT</span> (top bar).</li>
+    <li><b>Evening:</b> nothing to do. Positions are valued at NSE's close (15:45, after the closing auction); after 18:00 the stock universe, candle backfill,
+      fundamentals, corporate actions and the CNC research refresh by themselves.</li>
+  </ol>
+  <div class="box warn"><b class="t">The bot keeps the code it started with</b>
+    A paper fleet that is already running keeps its code. After any update, press <span class="k grey">STOP FLEET</span>, then
+    <span class="k">START ALL</span> to load the new code (the START ALL checks say so when this applies).</div>
+
+  <section class="flow">
+    <h2>2. Where everything lives</h2>
+    <table class="wrap">
+      <thead><tr><th style="width:31%">What</th><th>Where</th></tr></thead>
+      <tr><td>The website</td><td>http://127.0.0.1:8900. It listens on this Mac only (loopback).</td></tr>
+      <tr><td>Install folder</td><td><code>~/ZillersIndia</code></td></tr>
+      <tr><td>Launcher (all commands)</td><td><code>~/ZillersIndia/mac/zillers.sh</code></td></tr>
+      <tr><td>Shortcuts</td><td>Desktop: <b>Avyakta</b> app. Folder <code>~/ZillersIndia/Shortcuts</code>: FYERS Daily Login, Open Avyakta,
+        Avyakta Status, Avyakta Settings (administrator password, broker and Telegram keys), Stop Avyakta.</td></tr>
+      <tr><td>Keys and secrets</td><td><code>~/ZillersIndia/.env</code> (readable by your user only; never shown on any page)</td></tr>
+      <tr><td>Settings</td><td><code>~/ZillersIndia/config/india.json</code> (risk limits, fees, calendar, scanner, CNC rule, adaptive target, market data)</td></tr>
+      <tr><td>Paper trades (ledger)</td><td><code>~/ZillersIndia/work/runtime/india_terminal.db</code></td></tr>
+      <tr><td>Candle archive</td><td><code>~/ZillersIndia/work/runtime/candles.db</code> (about 180 MB: 1 year of 15-minute bars, 3 years daily)</td></tr>
+      <tr><td>Website state</td><td><code>~/ZillersIndia/work/runtime/india/</code> (checks, fleet heartbeat, research results, settings you change on pages)</td></tr>
+      <tr><td>Logs</td><td><code>~/ZillersIndia/work/logs/</code>: <code>server.log</code> (website and paper fleet), <code>chartfeed.log</code>,
+        <code>telegram.log</code>, <code>margins.log</code>, <code>login-start.log</code></td></tr>
+      <tr><td>Backups</td><td><code>~/ZillersIndia/work/backup-before-&lt;topic&gt;-&lt;date&gt;/</code>: code, settings and a copy of the ledger</td></tr>
+      <tr><td>Documentation</td><td><code>~/ZillersIndia/docs/</code> (this guide, data providers, CNC rule, audits)</td></tr>
+      <tr><td>Editable source copy</td><td><code>~/Documents/avyakta/ZILLERS-India-macOS/files</code> (kept identical to the install)</td></tr>
+    </table>
+  </section>
+</section>
+
+<!-- 3 -->
+<section>
+  <h2>3. Starting, stopping and status</h2>
+  <p>Avyakta starts by itself when you log in to the Mac. Run the launcher from Terminal, or use the shortcuts:</p>
+  <table>
+    <thead><tr><th style="width:24%">Command</th><th>What it does</th></tr></thead>
+    <tr><td><code>zillers.sh daily</code></td><td>The morning command: FYERS login, read-only tests of Upstox and Angel One, then the paper fleet (checks first) and a status summary.</td></tr>
+    <tr><td><code>zillers.sh start</code></td><td>Refreshes the NSE sector list and Zerodha's margin list, then starts the web server, the chart feed,
+      the Telegram bot (if set up) and the hourly margin refresher. Reminds you if the FYERS login is due.</td></tr>
+    <tr><td><code>zillers.sh stop</code></td><td>Stops the paper fleet cleanly (a STOP is recorded; open positions stay in the ledger), the data
+      worker, then every Avyakta process.</td></tr>
+    <tr><td><code>zillers.sh restart</code></td><td>Stops and starts the processes. A running paper fleet keeps running.</td></tr>
+    <tr><td><code>zillers.sh status</code></td><td>Each process (running / stopped), the paper fleet (running, mode, halt, heartbeat), the data
+      worker, the market-data and adaptive-target modes, and whether today's FYERS token is valid.</td></tr>
+    <tr><td><code>zillers.sh open</code></td><td>Starts Avyakta if needed and opens the site.</td></tr>
+    <tr><td><code>zillers.sh login</code></td><td>FYERS daily login in the browser, then restarts the processes with the new token.</td></tr>
+    <tr><td><code>zillers.sh logs</code></td><td>The last 40 lines of <code>server.log</code>.</td></tr>
+    <tr><td><code>zillers.sh telegram</code></td><td>One-time Telegram bot setup (token from @BotFather, then <code>/setup</code> in your group).</td></tr>
+    <tr><td><code>zillers.sh lean</code></td><td>Installs the optional LEAN cross-check engine used by the Lab.</td></tr>
+  </table>
+  <pre>~/ZillersIndia/mac/zillers.sh status</pre>
+  <h3>Background commands you may see or use</h3>
+  <table>
+    <thead><tr><th style="width:38%">Command (<code>cd ~/ZillersIndia</code> first)</th><th>Purpose</th></tr></thead>
+    <tr><td><code>venv/bin/python -m india_terminal cncresearch</code></td><td>Re-runs the CNC exit-policy research on the local candle archive (about 30 s, no network).</td></tr>
+    <tr><td><code>venv/bin/python -m india_terminal marketdata --smoke DHAN</code></td><td>Read-only test of a market-data account (also the TEST button on the System page).</td></tr>
+    <tr><td><code>venv/bin/python -m india_terminal token</code></td><td>Is today's FYERS token valid?</td></tr>
+    <tr><td><code>venv/bin/python -m unittest discover -s tests</code></td><td>The full test suite (396 tests, about 5 s). Run it after any code change.</td></tr>
+  </table>
+</section>
+
+<!-- 4 -->
+<section>
+  <h2>4. Sign-in and safety controls</h2>
+  <p><b>Sign in</b> with <span class="k navy">SIGN IN</span> (top right) using the administrator password (at least 12 characters). A sign-in lasts
+  one hour. To change the password, run <b>Avyakta Settings</b> from the Shortcuts folder.</p>
+  <h3>System page</h3>
+  <table>
+    <thead><tr><th style="width:25%">Button</th><th>Effect</th></tr></thead>
+    <tr><td><span class="k">RUN CHECKS</span></td><td>Tests every data feed, safety system and model; nothing is started.</td></tr>
+    <tr><td><span class="k">START ALL</span></td><td>Runs the checks, then starts the paper fleet (mode PAPER; OBSERVE watches without trading). A stale
+      "running" flag from a fleet that died (e.g. after a Mac restart) is cleared automatically.</td></tr>
+    <tr><td><span class="k grey">STOP FLEET</span></td><td>The fleet finishes its current step and stops. Open positions stay but are <b>not monitored</b> until the next START ALL.</td></tr>
+    <tr><td><span class="k red">HALT</span></td><td>Emergency latch: stops the fleet and blocks every new paper trade until released.</td></tr>
+    <tr><td><span class="k red">RELEASE HALT</span></td><td>Clears the latch (asks for the password again). Then START ALL.</td></tr>
+    <tr><td><span class="k">BACKFILL CANDLES</span></td><td>Brings daily and 15-minute candles up to the last close, most-traded stocks first.</td></tr>
+    <tr><td><span class="k">REFRESH + BACKFILL</span></td><td>Rebuilds the stock universe from NSE's reports, then backfills.</td></tr>
+  </table>
+  <h3>Live page (each action asks for your password again)</h3>
+  <ul>
+    <li><b>PAUSE BOT ENTRIES</b>: no new bot entries; exits keep working.</li>
+    <li><b>BOT SHORTS</b>: OFF by default. When ON, the bots may open intraday (MIS) shorts in shortable stocks.</li>
+    <li><b>LEVERAGE</b>: ON by default. Uses Zerodha's published MIS margin to block less money (never to buy more). One company
+      is still at most 15 % of the money (₹1,50,000 of ₹10 lakh).</li>
+    <li><b>Manual trade / Close / Edit</b>: your own paper trades through the same risk checks and order-book simulator.</li>
+    <li><b>Stocks</b>: stocks the bot always watches, plus N scanner picks.</li>
+    <li><b>Real trading</b>: OFF. Arming needs saved limits, today's FYERS login and typing LIVE; disarm or flatten at any time.</li>
+  </ul>
+  <h3>Automatic limits (config/india.json)</h3>
+  <table>
+    <thead><tr><th style="width:42%">Limit</th><th>Value</th></tr></thead>
+    <tr><td>Two books (from 9 Dec 2026)</td><td>intraday (MIS) Rs 2 lakh with Zerodha leverage, and long-term (CNC) Rs 10 lakh, cash only; each has its own caps and loss pauses (section 8)</td></tr>
+    <tr><td>Risk per trade (loss at the stressed stop)</td><td>0.5 % of its book; a buy by the long-term rules is 3.96 % of the long-term book instead (half size since 15 Dec 2026)</td></tr>
+    <tr><td>All open stops hit at once (open-risk cap)</td><td>2 % of NAV, counted at each position's current stop and size</td></tr>
+    <tr><td>One company</td><td>at most 15 % of NAV in shares</td></tr>
+    <tr><td>Open positions / entries per day / per sector</td><td>35 / 40 / 10</td></tr>
+    <tr><td>Daily loss limit · peak drawdown limit</td><td>3 % of the day's opening NAV · 15 % from the peak, both books together: either one <b>HALTS</b> the fleet ("Loss breaker"). Each book pauses its own new entries sooner (section 8).</td></tr>
+    <tr><td>Intraday (MIS)</td><td>no new entries from 14:45 IST; squared off from 15:00 IST</td></tr>
+    <tr><td>Delivery (CNC)</td><td>no sale on the purchase date (section 8); bought and sold by the long-term rules, held for weeks to months (section 8). CNC holdings from before 9 Dec: up to 5 sessions.</td></tr>
+    <tr><td>Reward / risk of a new automatic trade</td><td>at least 1.2 after both legs' charges, at the stressed stop (manual orders exempt)</td></tr>
+  </table>
+</section>
+
+<!-- 5 -->
+<section>
+  <h2>5. A trading day, hour by hour (IST)</h2>
+  <table>
+    <thead><tr><th style="width:17%">Time</th><th>What happens</th></tr></thead>
+    <tr><td>06:00</td><td>Yesterday's FYERS token expires: log in (section 1).</td></tr>
+    <tr><td>07:30 – 14:30</td><td>If the daily candles are behind and today's login is done, a short catch-up backfill runs by itself (once a day).</td></tr>
+    <tr><td>09:00 – 09:15</td><td>Pre-open. Good time for RUN CHECKS and START ALL.</td></tr>
+    <tr><td>09:15</td><td>Market opens. Open positions are marked from the first quotes. A delivery (CNC) stop deferred from yesterday sells against the first fresh book.</td></tr>
+    <tr><td>09:16 – 14:30</td><td>The long-term rules place their plan's orders for the long-term book: sells first, then buys, best rank first (section 8).</td></tr>
+    <tr><td>09:20 – 14:30</td><td>Every 30 minutes the fleet re-chooses the stocks to watch. After every 15-minute bar it looks for signals; candidates go through the AI debate and the risk checks.</td></tr>
+    <tr><td>All day</td><td>Positions are checked every 10–20 seconds; stops, targets and trailing stops are simulated against the live order book.</td></tr>
+    <tr><td>14:45</td><td>No new intraday (MIS) entries.</td></tr>
+    <tr><td>15:00</td><td>Intraday positions are squared off.</td></tr>
+    <tr><td>15:30</td><td>Trading ends for all stocks (since 7 Dec 2026). The closing auction follows, until about 15:40, and sets the official close.</td></tr>
+    <tr><td>15:45</td><td>Held positions are valued at NSE's closing price. The Mac is kept awake until 16:00.</td></tr>
+    <tr><td>after 18:00</td><td>Universe refresh, NSE's official closing prices in place of the broker's where they differ, candle backfill (15-minute history for the top 100), quarterly results, corporate actions, CNC research. Once the day's daily candles are in, the long-term rules make the next session's plan (while the fleet runs).</td></tr>
+  </table>
+  <div class="box tip"><b class="t">FYERS data allowance</b>
+    Avyakta keeps FYERS requests within 40 a minute and 4,500 a day (FYERS Standard allows 50 and 5,000). During market hours the
+    last 2,000 are reserved for the trading fleet, so charts and backfills wait. If FYERS says "slow down", every Avyakta process
+    pauses together and the minute rate drops for the rest of the day. System and P&amp;L show what is left.</div>
+</section>
+
+<!-- 6 -->
+<section>
+  <h2>6. The nine pages</h2>
+  <table class="wrap">
+    <thead><tr><th style="width:13%">Page</th><th>What you find there</th></tr></thead>
+    <tr><td>DESK</td><td>Chart of any NSE stock (30 seconds to weekly) with EMA 20/50/200, VWAP, RSI and MACD; rule-model votes; order-flow and
+      volatility analytics; the fleet's agents. The line under the chart says <b>Fresh / Stale / Archived</b>, the data source and how the
+      bars were made (30-second bars are sampled from quotes, never exchange candles).</td></tr>
+    <tr><td>LIVE</td><td>Tiles for held, pinned and top-pick stocks with live prices and sparklines; the administrator controls (section 4); real-trading panel.</td></tr>
+    <tr><td>MARKETS</td><td>Every listed NSE EQ instrument; FII/DII cash flows; a point-in-time screen on quarterly results (e.g. <code>pe&lt;30</code>).</td></tr>
+    <tr><td>SCANNER</td><td>The shortlist with its controls (spread, depth, surveillance, circuit), the autopilot rotation, and the "potential" ranking (research, not a buy list).</td></tr>
+    <tr><td>FLOW</td><td>Order-flow river for one stock and the market river by sector.</td></tr>
+    <tr><td>LAB</td><td>Strategy Lab (tests with Indian charges, out-of-sample and deflated-Sharpe gates, promotion), candidates, automatic strategy
+      discovery (every 3 days), LEAN cross-check, portfolio replay, indicator catalogue.</td></tr>
+    <tr><td>BOTS</td><td>Paper grid/DCA bots with their own wallets and a comparison.</td></tr>
+    <tr><td>P&amp;L</td><td>Paper account (NAV, cash, open risk if every stop is hit), equity, periods, tax estimate, <b>What worked</b> (cohorts with
+      CSV export), AI gate vs rules (shadow), open positions (incl. CNC lock and trailing status), closed trades (which feed triggered the exit
+      and whose order book filled it), <b>CNC holding &amp; adaptive target</b>, attribution, fills, direction rules.</td></tr>
+    <tr><td>SYSTEM</td><td>START ALL and the checks, data provider, <b>Data providers</b> (multi-provider panel), universe and backfill,
+      fleet health, risk limits, AI systems, device and NSE calendar, viewer invites.</td></tr>
+  </table>
+</section>
+
+<!-- 7 -->
+<section>
+  <h2>7. How the bot trades</h2>
+  <ol>
+    <li><b>Universe.</b> NSE EQ stocks priced ₹20 or more whose Zerodha intraday leverage is above 3x, ranked by median turnover.</li>
+    <li><b>Choice.</b> Every 30 minutes the scanner picks the stocks to watch (pinned stocks always included) using exchange controls
+      and order-book checks.</li>
+    <li><b>Signals.</b> After each 15-minute bar: the rule strategies (e.g. EMA 9/21), Lab-promoted strategies and the two morning
+      short rules (Short ORB 15m and Short failed rally: bars closed by 10:45, covered by 11:00), which trade on paper while
+      <span class="k navy">BOT SHORTS</span> is on. With BOT SHORTS on, the three stocks weakest against their own sector this
+      week are also watched, for shorts only.</li>
+    <li><b>Levels.</b> Each strategy's own stop and target (CNC: 1.5 ATR stop, 2R target; MIS: 1.2 ATR stop). The adaptive bracket (ATR + swing, 2R) was tried and switched off on 2 Dec 2026: with the 1.2 gate it scored worst on the recorded candidates (&minus;13 bp a trade) while the strategy brackets that pass the gate scored +6 bp.</li>
+    <li><b>Decision.</b> The local AI debate and the THX-02 / Laya models can veto a trade, never start one (the models veto when
+      their average probability is under 0.5, about 1 candidate in 20). Then the ledger's risk checks (section 4, including the
+      1.2 reward/risk minimum) decide the size, or refuse.</li>
+    <li><b>Trailing.</b> Once a position has been 1R in profit and five 15-minute bars have completed since entry, its stop follows
+      the high of the last five bars minus 2.5 ATR (a short: the low plus 2.5 ATR), only ever tightening; not on a delivery
+      position's purchase day, and the adaptive target (section 8) takes over a position it trails.</li>
+    <li><b>Execution.</b> Every fill is simulated against the live order book: buys at the asks and sells at the bids, never more than
+      the shares shown, partial fills kept honestly. A stop triggered by the last price fills at the next fresh bid, so slippage is
+      recorded, not hidden. The order book used is stored with an ID that the trade cites.</li>
+    <li><b>Products.</b> Every signal trades intraday (MIS) in the intraday book, TREND-tier stocks included since 9 Dec 2026
+      (<code>longterm.trend_tier</code>; before, they were bought for delivery for five sessions). The long-term book (CNC) buys only by
+      the long-term rules (section 8). Shorts are intraday only and need BOT SHORTS on.</li>
+  </ol>
+  <p class="small">Each of these is a switch in <code>config/india.json</code>: <code>brackets.adaptive_bracket</code>,
+    <code>brackets.net_r_gate</code>, <code>brackets.chandelier_trail</code>, <code>models.meta_enforce</code>,
+    <code>short_rules.sector_rank_watch</code> (0 = off). All were made live on 2 Dec 2026 on only 4 dates of shadow evidence;
+    P&amp;L keeps re-scoring every policy on the same candidates.</p>
+  <div class="box tip"><b class="t">Where to judge the bot</b> P&amp;L → <b>What worked</b> groups closed trades by strategy, direction, product,
+    holding and more, always with the number of trades and dates behind each figure. Fewer than 20 trades or 5 dates is labelled
+    INSUFFICIENT_EVIDENCE: read it as a story, not a result.</div>
+</section>
+
+<!-- 8 -->
+<section>
+  <h2>8. The two books, the long-term rules, the CNC holding rule and adaptive target</h2>
+  <h3>Two books (from 9 Dec 2026)</h3>
+  <ul>
+    <li><b>Intraday (MIS):</b> Rs 2 lakh, long and short, Zerodha MIS leverage (up to 4x the book in shares), 6 open, 25 entries a day
+      (12 until 15 Dec 2026). Losing 5 % in a day (2.5 % until 15 Dec 2026) stops its new entries for the day; 10 % below its
+      peak stops them until you review it.</li>
+    <li><b>Long-term (CNC):</b> Rs 10 lakh, long only, cash only, 12 holdings, 3 per sector, 4 new a day. Its pauses: 3 % in a day,
+      15 % below its peak.</li>
+    <li>Open positions are always managed, paused or not. To restart a book after a drawdown pause, set its <code>peak_from</code> in
+      <code>config/india.json</code> (<code>books.intraday</code> or <code>books.delivery</code>) to the review day, then STOP FLEET → START ALL.
+      Details: <code>docs/BOOKS.md</code>.</li>
+  </ul>
+  <h3>Long-term rules: what the long-term book buys and sells</h3>
+  <ul>
+    <li><b>What:</b> a momentum portfolio after Andreas Clenow's <i>Stocks on the Move</i>, run the way NSE runs its momentum index.
+      The 200 most traded stocks are ranked by a blend (since 15 Dec 2026): half how steadily they have risen over 90 sessions
+      (Clenow's score), a quarter each their 6- and 12-month rise to a month ago, allowing for how jumpy they are; only stocks above their 100-day
+      average with no one-day rise of 15 % or fall of 13 % are ranked. Up to 12 holdings of 3.96 % of the book each (half size since 15 Dec 2026), 3 per sector; a plan waits for complete daily candles and a buy waits while the spread is over 0.20 %.</li>
+    <li><b>When:</b> each evening, once the candle download has the day's daily candles, the fleet makes the next session's plan. After
+      the last session of a month it reviews the book: a holding below rank 24 (or failing a filter) is sold, and the best-ranked
+      stocks fill the empty slots. After the last session of a week, a holding that closed below its 100-day average is sold. Orders
+      go in from 09:16 to 14:30 the next session, sells first.</li>
+    <li><b>Stops:</b> a disaster stop 25 % below each buy; no target and no time limit. A holding kept more than a year is a long-term
+      capital gain.</li>
+    <li><b>Where to look:</b> P&amp;L → <b>Long-term rules</b> (under the two books): the sells and buy queue for the next session, the
+      holdings, the ranking and a log. Research tab → <b>Long-term rules · the research</b>: the strategies tested, the results and the
+      sources (<code>docs/LONGTERM_RESEARCH.md</code>). The evidence is moderate: at full size 2025 lost 17 % in the test and the worst drop
+      was 24 %, deeper than the book's 15 % pause; at half size with the blend (both since 15 Dec 2026) the owner's research lab had 2025 at
+      -5.1 % and a worst drop of 12.4 %.</li>
+    <li><b>Switches</b> (<code>config/india.json</code> → <code>longterm</code>): <code>mode</code> paper / shadow (plan only) / off;
+      <code>ranking</code> blend / clenow; <code>trend_tier</code> mis / cnc / off. The fleet reads them at START ALL.</li>
+  </ul>
+  <h3>Holding rule: no sale of shares bought on this NSE trading date</h3>
+  <ul>
+    <li>Shares bought today become sellable on the <b>next NSE trading date</b> (weekends and NSE holidays are skipped).</li>
+    <li>If the price hits the stop on the purchase day, the stop is <b>deferred</b>: it sells at the next session's first fresh order book,
+      even if the price recovered overnight. A loss beyond the plan (an overnight gap) is shown as <i>excess loss</i>.</li>
+    <li>A target touched on the purchase day earns nothing; the next day the bid must reach the target again.</li>
+    <li>Manual close of a locked position is refused with its release date. P&amp;L shows <b>LOCKED · sellable from &lt;date&gt;</b>.</li>
+    <li>Settings: <code>cnc.release</code> = <code>next_session</code> (default) or <code>settled</code> (after T+1 settlement).</li>
+  </ul>
+  <h3>Adaptive target: ACTIVE for CNC and intraday</h3>
+  <p>When a delivery position is close to its target <b>and</b> the evidence says the move is continuing, the fixed target gives way to a
+  <b>bounded trailing stop</b>:</p>
+  <ul>
+    <li><b>Evidence needed:</b> two independent buy-signal families (trend, breakout, relative strength, Lab strategies), price above the
+      session VWAP and above where it was 10 bars ago, an efficient move (efficiency ratio at least 0.5), heavier-than-usual volume
+      (at least 1.2x the same time slot), a deep enough order book, and a <b>proven edge</b> in the research.</li>
+    <li><b>The change:</b> the stop rises to the price minus 1 ATR; then after every 15-minute bar it follows the highest high minus 2.5 ATR,
+      never moving down; the target moves to its ceiling (original target plus twice the original risk).</li>
+    <li><b>Limits:</b> at most two changes per position, never more shares, never a looser stop, original risk and holding deadline kept;
+      never on the purchase day. Every change is logged on P&amp;L.</li>
+    <li><b>Intraday positions</b> (MIS, active since 2 Dec 2026) get the same rules up to the 15:00 square-off. Shorts are mirrored: the
+      stop follows the lowest low plus 2.5 ATR and only moves down; a short changes only once a short-side edge has been measured
+      (until then it is logged and scored).</li>
+  </ul>
+  <div class="box tip"><b class="t">The research behind it</b> P&amp;L → <b>RUN CNC RESEARCH</b> (also every evening) replays every policy on a year
+    of your own 15-minute candles, with a held-back final 30 % of dates. On 2 Dec 2026 the bounded trail beat selling at the target by
+    about +7 bp a trade for delivery (deflated Sharpe 0.9997) and about +4 bp intraday (0.96) in that held-back period. If a later run
+    stops confirming the edge, the trail stops being applied automatically.</div>
+  <p class="small">Switches in <code>config/india.json</code> under <code>cnc.adaptive_target</code>: <code>mode</code> (off / shadow / active) for CNC,
+  <code>intraday_mode</code> (off / shadow / active), <code>policy</code> (bounded_trail / extension); morning short rules under
+  <code>short_rules.rules</code> (paper / shadow / false). After editing: restart, then STOP FLEET → START ALL.</p>
+</section>
+
+<!-- 9 -->
+<section>
+  <h2>9. Market data and providers</h2>
+  <table class="wrap">
+    <thead><tr><th style="width:18%">Source</th><th>Role today</th></tr></thead>
+    <tr><td>FYERS</td><td>The primary source for quotes, order books and candles. Needs the daily login.</td></tr>
+    <tr><td>NSE</td><td>Daily bhavcopy, surveillance lists, price bands, corporate actions, results (no login).</td></tr>
+    <tr><td>Yahoo</td><td>Labelled display fallback (Live tiles, 30-second chart quotes, held-stock marks while FYERS pauses). Never used for fills.
+      Switch it off under System → Data providers → Yahoo.</td></tr>
+    <tr><td>Upstox (free Analytics Token)</td><td>Read-only token valid for a year, no daily login. Asked first for candles and scanner
+      sweeps (500 stocks a request), and a backup for prices and order books. No live feed here (its feed format is not decoded).</td></tr>
+    <tr><td>Angel One (free SmartAPI)</td><td>The live feed for the stocks the bot watches, a second source for candles and sweeps, and a
+      backup for prices and order books.</td></tr>
+    <tr><td>Dhan</td><td>Off: replaced by Upstox. Its market data needs the paid Data API (₹499 + tax a month); the free plan is trading only.</td></tr>
+  </table>
+  <h3>The data allowance on the free plans</h3>
+  <table class="wrap">
+    <thead><tr><th style="width:21%">Work</th><th style="width:33%">Served by</th><th>Avyakta's ceiling (the provider's limit)</th></tr></thead>
+    <tr><td>Prices for stops and entries</td><td>Angel One live feed (market hours), then Upstox, then FYERS</td><td>feed: 1 of Angel One's 3 connections, up to 50 watched stocks · Upstox quotes 200/min</td></tr>
+    <tr><td>Order books for paper fills</td><td>Upstox (5 levels), then FYERS, then Angel One</td><td>Upstox 200/min, 1,800/h · FYERS keeps its last 2,000 for the fleet</td></tr>
+    <tr><td>Signal bars (15-minute)</td><td>Upstox when its newest closed bar is there, else FYERS</td><td>Upstox candles 200/min · FYERS 40/min</td></tr>
+    <tr><td>Scanner sweeps</td><td>Upstox (500 stocks a request), then Angel One (50), then FYERS</td><td>Upstox quotes: 200/min,
+      1,800/h (50/s, 500/min, 2,000 per 30 min)</td></tr>
+    <tr><td>Evening refresh, BACKFILL, charts</td><td>Upstox candles, then Angel One, then FYERS</td><td>Upstox candles: 200/min, 1,800/h
+      each for history and today's bars (same published limits) · Angel One: 120/min, 3,500/h</td></tr>
+  </table>
+  <p class="small">A typical evening: about 1,300–1,400 candle requests (1,208 stocks' daily candles, the first-time histories at one
+    request each, the top 100's 15-minute bars), roughly 7–10 minutes on Upstox and none of FYERS's 4,500. If a provider refuses
+    ("too many requests"), its lane pauses, its ceiling drops for the day and the work moves to the next source.</p>
+  <h3>Connecting Upstox and Angel One (Terminal, in <code>~/ZillersIndia</code>)</h3>
+  <table class="wrap">
+    <thead><tr><th style="width:47%">Command</th><th>What it does</th></tr></thead>
+    <tr><td><code>venv/bin/python -m india_terminal marketdata --keys UPSTOX</code></td><td>Asks for the Upstox Analytics Token
+      (account.upstox.com/developer/apps → Analytics → Generate Token; read-only, valid a year). Hidden while typed, saved only in
+      <code>.env</code>. Ends with the read-only test.</td></tr>
+    <tr><td><code>venv/bin/python -m india_terminal marketdata --keys ANGEL</code></td><td>The SmartAPI key, client code, PIN and TOTP secret
+      (smartapi.angelone.in); Angel One then logs in by itself every day.</td></tr>
+    <tr><td><code>venv/bin/python -m india_terminal marketdata --activate UPSTOX ANGEL</code></td><td>Multi-provider mode with every route each
+      can serve active (no shadow stage). Refused until its test passed.</td></tr>
+    <tr><td><code>venv/bin/python -m india_terminal marketdata --status</code></td><td>Keys present (names only), last test, routes.</td></tr>
+    <tr><td><code>venv/bin/python -m india_terminal marketdata --single</code></td><td>Everything back to FYERS at once.</td></tr>
+  </table>
+  <p>Then press <span class="k grey">STOP FLEET</span> and <span class="k">START ALL</span> so the running fleet uses the new sources.
+    Generate a new Analytics Token before the year runs out (the test shows its expiry date). The same switches and TEST buttons are
+    on System → Data providers.</p>
+</section>
+
+<!-- 10 -->
+<section>
+  <h2>10. Telegram bot and viewer access</h2>
+  <h3>Telegram</h3>
+  <ul>
+    <li>Set up once with <code>zillers.sh telegram</code>. The bot then starts with Avyakta and greets your group ("bot online").</li>
+    <li>Commands for everyone in the group: <code>/status</code> <code>/pnl</code> <code>/positions</code> <code>/top</code> <code>/help</code>.</li>
+    <li>Administrator only (ids in <code>INDIA_TELEGRAM_ADMIN_IDS</code>): <code>/halt</code>, <code>/pause</code> (no new entries), <code>/resume</code>.</li>
+    <li>It forwards system alerts, fills and health warnings. If the internet is down when it starts, it keeps trying and greets once online.</li>
+  </ul>
+  <h3>Sharing a read-only view (optional)</h3>
+  <p>System → Viewer access creates personal invite links. They work only through a second, public listener behind a Cloudflare
+  tunnel, which you enable with <code>INDIA_PUBLIC_PORT</code> and <code>INDIA_PUBLIC_HOSTS</code> in the launcher's environment.
+  Viewers can watch the paper account; they can never change anything. Sharing live market data with others may need permission
+  from the data providers and NSE.</p>
+</section>
+
+<!-- 11 -->
+<section>
+  <h2>11. Maintenance</h2>
+  <div class="box bad"><b class="t">Before 31 December 2026: add the 2027 NSE holiday calendar</b>
+    Avyakta only trades on dates its calendar knows. NSE had not published the 2027 list on 2 Dec 2026. When the circular
+    "Trading holidays for the calendar year 2027" appears (nseindia.com → circulars / equity market timings and holidays), add
+    <code>2027</code> to <code>calendar.years</code> and the dates to <code>calendar.holidays</code> in <code>config/india.json</code>, then restart and
+    START ALL. Without it, the website refuses to trade from 1 January 2027, a CNC position bought on 31 December stays locked, and
+    the long-term rules cannot make their January plan.
+    The System checks warn from 30 days ahead ("Calendar horizon").</div>
+  <h3>Backups and restore</h3>
+  <p>Before every change a folder <code>work/backup-before-&lt;topic&gt;-&lt;date&gt;</code> keeps the code, settings and a consistent copy of the
+  ledger. To roll back a code change: <code>zillers.sh stop</code>, copy the backup's <code>india_terminal</code>, <code>config</code> (and
+  <code>mac</code>) folders over the install, <code>zillers.sh start</code>, then START ALL. Restore the ledger copy only if the trades themselves must go back.</p>
+  <h3>Changing code safely</h3>
+  <ol>
+    <li>Edit the source copy (<code>~/Documents/avyakta/ZILLERS-India-macOS/files</code>).</li>
+    <li>Run the tests there: <code>~/ZillersIndia/venv/bin/python -m unittest discover -s tests</code>.</li>
+    <li>Back up the install (code plus <code>sqlite3 india_terminal.db ".backup …"</code>).</li>
+    <li>Copy <code>india_terminal/</code> and <code>tests/</code> into <code>~/ZillersIndia</code>, run the tests there too.</li>
+    <li>Restart the web server (<code>zillers.sh restart</code>); STOP FLEET → START ALL to load the fleet's new code.</li>
+  </ol>
+  <h3>Also worth knowing</h3>
+  <ul>
+    <li>The FYERS app's static IP and funds matter only for real trading (Live → Real trading shows the checks).</li>
+    <li><code>zillers.sh restart</code> restarts the Telegram bot too, which posts "bot online" in your group.</li>
+    <li>Logs grow slowly; delete old lines from <code>work/logs/*.log</code> if they get large (stop Avyakta first).</li>
+  </ul>
+</section>
+
+<!-- 12 -->
+<section>
+  <h2>12. Troubleshooting</h2>
+  <table class="wrap">
+    <thead><tr><th style="width:33%">You see</th><th style="width:30%">Why</th><th>Do this</th></tr></thead>
+    <tr><td>"FYERS token missing or expired"; checks fail on Session / Quote</td><td>Daily token expired at 06:00 IST</td><td>FYERS Daily Login (Shortcuts folder or <code>zillers.sh login</code>), then RUN CHECKS.</td></tr>
+    <tr><td>"NEW BUYS PAUSED until enough are up to date"</td><td>Daily candles behind (e.g. internet was down last evening)</td><td>System → BACKFILL CANDLES; the fleet keeps managing open positions meanwhile.</td></tr>
+    <tr><td>"FYERS rate-limited … sends at most N a minute"</td><td>FYERS refused requests; the app slowed itself</td><td>Nothing; avoid many 1-minute / 30-second charts in market hours.</td></tr>
+    <tr><td>P&amp;L positions "UNMONITORED (fleet stopped)"</td><td>Fleet stopped, halted, or the Mac restarted</td><td>RUN CHECKS → START ALL (release the halt first if set).</td></tr>
+    <tr><td>Red HALT banner; "Loss breaker"</td><td>Daily loss 2 % or drawdown 10 % reached</td><td>Review P&amp;L. RELEASE HALT (password) only when you want trading to resume.</td></tr>
+    <tr><td>"LOCKED · sellable from …"</td><td>CNC holding rule (bought today)</td><td>Expected. It sells from the release date; a deferred stop sells at the next open.</td></tr>
+    <tr><td>"Fleet already running … To load new code: STOP FLEET, then START ALL"</td><td>An older fleet is still active</td><td>Do exactly that.</td></tr>
+    <tr><td>Site does not open</td><td>Server stopped</td><td><code>zillers.sh status</code>; <code>zillers.sh start</code>; read <code>zillers.sh logs</code>.</td></tr>
+    <tr><td>Telegram silent</td><td>Bot not running, or no internet</td><td><code>zillers.sh status</code>; <code>zillers.sh restart</code> (posts "bot online").</td></tr>
+    <tr><td>"Calendar horizon" warning</td><td>Next year's NSE holidays missing</td><td>Section 11.</td></tr>
+    <tr><td>Data provider "Pending verification"</td><td>No Upstox / Angel One keys yet</td><td>Optional; section 9.</td></tr>
+    <tr><td>Stock list empty; "Zerodha margin list not refreshed"</td><td>zerodha.com unreachable at start</td><td>Wait for the hourly refresh or <code>zillers.sh restart</code> when online.</td></tr>
+    <tr><td>AI Systems check warns</td><td>Local models did not load</td><td>RUN CHECKS again; the models only veto, so paper trading still works without them.</td></tr>
+  </table>
+</section>
+
+<!-- 13 -->
+<section>
+  <h2>13. Glossary</h2>
+  <table class="wrap">
+    <thead><tr><th style="width:22%">Term</th><th>Meaning</th></tr></thead>
+    <tr><td>NAV</td><td>Paper account value: cash plus open positions at their marks.</td></tr>
+    <tr><td>CNC / MIS</td><td>Delivery (held overnight, paid in full) / intraday (squared off the same day, may use leverage).</td></tr>
+    <tr><td>Stop / target</td><td>Exit levels set at entry: the stop limits the loss, the target takes the profit.</td></tr>
+    <tr><td>R</td><td>The planned loss per share at entry (entry minus stop). "2R" means twice that distance.</td></tr>
+    <tr><td>ATR</td><td>Average true range: a stock's typical bar-to-bar movement, used to size stops and targets.</td></tr>
+    <tr><td>bp</td><td>Basis point: 0.01 %. 10 bp on ₹1,000 is ₹1.</td></tr>
+    <tr><td>Shadow / active</td><td>Shadow: computed, logged and scored, never acted on. Active: used for real paper decisions.</td></tr>
+    <tr><td>Fill evidence</td><td>The order book a simulated trade filled against, stored with an ID the trade cites.</td></tr>
+    <tr><td>Deflated Sharpe</td><td>A test that discounts a good-looking result for the number of variants tried; above 0.95 counts as convincing.</td></tr>
+    <tr><td>Halt</td><td>The emergency latch: no trading until an administrator releases it.</td></tr>
+  </table>
+  <p class="small" style="margin-top:12px">Avyakta is a private research and paper-trading tool on your own Mac. It is not investment advice, and paper
+  results do not guarantee real results: real fills, fees, taxes and timing can differ.</p>
+</section>
+
+</body>
+</html>
