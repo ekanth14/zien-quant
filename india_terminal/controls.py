@@ -3,11 +3,16 @@ from datetime import datetime
 import math
 from statistics import correlation
 import time
-from . import data, exchange, scanner, service
+from . import data, exchange, rustcore, scanner, service
 from .market import CONFIG, IST, session
 
 
 def max_correlation(symbol,held):
+    """Highest correlation of daily returns with the holdings; None when one of them has too little common history."""
+    return rustcore.run("correlation",lambda: python_max_correlation(symbol,held),symbol=symbol,held=held)
+
+
+def python_max_correlation(symbol,held):
     def returns(sym):
         bars = data.candles(sym,"1d")[-100:]
         return {datetime.fromtimestamp(b["t"],IST).date() : math.log(b["c"]/a["c"]) for a,b in zip(bars,bars[1:])}

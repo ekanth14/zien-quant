@@ -184,10 +184,11 @@ class Package(unittest.TestCase):
                 self.assertEqual(mode(top + "files/india_terminal/lean/run_lean.sh"), 0o755)
                 self.assertEqual(mode(top + "files/india_terminal/__main__.py"), 0o644)
                 self.assertNotIn(b"\r\n", z.read(top + "Install ZILLERS India.command"))
-                for bad in (".env", "work/", "__pycache__", "test_", ".dll", "risk_gate/risk_gate"):
+                for bad in (".env", "work/", "__pycache__", "test_", ".dll", "risk_gate/risk_gate", "rust/target"):
                     self.assertFalse([n for n in names if bad in n.split(top, 1)[1] and not n.endswith(".ml")], bad)
                 for need in ("files/india_terminal/static/flow.html", "files/config/india.json", "files/scripts/connect_fyers.py",
-                             "files/india_terminal/native.py", "files/ocaml/risk_gate/risk_gate.ml", "files/mac/setup_wizard.py"):
+                             "files/india_terminal/native.py", "files/rust/src/lib.rs", "files/rust/.cargo/config.toml", "files/scripts/build_rust.py",
+                             "files/ocaml/risk_gate/risk_gate.ml", "files/mac/setup_wizard.py"):
                     self.assertIn(top + need, names)
 
 

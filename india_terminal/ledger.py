@@ -1,10 +1,16 @@
-"""Single-writer transactions for the paper fleet and its durable halt latch."""
+"""Single-writer transactions for the paper fleet and its durable halt latch.
+
+The Rust core (rust/src/ledger.rs) does the work, one transaction a call. The `python_...` methods are the reference it is
+tested against, and take over when it is not available: it changes nothing unless it answers.
+"""
 from collections import Counter, defaultdict
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 import json
 import math
+import os
 import sqlite3
+from . import risk_gate, rustcore
 from .market import CONFIG, IST, RUNTIME, annual_tax, charges_inr, session
 
 
@@ -45,11 +51,64 @@ class Ledger:
         db.execute("INSERT INTO events(stamp,kind,symbol,detail) VALUES(?,?,?,?)",
                    (now.isoformat(),kind,symbol,json.dumps(detail or {})))
 
+    def _core(self, op, python, now=None, **fields):
+        """Rust's answer to one operation, or `python()`. A refusal is a ValueError in both."""
+        if now is not None:
+            fields.update(at=now.isoformat(),fees=CONFIG["fees"])
+        reply = rustcore.run("ledger",lambda: None,repeatable=now is None,op=op,path=os.path.abspath(self.path),
+                             risk=CONFIG["risk"],tax=CONFIG["tax"],**fields)
+        if reply is None:
+            return python()
+        if "refused" in reply:
+            raise ValueError(reply["refused"])
+        return reply["value"]
+
     def controls(self):
+        return self._core("controls",self.python_controls)
+
+    def positions(self):
+        return self._core("positions",self.python_positions)
+
+    def report(self):
+        report = self._core("report",self.python_report)
+        report["tax_years"] = {int(year):tax for year,tax in report["tax_years"].items()}      # JSON made the years text
+        return report
+
+    def control(self, action, now, *, mode="PAPER", expected_generation=None):
+        python = lambda: self.python_control(action,now,mode=mode,expected_generation=expected_generation)
+        return self._core("control",python,now,action=action,mode=mode,generation=expected_generation)
+
+    def quote(self, symbol, bar, now, *, lower, upper):
+        """Only the fleet supplies current, validated provider bars. Stop first on ambiguous OHLC."""
+        python = lambda: self.python_quote(symbol,bar,now,lower=lower,upper=upper)
+        return self._core("quote",python,now,symbol=symbol,bar=bar,lower=lower,upper=upper)
+
+    def close_now(self, symbol, price, now, reason="manual_close", actor=""):
+        """Operator close at a current broker bid (worker only). Needs an open NSE session."""
+        python = lambda: self.python_close_now(symbol,price,now,reason,actor)
+        return self._core("close",python,now,symbol=symbol,price=price,reason=reason,actor=actor)
+
+    def modify(self, symbol, stop, target, now, actor=""):
+        """Move an open paper position's stop / target: requires stop < last mark < target."""
+        python = lambda: self.python_modify(symbol,stop,target,now,actor)
+        return self._core("modify",python,now,symbol=symbol,stop=stop,target=target,actor=actor)
+
+    def entry(self, proposal, decision, market, now):
+        """APPROVED, DUPLICATE or the vetoes. When Rust approves an order, the OCaml gate tests its size against the limits
+        before anything is written, and can add a veto."""
+        python = lambda: {"result":self.python_entry(proposal,decision,market,now)}
+        order = dict(proposal=proposal,decision=decision,market=market)
+        answer = self._core("propose",python,now,**order)
+        if "order" in answer:                              # approved, but not written yet
+            second = risk_gate.check_orders([answer["order"]],CONFIG["risk"])[0]
+            answer = self._core("entry",python,now,**order,second=second)
+        return answer["result"]
+
+    def python_controls(self):
         with self.tx() as db:
             return dict(db.execute("SELECT * FROM controls").fetchone())
 
-    def control(self, action, now, *, mode="PAPER", expected_generation=None):
+    def python_control(self, action, now, *, mode="PAPER", expected_generation=None):
         with self.tx() as db:
             current = dict(db.execute("SELECT * FROM controls").fetchone())
             if action == "halt":
@@ -77,6 +136,10 @@ class Ledger:
     def rows(db,table):
         return [json.loads(r[0]) for r in db.execute("SELECT data FROM "+table)]
 
+    def python_positions(self):
+        with self.tx() as db:
+            return self.rows(db,"positions")
+
     def account(self,db):
         positions = self.rows(db,"positions")
         closed = self.rows(db,"closed")
@@ -85,8 +148,7 @@ class Ledger:
         nav = cash+sum(p["qty"]*p["mark"] for p in positions)
         return positions,closed,cash,nav
 
-    def quote(self, symbol, bar, now, *, lower, upper):
-        """Only the fleet supplies current, validated provider bars. Stop first on ambiguous OHLC."""
+    def python_quote(self, symbol, bar, now, *, lower, upper):
         with self.tx() as db:
             controls = dict(db.execute("SELECT * FROM controls").fetchone())
             if controls["halted"] or controls["mode"] != "PAPER" or not controls["running"] or session(now)["status"] != "Open":
@@ -130,8 +192,7 @@ class Ledger:
         self.event(db,now,"PositionClosed",symbol,{"reason":reason})
         self.breakers(db,now)
 
-    def close_now(self, symbol, price, now, reason="manual_close", actor=""):
-        """Operator close at a current broker bid (worker only). Needs an open NSE session."""
+    def python_close_now(self, symbol, price, now, reason="manual_close", actor=""):
         if not (price > 0) or session(now)["status"] != "Open":
             raise ValueError("Closing needs an open NSE session and a current price")
         with self.tx() as db:
@@ -141,8 +202,7 @@ class Ledger:
             self.event(db,now,"ManualClose",symbol,{"actor":actor,"price":price})
             self._exit(db,now,symbol,json.loads(rec[0]),price,reason)
 
-    def modify(self, symbol, stop, target, now, actor=""):
-        """Move an open paper position's stop / target: requires stop < last mark < target."""
+    def python_modify(self, symbol, stop, target, now, actor=""):
         with self.tx() as db:
             rec = db.execute("SELECT data FROM positions WHERE symbol=?",(symbol,)).fetchone()
             if not rec:
@@ -179,7 +239,7 @@ class Ledger:
         db.execute("INSERT INTO fills(data) VALUES(?)",(json.dumps(record),))
         self.event(db,now,"Fill",symbol,record)
 
-    def entry(self, proposal, decision, market, now):
+    def python_entry(self, proposal, decision, market, now):
         symbol = proposal["symbol"]
         with self.tx() as db:
             key = f"{symbol}:{proposal['bar_time']}"
@@ -240,7 +300,7 @@ class Ledger:
             db.execute("INSERT INTO positions VALUES(?,?)",(symbol,json.dumps(p)))
             return "APPROVED"
 
-    def report(self):
+    def python_report(self):
         with self.tx() as db:
             positions,trades,cash,nav = self.account(db)
             fills = self.rows(db,"fills")

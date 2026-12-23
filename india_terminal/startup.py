@@ -1,11 +1,12 @@
 """Run readiness checks in the isolated worker before a paper launch."""
 import asyncio
+import sys
 import time
 from datetime import datetime
 from . import models, service, sidecar
 from .fleet import run
 from .ledger import Ledger
-from .market import IST, session
+from .market import CONFIG, IST, session
 
 
 def check_all(mode="PAPER",launch=False,broker=None,ledger=None,defer_broker=False):
@@ -95,13 +96,22 @@ def check_all(mode="PAPER",launch=False,broker=None,ledger=None,defer_broker=Fal
             raise ValueError("C++ kernels not loaded: "+str(native.status())[:120]+" (python scripts/build_native.py)")
         return "C++ quant kernels loaded ("+str(native.status())[:60]+")"
     check("Native","C++ quant kernels",cpp_kernels,False)
+    def rust_core():
+        from . import rustcore
+        service.scan()
+        if rustcore.status()!="loaded":
+            raise ValueError("Rust core: "+rustcore.status()[:160])
+        more = ", the broker calls, the Telegram bot and the web pages" if rustcore.direct() and sys.platform=="win32" else ""
+        return "Rust core answers Markets, the scan, the ranking, the labs, the paper ledger"+more
+    check("Native","Rust core",rust_core,False)
     def ocaml_gate():
         from . import risk_gate
-        plan = {"capital":1e6,"entry":100,"stop":98,"target":106,"atr":2,"adv_value":5e8}
-        out = risk_gate.shadow(plan)
-        if out.get("status")!="agree":
-            raise ValueError("OCaml risk gate "+str(out.get("status"))+": "+str(out.get("detail") or out.get("fields"))[:120])
-        return "OCaml risk gate agrees with Python, rule for rule"
+        risk = CONFIG["risk"]
+        order = {"entry":100,"stop":98,"target":106,"qty":100,"nav":1e6,"cash":1e6,"adv":1e9,"open":0}
+        sound,full = risk_gate.check_orders([order,{**order,"open":risk["open_cap"]}],risk,timeout=15)
+        if (sound["status"],full["status"])!=("agree","blocked"):
+            raise ValueError("OCaml risk gate: "+sound["detail"])
+        return "OCaml risk gate checks every order Rust approves"
     check("Native","OCaml risk gate",ocaml_gate,False)
     def classifiers():
         sidecar.start()

@@ -29,6 +29,9 @@ PAGES = {"/":"desk.html","/live":"live.html","/markets":"markets.html","/scanner
          "/quant":"quant.html","/sectors":"sectors.html","/swing":"swing.html"}
 STATIC_TYPES = {".css":"text/css",".js":"text/javascript",".png":"image/png",".txt":"text/plain",".svg":"image/svg+xml"}
 ASSETS = Path(__file__).with_name("static")
+HEADERS = [("Server","ZienIndia/1"),("Cache-Control","no-store"),("X-Content-Type-Options","nosniff"),("Referrer-Policy","no-referrer"),
+           ("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+                                      "frame-ancestors 'none'; base-uri 'none'; form-action 'self'")]
 MUTEX = threading.RLock()
 LAB_LOCK = threading.Lock()
 SESSIONS = {}
@@ -149,19 +152,18 @@ def framework_result(symbols,alpha,pcm,risks,rebalance,years,bucket,pit=None):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "ZienIndia/1"
     def log_message(self,*args):
         pass
 
     def send(self,status,body,mime="application/json",cookie=None,location=None):
-        raw = body if isinstance(body,bytes) else json.dumps(body,allow_nan=False).encode()
-        self.send_response(status)
+        self.reply(status,body if isinstance(body,bytes) else json.dumps(body,allow_nan=False).encode(),mime,cookie,location)
+
+    def reply(self,status,raw,mime,cookie=None,location=None):
+        self.send_response_only(status)
         self.send_header("Content-Type",mime)
         self.send_header("Content-Length",str(len(raw)))
-        self.send_header("Cache-Control","no-store")
-        self.send_header("X-Content-Type-Options","nosniff")
-        self.send_header("Referrer-Policy","no-referrer")
-        self.send_header("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+        for name,value in HEADERS:
+            self.send_header(name,value)
         if cookie:
             self.send_header("Set-Cookie",cookie)
         if location:
@@ -346,7 +348,7 @@ class Handler(BaseHTTPRequestHandler):
             elif path=="/api/candles":
                 response = service.candles(symbol,interval,int(args.get("limit","600")))
             elif path=="/api/live":
-                positions = ledger.report()["positions"] if self.signed() else []
+                positions = ledger.positions() if self.signed() else []
                 response = {**service.live(positions),"signed_in":self.signed(),"session":session(datetime.now(IST))}
             elif path=="/api/universe":
                 doc = service.read("universe.json",{})
@@ -527,12 +529,22 @@ class Server(ThreadingHTTPServer):
     # The default listen backlog (5) refuses connections on Windows when a page loads its scripts and APIs at once.
     request_queue_size = 128
     daemon_threads = True
+    # On Windows this option would let a second program share the port, and each would get some of the requests.
+    allow_reuse_address = sys.platform!="win32"
 
 
 def make_server(port, ledger):
     """The terminal binds to loopback only (127.0.0.1); nothing is exposed to other machines."""
     # Load native numeric libraries on the main thread before accepting concurrent requests on Windows.
-    from . import lab
+    from . import core_server, lab, rustcore
+    if core_server.ready():
+        def sessions():
+            with MUTEX:
+                return {token:end-time.monotonic() for token,end in SESSIONS.items()}
+        try:
+            return core_server.CoreServer(port,ledger,Handler,pages=PAGES,types=STATIC_TYPES,assets=ASSETS,headers=HEADERS,sessions=sessions)
+        except rustcore.CoreError:
+            pass                                    # Python serves the pages
     server = Server(("127.0.0.1",port),Handler)
     server.ledger = ledger
     return server
@@ -608,7 +620,12 @@ def main():
         if os.environ.get("INDIA_DISCOVERY_SCHEDULER","1")!="0":
             discovery().scheduler()    # a discovery run every 3 days (when enabled); first check 5 min after start
         ledger = Ledger()
-        with make_server(args.port,ledger) as server:
+        try:
+            server = make_server(args.port,ledger)
+        except OSError as exc:
+            raise SystemExit(f"Port {args.port} is used by another program or not allowed. Close that program, or choose another "
+                             f"port: python -m india_terminal --port {args.port+1}") from exc
+        with server:
             print(f"India stock terminal http://127.0.0.1:{server.server_port}",flush=True)
             server.serve_forever()
 

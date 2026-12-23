@@ -19,6 +19,8 @@ from typing import Dict, List, Optional
 
 import numpy as np
 
+from . import native
+
 
 def _logs(close: List[float]) -> np.ndarray:
     c = np.asarray(close, dtype=float)
@@ -30,19 +32,16 @@ def garch11(r: np.ndarray) -> Optional[Dict[str, float]]:
     if len(r) < 250:
         return None
     var = float(r.var())
-    best = None
-    for a in (0.02, 0.04, 0.06, 0.08, 0.10, 0.13, 0.16, 0.20):
-        for b in (0.70, 0.75, 0.80, 0.84, 0.87, 0.90, 0.92, 0.94, 0.96):
-            if a + b >= 0.999:
-                continue
-            w = (1 - a - b) * var
-            h, ll = var, 0.0
-            for x in r:
-                ll += -0.5 * (math.log(h) + x * x / h)
-                h = w + a * x * x + b * h
-            if best is None or ll > best[0]:
-                best = (ll, a, b, h)
-    _, a, b, h_next = best
+    if var <= 0:                                                               # the price never moved
+        return None
+    r = r.tolist()
+    buf = native.buffer(r)
+    _, a, b = min((native.garch11_nll(r, (1 - a - b) * var, a, b, buf), a, b)
+                  for a in (0.02, 0.04, 0.06, 0.08, 0.10, 0.13, 0.16, 0.20)
+                  for b in (0.70, 0.75, 0.80, 0.84, 0.87, 0.90, 0.92, 0.94, 0.96) if a + b < 0.999)
+    w, h_next = (1 - a - b) * var, var
+    for x in r:
+        h_next = w + a * x * x + b * h_next
     return {"alpha": a, "beta": b, "persistence": a + b, "next_vol_annual": math.sqrt(h_next * 252),
             "long_run_vol_annual": math.sqrt(var * 252)}
 

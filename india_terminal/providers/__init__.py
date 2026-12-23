@@ -39,6 +39,9 @@ def set_choice(name: str, actor: str = "") -> Dict[str, object]:
 
 
 def _make(name: str) -> Provider:
+    from . import core
+    if core.ready():
+        return core.make(name)
     if name == "DHAN":
         from .dhan import Dhan
         return Dhan()
@@ -53,6 +56,11 @@ def _make(name: str) -> Provider:
         return Upstox()
     from .yahoo import Yahoo
     return Yahoo()
+
+
+def yahoo() -> Provider:
+    """Needs no key, so any process may use it."""
+    return _make("YAHOO")
 
 
 def build(name: Optional[str] = None) -> Tuple[Provider, Optional[str]]:
@@ -70,8 +78,7 @@ def build(name: Optional[str] = None) -> Tuple[Provider, Optional[str]]:
             return _make(n), None
         except ProviderError as exc:
             reasons.append(str(exc))
-    from .yahoo import Yahoo
-    return Yahoo(), ("; ".join(reasons) or None)
+    return _make("YAHOO"), ("; ".join(reasons) or None)
 
 
 def write_status(provider: Provider, fallback: Optional[str], error: Optional[str] = None) -> Dict[str, object]:

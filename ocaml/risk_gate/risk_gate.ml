@@ -1,9 +1,12 @@
-(* Zien Quant pre-trade risk gate (shadow).
+(* Zien Quant pre-trade risk gate: a second opinion in a second language.
 
-   An independent, strongly typed re-implementation of marketscope/risk_gate.py.
-   It reads one plan per line as space-separated key=value pairs on stdin and
-   writes one result line per plan. Python runs it beside its own gate and
-   reports any divergence; this program never places or blocks an order itself.
+   It reads one line at a time as space-separated key=value pairs on stdin and
+   writes one result line for each.
+   - A plan (no first word) is evaluated like india_terminal/risk_gate.py does it;
+     Python compares the two results.
+   - "order ..." is a paper order that the Rust gate has approved and sized. The
+     limits are tested again here, from their definitions. The answer can block
+     the order; it can never approve one that Rust refused, or change its size.
 
    Build: ocamlfind-free, standard library only
      ocamlopt -O2 -o risk_gate risk_gate.ml      (or: dune build)                 *)
@@ -143,13 +146,72 @@ let render (r : result) : string =
     (match r.decision with Approve -> "APPROVE" | Reject -> "REJECT")
     r.qty r.notional r.risk_amount r.rr r.binding (codes r.reasons) (codes r.warnings)
 
+(* An approved order. Every field must be given: there are no defaults to hide a missing limit. *)
+type order = {
+  price : float;
+  order_stop : float;
+  order_target : float;
+  shares : float;
+  nav : float;
+  cash : float;
+  turnover : float;           (* average daily turnover, rupees *)
+  open_now : float;
+  risk_fraction : float;
+  position_cap : float;
+  participation : float;
+  open_cap : float;
+  stop_floor : float;
+}
+
+let parse_order (line : string) : order =
+  let given = Hashtbl.create 16 in
+  let add kv =
+    match String.split_on_char '=' kv with
+    | [ "" ] -> ()
+    | [ k; v ] -> (
+        match float_of_string_opt v with
+        | Some x when Float.is_finite x && not (Hashtbl.mem given k) -> Hashtbl.add given k x
+        | _ -> raise (Bad_input ("not one finite number: " ^ k)))
+    | _ -> raise (Bad_input ("not a key=value pair: " ^ kv))
+  in
+  List.iter add (String.split_on_char ' ' (String.trim line));
+  let f k = match Hashtbl.find_opt given k with Some x -> x | None -> raise (Bad_input ("missing " ^ k)) in
+  if Hashtbl.length given <> 13 then raise (Bad_input "an order has 13 fields");
+  { price = f "entry"; order_stop = f "stop"; order_target = f "target"; shares = f "qty"; nav = f "nav";
+    cash = f "cash"; turnover = f "adv"; open_now = f "open"; risk_fraction = f "risk_fraction";
+    position_cap = f "position_cap"; participation = f "participation"; open_cap = f "open_cap";
+    stop_floor = f "stop_floor" }
+
+(* The rules the order breaks. Rounding may put an amount a hair over its limit; one part in a billion is allowed. *)
+let broken (o : order) : string list =
+  let within amount limit = amount <= limit +. (1e-9 *. Float.abs limit) in
+  let value = o.shares *. o.price in
+  [ (o.shares >= 1. && Float.is_integer o.shares, "QUANTITY");
+    (0. < o.order_stop && o.order_stop < o.price && o.price < o.order_target, "BRACKET");
+    (o.price -. o.order_stop >= (o.price *. o.stop_floor) -. 1e-9, "STOP_FLOOR");
+    (within (o.shares *. (o.price -. o.order_stop)) (o.nav *. o.risk_fraction), "RISK");
+    (within value (o.nav *. o.position_cap), "POSITION_CAP");
+    (within value (o.turnover *. o.participation), "LIQUIDITY");
+    (within value o.cash, "CASH");
+    (o.open_now < o.open_cap, "OPEN_CAP") ]
+  |> List.filter_map (fun (ok, name) -> if ok then None else Some name)
+
+let answer (line : string) : string =
+  let prefix = "order " in
+  let n = String.length prefix in
+  if String.length line > n && String.sub line 0 n = prefix then
+    match broken (parse_order (String.sub line n (String.length line - n))) with
+    | [] -> "verdict=ALLOW reasons=-"
+    | reasons -> "verdict=BLOCK reasons=" ^ String.concat "," reasons
+  else render (evaluate (parse_line line))
+
 let () =
   try
     while true do
       let line = input_line stdin in
       if String.trim line <> "" then begin
-        (match parse_line line with
-         | i -> print_endline (render (evaluate i))
+        (match answer line with
+         | text -> print_endline text
          | exception Bad_input msg -> print_endline ("error=" ^ String.map (fun c -> if c = ' ' then '_' else c) msg));
         flush stdout
       end

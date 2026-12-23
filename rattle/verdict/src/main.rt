@@ -1,0 +1,48 @@
+//! Asks for a verdict on `limits::allowed`. The limits are stated here once more, in full and without `specs`.
+
+#![dialect(Rust)]
+
+use limits::{allowed, Caps, Ticket};
+
+#[total]
+pub fn approved(order: Ticket, caps: Caps) -> bool
+    ensures size { result ≡ true → 1 ≤ order.shares }
+    ensures bracket { result ≡ true → (1 ≤ order.stop) × (order.stop + 1 ≤ order.price) × (order.price + 1 ≤ order.target) }
+    ensures stop { result ≡ true → order.price * caps.stop_floor < (order.price - order.stop + 4) * 1000000000000 }
+    ensures risk { result ≡ true → order.shares * (order.price - order.stop) * 1000000000000 ≤ order.account * caps.risk + 10000000000000000000 }
+    ensures position { result ≡ true → order.shares * order.price * 1000000000000 ≤ order.account * caps.position + 10000000000000000000 }
+    ensures liquidity { result ≡ true → order.shares * order.price * 1000000000000 ≤ order.turnover * caps.participation + 10000000000000000000 }
+    ensures cash { result ≡ true → order.shares * order.price + order.fee ≤ order.cash + 10000000 }
+    ensures counts { result ≡ true → (order.open + 1 ≤ caps.open) × (order.in_sector + 1 ≤ caps.in_sector) × (order.bought_today + 1 ≤ caps.a_day) }
+{
+    allowed(order, caps)
+}
+
+/// 10 shares at Rs 100 with a stop at Rs 95, from an account of Rs 1,00,000: approved. With 1,000 shares: refused.
+pub fn main() {
+    let order = Ticket {
+        shares: 10,
+        price: 100_000_000_000,
+        stop: 95_000_000_000,
+        target: 115_000_000_000,
+        fee: 5_000_000_000,
+        account: 100_000_000_000_000,
+        cash: 100_000_000_000_000,
+        turnover: 100_000_000_000_000_000,
+        open: 0,
+        in_sector: 0,
+        bought_today: 0,
+    };
+    let caps = Caps {
+        risk: 10_000_000_000,
+        position: 200_000_000_000,
+        participation: 10_000_000_000,
+        stop_floor: 5_000_000_000,
+        open: 5,
+        in_sector: 2,
+        a_day: 10,
+    };
+    let mut large = order;
+    large.shares = 1_000;
+    println!("small order: {}, large order: {}", approved(order, caps), approved(large, caps));
+}

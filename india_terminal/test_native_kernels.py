@@ -3,8 +3,11 @@ import math
 import os
 import random
 import unittest
+from unittest import mock
 
-from . import native
+import numpy as np
+
+from . import analytics, native, quant_formulas
 
 REQUIRE = os.environ.get("ZIEN_REQUIRE_NATIVE") == "1"
 
@@ -41,6 +44,23 @@ class NativeParityTests(unittest.TestCase):
         self.assertEqual(a, b)
         self.assertEqual(native.trade_shuffle_mdd(r[:30], 50, 4), native.ref_trade_shuffle_mdd(r[:30], 50, 4))
 
+    def test_portfolio_paths_match(self):
+        rng = np.random.default_rng(4)
+        for days, paths, every in ((60, 501, 6), (61, 40, 7), (12, 1, 5), (0, 3, 6)):
+            daily = rng.normal(0, .03, (days, paths))
+            for managed in (False, True):
+                args = daily, managed, .0003, -.05, -.12, .35, .2, every
+                for a, b in zip(native.nav_paths(*args), native.ref_nav_paths(*args)):
+                    self.assertEqual(a.shape, b.shape)
+                    np.testing.assert_allclose(a, b, rtol=1e-12, atol=1e-12)
+
+    def test_features_give_the_same_answer_without_the_library(self):
+        work = (lambda: quant_formulas.monte_carlo(.15, .2, paths=300), lambda: analytics.garch11(np.array(data(700))))
+        for f in work:
+            fast = f()
+            with mock.patch.object(native, "_lib", None):
+                self.assertEqual(fast, f())
+
     def test_hurst_and_garch_match(self):
         r = data(1024)
         self.assertAlmostEqual(native.hurst_rs(r), native.ref_hurst_rs(r), places=12)
@@ -53,6 +73,9 @@ class ReferenceSanityTests(unittest.TestCase):
     def test_random_walk_hurst_near_half(self):
         h = native.ref_hurst_rs(data(2048, seed=8))
         self.assertTrue(0.4 < h < 0.65, h)
+
+    def test_garch_of_a_price_that_never_moves(self):
+        self.assertIsNone(analytics.garch11(np.zeros(400)))
 
     def test_fallback_counts_are_bounded(self):
         r = data(200)

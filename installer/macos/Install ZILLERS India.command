@@ -80,9 +80,9 @@ ok "$("$PY" -V) at $PY"
 # ---------------------------------------------------------------- 3. files
 bold "3/8  Installing ZILLERS India"
 mkdir -p "$APP/work/runtime" "$APP/work/logs"
-for d in india_terminal native ocaml scripts config docs mac; do
+for d in india_terminal native rust ocaml scripts config docs mac; do
   if [ -d "$SRC/$d" ]; then
-    rsync -a --delete --exclude '__pycache__' --exclude 'build/' --exclude '_build/' --exclude 'risk_gate/risk_gate' "$SRC/$d/" "$APP/$d/"
+    rsync -a --delete --exclude '__pycache__' --exclude 'build/' --exclude '_build/' --exclude 'target/' --exclude 'risk_gate/risk_gate' "$SRC/$d/" "$APP/$d/"
   fi
 done
 cp "$SRC/VERSION" "$APP/VERSION" 2>/dev/null || true
@@ -118,6 +118,12 @@ if xcode-select -p >/dev/null 2>&1 && (cd "$APP" && "$APP/venv/bin/python" scrip
   ok "C++ quant kernels built"
 else
   warn "C++ kernels not built (the Python versions are used; startup shows a warning only)"
+fi
+if { command -v cargo >/dev/null 2>&1 || [ -x "$HOME/.cargo/bin/cargo" ]; } && xcode-select -p >/dev/null 2>&1 \
+  && (cd "$APP" && "$APP/venv/bin/python" scripts/build_rust.py >/dev/null 2>&1); then
+  ok "Rust core built (faster Markets list, scan, ranking, labs and paper ledger)"
+else
+  warn "Rust core not built (needs Rust from rustup.rs; the Python versions are used and startup shows a warning only)"
 fi
 if ! command -v ocamlfind >/dev/null 2>&1 && ! command -v ocamlopt >/dev/null 2>&1 && command -v brew >/dev/null 2>&1; then
   ask "Install OCaml with Homebrew to build the OCaml risk gate (a second, independent check of every paper order's risk)?" \

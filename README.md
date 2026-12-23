@@ -15,7 +15,12 @@ research note *Quantitative Anatomy of the NSE* to work on ZILLERS' data: see
 - Windows 11 (a macOS installer is built by `scripts/build_mac_installer.py`) and Python 3.12
 - A FYERS API app (Standard plan) for real-time quotes, depth and history
 - Optional: Ollama with `qwen3:8b` (AI debate), MSVC Build Tools (C++ kernels, `scripts/build_native.py`),
-  WSL Ubuntu with OCaml (risk-gate shadow, `ocaml/risk_gate`)
+  WSL Ubuntu with OCaml (a second check of every paper order Rust approves, `ocaml/risk_gate`)
+- Recommended: Rust from https://rustup.rs with the MSVC Build Tools. `python scripts/build_rust.py` builds the Rust core,
+  which answers the Markets list, the scan, the potential ranking, Strategy Lab and Swing Lab, and runs the paper ledger.
+  On Windows it also makes the broker calls, runs the Telegram bot and serves the web pages.
+  Without it, or with `INDIA_RUST=0`, the slower Python versions answer.
+  Stop the terminal before rebuilding. `python scripts/check_rust_core.py` compares the two on your own data
 
 ## First run
 
@@ -58,7 +63,9 @@ work\india-venv\Scripts\python.exe -m unittest india_terminal.tests
 | --- | --- |
 | `india_terminal/` | The terminal: data, scanner, Lab, fleet, ledger, web pages, tests |
 | `config/india.json` | Sessions, costs, scanner and risk settings |
-| `native/`, `ocaml/` | C++ quant kernels and the OCaml risk gate (both optional) |
+| `rust/` | Rust core: data layer, scanner, ranking, both labs, paper ledger, risk gate, the fleet's price rules, broker calls, Telegram bot and web server |
+| `native/`, `ocaml/` | C++ quant kernels and the OCaml second risk gate (both optional) |
+| `rattle/` | Rattle proof of the risk limits in `rust/src/limits.rs` |
 | `scripts/` | FYERS login, start and autostart scripts, native and installer builds |
 | `installer/macos/` | macOS installer |
 | `docs/` | Guides: morning checklist, Quant page, Telegram, data providers, LEAN, open-source engines |

@@ -20,10 +20,12 @@ import sys
 from pathlib import Path
 from typing import List, Optional, Sequence, Tuple
 
+import numpy as np
+
 ROOT = Path(__file__).resolve().parents[1]
 _NAMES = {"win32": "zien_quant.dll", "darwin": "libzien_quant.dylib"}
 LIB_PATH = ROOT / "native" / "build" / _NAMES.get(sys.platform, "libzien_quant.so")
-EXPECTED_VERSION = 3
+EXPECTED_VERSION = 4
 MASK = (1 << 64) - 1
 
 _lib = None
@@ -53,6 +55,8 @@ def _load():
         lib.zq_bootstrap.restype = None
         lib.zq_trade_shuffle_mdd.argtypes = [P, I, I, U, P]
         lib.zq_trade_shuffle_mdd.restype = None
+        lib.zq_nav_paths.argtypes = [P, I, I, I, D, D, D, D, D, I, P, P, P]
+        lib.zq_nav_paths.restype = None
         lib.zq_hurst_rs.argtypes = [P, I]
         lib.zq_hurst_rs.restype = D
         lib.zq_garch11_nll.argtypes = [P, I, D, D, D]
@@ -193,6 +197,37 @@ def ref_trade_shuffle_mdd(trades, paths, seed):
             pool[i], pool[j] = pool[j], pool[i]
         out.append(_path_stats(pool)[1])
     return out
+
+
+def nav_paths(daily: np.ndarray, managed: bool, rf: float, start: float, end: float, floor: float, crisis: float,
+              every: int) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Portfolio paths from daily returns (days x paths): final value and worst drawdown of each path, and the 5th, 50th
+    and 95th percentile value on day 0 and every `every`-th day. A managed portfolio cuts exposure as it draws down."""
+    if not _lib:
+        return ref_nav_paths(daily, managed, rf, start, end, floor, crisis, every)
+    daily = np.ascontiguousarray(daily, dtype=float)
+    days, paths = daily.shape
+    out = np.empty(paths), np.empty(paths), np.empty((days // every + 1, 3))
+    ptr = lambda a: a.ctypes.data_as(ctypes.POINTER(ctypes.c_double))
+    _lib.zq_nav_paths(ptr(daily), days, paths, managed, rf, start, end, floor, crisis, every, *map(ptr, out))
+    return out
+
+
+def ref_nav_paths(daily, managed, rf, start, end, floor, crisis, every):
+    days, paths = daily.shape
+    nav, peak, worst, fan = np.ones(paths), np.ones(paths), np.zeros(paths), [np.ones(3)]
+    for d in range(1, days + 1):
+        ret = daily[d - 1]
+        if managed:
+            dd = nav / peak - 1
+            expo = np.where(dd > start, 1.0, np.where(dd >= end, 1.0 - (1.0 - floor) * (dd - start) / (end - start), crisis))
+            ret = expo * ret + (1 - expo) * rf
+        nav = nav * (1 + ret)
+        peak = np.maximum(peak, nav)
+        worst = np.minimum(worst, nav / peak - 1)
+        if d % every == 0:
+            fan.append(np.percentile(nav, [5, 50, 95]))
+    return nav, worst, np.array(fan)
 
 
 def hurst_rs(x: Sequence[float]) -> Optional[float]:

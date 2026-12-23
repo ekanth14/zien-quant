@@ -2,8 +2,10 @@
 import os
 import random
 import unittest
+import unittest.mock
 
 from . import risk_gate as gate
+from .market import CONFIG
 
 REQUIRE = os.environ.get("ZIEN_REQUIRE_OCAML") == "1"
 BASE = {"capital": 1_000_000, "risk_pct": 0.005, "entry": 1000.0, "stop": 960.0, "target": 1100.0,
@@ -85,6 +87,27 @@ class OcamlShadow(unittest.TestCase):
     def test_bad_input_is_reported_not_guessed(self):
         out = gate.run_ocaml([{"entry": float("nan")}])
         self.assertIn("error", out[0])
+
+
+class ApprovedOrders(unittest.TestCase):
+    """At Rs 100 with a stop at 98 and Rs 10 lakh, the position limit allows 1,500 shares."""
+    ORDER = {"entry": 100, "stop": 98.0, "target": 106, "qty": 1500, "nav": 1_000_000, "cash": 1e6, "adv": 1e9, "open": 0}
+
+    @unittest.skipUnless(gate.binary(), "OCaml risk gate not built")
+    def test_blocks_each_broken_limit(self):
+        cases = [({}, "-"), ({"qty": 1501}, "POSITION_CAP"), ({"stop": 95.0}, "RISK"), ({"adv": 1e7}, "LIQUIDITY"), ({"cash": 149_999}, "CASH"),
+                 ({"open": 4}, "OPEN_CAP"), ({"stop": 99.5}, "STOP_FLOOR"), ({"target": 100}, "BRACKET"), ({"stop": 0}, "BRACKET,RISK"),
+                 ({"qty": 0}, "QUANTITY"), ({"qty": 10.5}, "QUANTITY")]
+        found = gate.check_orders([{**self.ORDER, **change} for change, _ in cases], CONFIG["risk"], timeout=15)
+        self.assertEqual([v["detail"] for v in found], [detail for _, detail in cases])
+        self.assertEqual([v["status"] for v in found], ["agree"] + ["blocked"] * (len(cases) - 1))
+        odd = gate.check_orders([{**self.ORDER, "nav": float("nan")}], CONFIG["risk"], timeout=15)[0]
+        self.assertEqual((odd["status"], odd["qty"]), ("unavailable", 1500))
+
+    def test_no_answer_is_unavailable(self):
+        for binary in (None, gate.OCAML_DIR / "missing"):
+            with unittest.mock.patch.object(gate, "binary", return_value=binary):
+                self.assertEqual([v["status"] for v in gate.check_orders([self.ORDER] * 2, CONFIG["risk"])], ["unavailable"] * 2)
 
 
 if __name__ == "__main__":

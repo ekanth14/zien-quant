@@ -120,8 +120,8 @@ this change. **Not ported** = left out, with the reason.
 - **Sectors** are the board sectors in `sectors.json` (the same as Quant's money flow), limited to the top-2,000
   universe.
 - **The swing study** runs in a child process (`python -m india_terminal.swing_lab`). It reads `candles.db`
-  read-only and writes `work/runtime/india/swing_lab.json`. It makes no network calls. A full run over about 1,700
-  stocks takes a few minutes of CPU.
+  read-only and writes `work/runtime/india/swing_lab.json`. It makes no network calls. It splits the stocks over all
+  cores but two (`INDIA_SWING_WORKERS` overrides this); the result does not depend on the number of processes.
 - **Results** come from `fundamentals.db`. Bank filings archive total income but no profit or EPS, because the
   bank-format XBRL is not parsed yet. For those stocks the note scores income growth only, and says so.
 

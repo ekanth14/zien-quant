@@ -65,14 +65,12 @@ def factors_for(bars: List[dict], nifty: List[dict], delivery: Dict[str, float])
     return out
 
 
-def rank(max_age: float = 1800.0) -> Dict:
-    """Ranked universe with factor z-scores; cached for 30 minutes (daily data changes once a day)."""
-    if _CACHE["value"] and time.time() - _CACHE["at"] < max_age:
-        return _CACHE["value"]
+def python_rank(now=None) -> Dict:
+    """The reference for rust/src/potential.rs; also the fallback without the Rust core."""
     from . import data, service, universe
     from .india_rules import NIFTY
     members = universe.members()
-    nifty = data.candles(NIFTY, "1d")
+    nifty = data.candles(NIFTY, "1d", now=now)
     path = data.RUNTIME / "candles.db"
     raw: Dict[str, Dict[str, float]] = {}
     if path.exists() and members:
@@ -85,7 +83,7 @@ def rank(max_age: float = 1800.0) -> Dict:
                     delivery.setdefault(s, {})[d] = v
         with data.readonly(path) as db:
             for sym in members:
-                f = factors_for(service.records(sym, "1d", limit=800, db=db), nifty, delivery.get(sym, {}))
+                f = factors_for(service.records(sym, "1d", limit=800, db=db, now=now), nifty, delivery.get(sym, {}))
                 if f:
                     raw[sym] = f
     zs = {k: _z({s: f[k] for s, f in raw.items() if k in f}) for k in WEIGHTS}
@@ -103,7 +101,16 @@ def rank(max_age: float = 1800.0) -> Dict:
     rows.sort(key=lambda r: -r["score"])
     for i, r in enumerate(rows):
         r["rank"] = i + 1
-    doc = {"as_of": time.time(), "count": len(rows), "universe": len(members), "weights": WEIGHTS,
-           "nifty_bars": len(nifty), "rows": rows, "method": __doc__}
+    return {"count": len(rows), "universe": len(members), "nifty_bars": len(nifty), "rows": rows}
+
+
+def rank(max_age: float = 1800.0) -> Dict:
+    """Ranked universe with factor z-scores; cached for 30 minutes (daily data changes once a day)."""
+    if _CACHE["value"] and time.time() - _CACHE["at"] < max_age:
+        return _CACHE["value"]
+    from . import rustcore
+    found = rustcore.run("potential", python_rank)
+    doc = {"as_of": time.time(), "count": found["count"], "universe": found["universe"], "weights": WEIGHTS,
+           "nifty_bars": found["nifty_bars"], "rows": found["rows"], "method": __doc__}
     _CACHE.update(at=time.time(), value=doc)
     return doc

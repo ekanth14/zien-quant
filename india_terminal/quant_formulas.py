@@ -23,6 +23,8 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
+from . import native
+
 NORMAL = NormalDist()
 EULER_GAMMA = 0.5772156649015329
 
@@ -471,29 +473,13 @@ def monte_carlo(mu: float, vol: float, rf: float = 0.065, years: int = 3, paths:
     scale = math.sqrt((df - 2) / df)
     shocks = rng.standard_t(df, size=(days, paths)) * scale
     daily = mu / 252 + vol / math.sqrt(252) * shocks
-    rf_d = rf / 252
     out = {}
     for name, managed in (("unmanaged", False), ("managed", True)):
-        nav = np.ones(paths)
-        peak = np.ones(paths)
-        worst = np.zeros(paths)
-        fan = np.empty((days + 1, 3))
-        fan[0] = 1.0
-        for d in range(days):
-            if managed:
-                dd = nav / peak - 1
-                expo = np.where(dd > start, 1.0, np.where(dd >= end, 1.0 - (1.0 - floor) * (dd - start) / (end - start), crisis))
-                ret = expo * daily[d] + (1 - expo) * rf_d
-            else:
-                ret = daily[d]
-            nav = nav * (1 + ret)
-            peak = np.maximum(peak, nav)
-            worst = np.minimum(worst, nav / peak - 1)
-            fan[d + 1] = np.percentile(nav, [5, 50, 95])
+        nav, worst, fan = native.nav_paths(daily, managed, rf / 252, start, end, floor, crisis, every=6)
         cagr = nav ** (1 / years) - 1
         out[name] = {"median_cagr": float(np.median(cagr)), "dd_p95": float(np.percentile(worst, 5)),
                      "dd_p99": float(np.percentile(worst, 1)), "prob_loss": float(np.mean(nav < 1)),
-                     "fan": [[round(float(v), 5) for v in fan[i]] for i in range(0, days + 1, 6)]}
+                     "fan": [[round(v, 5) for v in row] for row in fan.tolist()]}
     out.update({"paths": paths, "days": days, "df": df})
     return out
 

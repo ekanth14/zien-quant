@@ -4,7 +4,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from statistics import mean
 import numpy as np
-from . import extra_rules, india_rules, indicator_catalog, popular_rules, research_rules, rules, research_execution as execution
+from . import (extra_rules, india_rules, indicator_catalog, popular_rules, research_rules, rules, rustcore,
+               research_execution as execution)
 from .indicators import atr, ema
 from .market import CONFIG, IST, INTERVALS, charges_inr, session
 from .validation import cpcv_splits, deflated_sharpe, probability_of_backtest_overfitting
@@ -59,14 +60,51 @@ def intraday_signals(bars, interval, opening_minutes=None, *, confirmed_volume=F
     return positions
 
 
+def missing_rules():
+    """The rules that need pandas-ta, when it is not installed."""
+    return [] if indicator_catalog.available() else EXTRA[3:]
+
+
+def own_rules(bars, interval, extra=None):
+    """Rules that only exist in Python: strategy-discovery survivors (india_terminal/discovery.py), then `extra`
+    candidates under test."""
+    found = {}
+    if interval=="1d":
+        try:
+            from .discovery import discovered_strategies
+            for key,(name,fn) in discovered_strategies().items():
+                found[key] = (name,fn(bars))
+        except Exception:
+            pass
+    return {**found,**(extra or {})}
+
+
+def _request(bars, interval, context, extra):
+    """What the Rust Lab needs besides its settings. Index bars are cut down to the fields it reads."""
+    ctx = context or {}
+    closes = lambda key: [{"t":b["t"],"c":b["c"]} for b in ctx.get(key) or ()]
+    return dict(bars=bars,step=INTERVALS[interval],missing=missing_rules(),
+                own_rules=[(key,name,list(pos)) for key,(name,pos) in own_rules(bars,interval,extra).items()],
+                context={"nifty":closes("nifty"),"sector":closes("sector"),"delivery":ctx.get("delivery") or {},
+                         "results":list(ctx.get("results") or ())})
+
+
 def signals(bars, interval, context=None, extra=None):
+    """{key: (name, 0/1 per bar)} for every rule, and the keys of the rules that are not available."""
+    if bars and rustcore.ready():
+        found = rustcore.run("signals",lambda: None,**_request(bars,interval,context,extra))
+        if found is not None:
+            return {key:(name,pos) for key,name,pos in found},missing_rules()
+    return python_signals(bars,interval,context,extra)
+
+
+def python_signals(bars, interval, context=None, extra=None):
     close, high, low = ([b[k] for b in bars] for k in ("c","h","l"))
     positions = {key:(name,fn(bars,close,high,low)) for key,name,_,_,fn in rules.STRATEGIES}
     long_form = features(bars)
-    missing = []
+    missing = missing_rules()
     for key in EXTRA:
-        if key not in EXTRA[:3] and not indicator_catalog.available():
-            missing.append(key)
+        if key in missing:
             continue
         positions[key] = (key.replace("_"," ").title(),getattr(extra_rules,"s_"+key)(long_form))
     if interval in ("5m","15m"):
@@ -91,14 +129,7 @@ def signals(bars, interval, context=None, extra=None):
     # Popular Indian retail strategies (pivots/CPR/Camarilla, Open=Low, Minervini, Weinstein, Darvas, Elder, Connors ...)
     for key,value in popular_rules.positions(bars,interval,context).items():
         positions["pp_"+key] = value
-    if interval=="1d":
-        try:                                   # strategy-discovery survivors (india_terminal/discovery.py)
-            from .discovery import discovered_strategies
-            for key,(name,fn) in discovered_strategies().items():
-                positions[key] = (name,fn(bars))
-        except Exception:
-            pass
-    positions.update(extra or {})              # candidates under test (discovery)
+    positions.update(own_rules(bars,interval,extra))
     return positions,missing
 
 
@@ -199,6 +230,7 @@ def trades(indices, opportunities, end):
 
 
 def run(bars, interval, product, *, verified=False, trials=None, catalog=False, symbol=None, extra=None, dsr_trials=None):
+    """Backtest and gate every rule. `trials` limits the timing test to a random sample, which only Python does."""
     if product not in ("CNC","MIS") or interval not in INTERVALS:
         raise ValueError("Unknown cost profile or interval")
     if product == "MIS" and interval not in ("5m","15m"):
@@ -207,7 +239,25 @@ def run(bars, interval, product, *, verified=False, trials=None, catalog=False, 
         raise ValueError(f"Need 400 closed bars. Available: {len(bars)}")
     if trials is not None and trials<1:
         raise ValueError("At least one timing trial is required")
-    positions,missing = signals(bars,interval,india_rules.context(symbol) if symbol and interval=="1d" else None,extra)
+    context = india_rules.context(symbol) if symbol and interval=="1d" else None
+    coverage_reason = ("Broker history required for promotion" if bars[-1].get("source")=="NSE historical EQ"
+                       else "Unverified corporate-action coverage")
+    found = None
+    if trials is None and rustcore.ready():
+        found = rustcore.run("lab",lambda: None,**_request(bars,interval,context,extra),product=product,
+                             unverified=None if verified else coverage_reason,dsr_trials=dsr_trials,
+                             fees=CONFIG["fees"],execution=CONFIG["research_execution"],
+                             stop_floor=CONFIG["risk"]["stop_floor"],bars_per_year=CONFIG["bars_per_year"][interval])
+    found = found or python_run(bars,interval,product,context,None if verified else coverage_reason,trials,extra,dsr_trials)
+    summary = indicator_catalog.catalog_summary(indicator_catalog.compute_catalog(features(bars)) if catalog and indicator_catalog.available() else None)
+    return {"rows":found["rows"],"pbo":found["pbo"],"splits":found["splits"],"missing":missing_rules(),
+            "timing":found["timing"],"promoted":found["promoted"],"catalog":summary,"product":product,
+            "interval":interval,"as_of":bars[-1]["t"],"source":bars[-1].get("source","supplied history")}
+
+
+def python_run(bars, interval, product, context=None, unverified=None, trials=None, extra=None, dsr_trials=None):
+    """The reference for rust/src/lab.rs; also the fallback without the Rust core."""
+    positions,missing = python_signals(bars,interval,context,extra)
     opp = opportunities(bars,interval,product,100000.)
     stressed = opportunities(bars,interval,product,100000.,stress=2)
     n,start = len(bars),252
@@ -277,21 +327,17 @@ def run(bars, interval, product, *, verified=False, trials=None, catalog=False, 
     # The unshifted path is always counted. Strict p < .05/N requires >20*N shifts.
     required = 20*(len(rows)+len(missing))+1
     available = n-split if trials is None else min(n-split,trials)
-    coverage_reason = ("Broker history required for promotion" if bars[-1].get("source")=="NSE historical EQ"
-                       else "Unverified corporate-action coverage")
     for row,sample in zip(rows,oos_samples):
         # Deflated by every candidate tried here, or by every rule discovery has ever tested (if larger).
         dp = deflated_sharpe(sample,max(len(rows)+len(missing),dsr_trials or 0),variance)["p_value"]
         row["dsr_p"] = dp
         row["reasons"] = [reason for condition,reason in (
-            (not verified,coverage_reason),(bool(missing),"Candidate library incomplete"),
+            (unverified is not None,unverified),(bool(missing),"Candidate library incomplete"),
             (row["oos_trades"]<100,"Fewer than 100 OOS trades"),(dp>=.05,"DSR p ≥ 0.05"),
             (pbo is None or pbo>=.3,"PBO ≥ 0.30"),((row["expectancy"] or 0)<=0,"Nonpositive net expectancy"),
             (row["stress_oos"]<=0,"Nonpositive OOS return at 2× slippage"),
             (available < required,"Insufficient timing shifts"),
             (row["p"] is None or row["p"]>=.05/(len(rows)+len(missing)),"Random timing gate")) if condition]
-    summary = indicator_catalog.catalog_summary(indicator_catalog.compute_catalog(features(bars)) if catalog and indicator_catalog.available() else None)
-    return {"rows":sorted(rows,key=lambda r:-r["oos"]), "pbo":pbo,"splits":len(splits),"missing":missing,
-            "timing":{"available":available,"required":required,"minimum_p":1/available},
-            "promoted":[r["key"] for r in rows if not r["reasons"]],"catalog":summary,"product":product,
-            "interval":interval,"as_of":bars[-1]["t"],"source":bars[-1].get("source","supplied history")}
+    return {"rows":sorted(rows,key=lambda r:-r["oos"]),"pbo":pbo,"splits":len(splits),
+            "promoted":[r["key"] for r in rows if not r["reasons"]],
+            "timing":{"available":available,"required":required,"minimum_p":1/available}}

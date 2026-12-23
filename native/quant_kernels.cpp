@@ -1,6 +1,6 @@
 // Zien Quant native kernels: hot loops behind a plain C ABI, loaded with ctypes.
-// The Python implementations in marketscope/native.py are the source of truth and the
-// fallback; tests/test_native_kernels.py checks parity. No allocation is returned to Python.
+// The Python implementations in india_terminal/native.py are the source of truth and the
+// fallback; india_terminal/test_native_kernels.py checks parity. No allocation is returned to Python.
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -28,9 +28,24 @@ struct Rng {
     // and matches the Python fallback exactly).
     uint64_t below(uint64_t bound) { return next() % bound; }
 };
+
+// numpy.percentile (linear) at 5, 50 and 95 percent. Reorders `v`.
+void percentiles(std::vector<double>& v, double* out) {
+    const size_t n = v.size();
+    size_t from = 0;
+    for (double q : {0.05, 0.5, 0.95}) {
+        const double at = static_cast<double>(n - 1) * q;
+        const size_t k = static_cast<size_t>(at);
+        const double t = at - static_cast<double>(k);
+        std::nth_element(v.begin() + from, v.begin() + k, v.end());
+        const double a = v[k], b = k + 1 < n ? *std::min_element(v.begin() + k + 1, v.end()) : a;
+        *out++ = t < 0.5 ? a + (b - a) * t : b - (b - a) * (1.0 - t);
+        from = k;
+    }
+}
 }  // namespace
 
-ZQ_API int zq_version() { return 3; }
+ZQ_API int zq_version() { return 4; }
 
 // Permutation test for a vote vector: shuffle votes against fixed forward returns and
 // count shuffles whose summed edge is >= real_sum.
@@ -107,6 +122,37 @@ ZQ_API void zq_trade_shuffle_mdd(const double* trades, int n, int paths, uint64_
             if (dd < mdd) mdd = dd;
         }
         out_mdd[p] = mdd;
+    }
+}
+
+// Portfolio paths from `daily` returns (one row of `paths` returns per day). A managed portfolio cuts its exposure
+// linearly from 1 to `floor` while its drawdown goes from `start` to `end`, and to `crisis` beyond; the rest earns `rf`
+// a day. Writes each path's final value and worst drawdown, and the 5th, 50th and 95th percentile value on day 0 and
+// every `every`-th day after it.
+ZQ_API void zq_nav_paths(const double* daily, int days, int paths, int managed, double rf, double start, double end,
+                         double floor, double crisis, int every, double* nav, double* worst, double* fan) {
+    if (days < 0 || paths <= 0 || every <= 0) return;
+    std::vector<double> peak(paths, 1.0), sorted(paths);
+    std::fill(nav, nav + paths, 1.0);
+    std::fill(worst, worst + paths, 0.0);
+    for (int i = 0; i < 3; ++i) *fan++ = 1.0;
+    for (int d = 1; d <= days; ++d, daily += paths) {
+        for (int p = 0; p < paths; ++p) {
+            double r = daily[p];
+            if (managed) {
+                const double dd = nav[p] / peak[p] - 1.0;
+                const double share = dd > start ? 1.0 : dd >= end ? 1.0 - (1.0 - floor) * (dd - start) / (end - start) : crisis;
+                r = share * r + (1.0 - share) * rf;
+            }
+            nav[p] *= 1.0 + r;
+            peak[p] = std::max(peak[p], nav[p]);
+            worst[p] = std::min(worst[p], nav[p] / peak[p] - 1.0);
+        }
+        if (d % every == 0) {
+            std::copy(nav, nav + paths, sorted.begin());
+            percentiles(sorted, fan);
+            fan += 3;
+        }
     }
 }
 

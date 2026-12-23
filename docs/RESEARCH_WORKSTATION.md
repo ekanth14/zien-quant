@@ -59,8 +59,8 @@ python scripts/build_native.py
 
 It uses MSVC on Windows (found automatically) and g++/clang++ elsewhere. Without a build, or when Windows blocks the DLL, the app falls back to Python. Set `ZIEN_NATIVE=0` to force the fallback.
 
-**OCaml (`ocaml/risk_gate/risk_gate.ml`)** is an independent, strongly typed copy of the trade gate. It uses only the standard library.
-Python runs it on every plan and shows *agree*, *disagree* or *not built*. It has no authority over anything; its job is to catch mistakes in either copy.
+**OCaml (`ocaml/risk_gate/risk_gate.ml`)** is an independent second risk gate. It uses only the standard library.
+When Rust has approved and sized a paper order, OCaml tests the limits again before anything is written. It can block the order (`OCAML_GATE`), never approve one or change its size. The journal notes *agree*, *blocked* or *unavailable* with each decision; when it is not built, Rust's decision stands. Before that, Rust itself tests the finished order once more in whole numbers (`rust/src/limits.rs`, vetoes `LIMIT_...`); `rattle/README.md` says how that file is to be proved. It still evaluates the older trade plans too.
 
 ```bash
 cd ocaml/risk_gate && ocamlopt -o risk_gate risk_gate.ml

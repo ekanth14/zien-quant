@@ -1,4 +1,5 @@
-"""Independent paper wallets for weekly SIP and grid cycles on broker quotes."""
+"""Independent paper wallets for weekly SIP and grid cycles on broker quotes. Rust (rust/src/wallets.rs) runs them; the
+`python_...` functions are the reference and the fallback."""
 from datetime import datetime
 import json
 import math
@@ -11,6 +12,19 @@ def schema(db):
 
 
 def create(ledger,symbol,kind,budget,step,now,liquid):
+    return ledger._core("create_bot",lambda: python_create(ledger,symbol,kind,budget,step,now,liquid),now,
+                        symbol=symbol,kind=kind,budget=budget,step=step,liquid=bool(liquid))
+
+
+def snapshot(ledger):
+    return ledger._core("bots",lambda: python_snapshot(ledger))
+
+
+def advance(ledger,bot_id,price,stamp,now):
+    return ledger._core("advance_bot",lambda: python_advance(ledger,bot_id,price,stamp,now),now,id=bot_id,price=price,stamp=stamp)
+
+
+def python_create(ledger,symbol,kind,budget,step,now,liquid):
     if kind not in ("SIP","GRID") or not 1000<=budget<=CONFIG["risk"]["initial_nav"] or not .002<=step<=.15:
         raise ValueError("Invalid bot type, capital or grid spacing")
     if kind=="GRID" and not liquid:
@@ -26,7 +40,7 @@ def create(ledger,symbol,kind,budget,step,now,liquid):
     return key
 
 
-def snapshot(ledger):
+def python_snapshot(ledger):
     with ledger.tx() as db:
         schema(db)
         rows = db.execute("SELECT r.*,w.data FROM robots r JOIN bot_wallets w ON w.id=r.id").fetchall()
@@ -43,7 +57,7 @@ def snapshot(ledger):
     return result
 
 
-def advance(ledger,bot_id,price,stamp,now):
+def python_advance(ledger,bot_id,price,stamp,now):
     if not math.isfinite(price) or price<=0 or not 0<=now.timestamp()-stamp<=30 or session(now)["status"]!="Open":
         return
     with ledger.tx() as db:

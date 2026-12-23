@@ -1,0 +1,18 @@
+-- The arithmetic behind `allowed`: a limit that was rounded down still gives the promise, which is not rounded.
+-- AnTT alone can check this file, without the Rattle compiler.
+from Prim use omega
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
+from native.Nat use mul-le-mul
+
+pub within : (amount whole part : ℕ) → amount ≤ whole * part / 1000000000000 + 10000000
+    → amount * 1000000000000 ≤ whole * part + 10000000 * 1000000000000
+within amount whole part h = omega
+
+pub at_least : (amount whole part : ℕ) → whole * part / 1000000000000 ≤ amount
+    → whole * part < (amount + 1) * 1000000000000
+at_least amount whole part h = omega
+
+-- Two numbers of 64 bits: their product, and one more such number on top, fit in 128 bits. So `allowed` cannot panic.
+pub fits : (a b c : ℕ) → a ≤ 18446744073709551615 → b ≤ 18446744073709551615 → c ≤ 18446744073709551615
+    → a * b + c < 340282366920938463463374607431768211456
+fits a b c p q r = omega (mul-le-mul p q)

@@ -100,19 +100,17 @@ def candles(symbol, interval, runtime=RUNTIME, *, now=None, actions=(), limit=40
     return valid
 
 
-def directory(runtime=RUNTIME):
+def directory(runtime=RUNTIME, now=None):
     rows = instruments(runtime)
     path = runtime / "candles.db"
     if not path.exists():
         return rows
+    today = (now or datetime.now(IST)).replace(hour=0,minute=0,second=0,microsecond=0).timestamp()
     with readonly(path) as db:
-        # One indexed scan, including instruments with missing history in the result.
-        daily = db.execute("SELECT symbol,ts,o,h,l,c,v,source FROM candles WHERE timeframe=1440 AND ts<? ORDER BY symbol,ts DESC",
-                           (datetime.now(IST).replace(hour=0,minute=0,second=0,microsecond=0).timestamp(),))
-        stats = defaultdict(list)
-        for r in daily:
-            if len(stats[r["symbol"]]) < 252:
-                stats[r["symbol"]].append(r)
+        # One indexed read per symbol of the 252 bars used below. Instruments with missing history stay in the result.
+        stats = {symbol:db.execute("SELECT ts,h,l,c,v,source FROM candles WHERE symbol=? AND timeframe=1440 AND ts<? "
+                                   "ORDER BY ts DESC LIMIT 252",(symbol,today)).fetchall()
+                 for symbol in {item["symbol"] for item in rows}}
     for item in rows:
         history = stats[item["symbol"]]
         if history:

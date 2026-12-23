@@ -26,11 +26,13 @@ PAYLOAD = [
     ("india_terminal", "india_terminal"),
     ("config/india.json", "config/india.json"),
     ("native/quant_kernels.cpp", "native/quant_kernels.cpp"),
+    ("rust", "rust"),
     ("ocaml/risk_gate/risk_gate.ml", "ocaml/risk_gate/risk_gate.ml"),
     ("ocaml/risk_gate/dune", "ocaml/risk_gate/dune"),
     ("ocaml/risk_gate/dune-project", "ocaml/risk_gate/dune-project"),
     ("scripts/connect_fyers.py", "scripts/connect_fyers.py"),
     ("scripts/build_native.py", "scripts/build_native.py"),
+    ("scripts/build_rust.py", "scripts/build_rust.py"),
     ("installer/macos/zillers.sh", "mac/zillers.sh"),
     ("installer/macos/setup_wizard.py", "mac/setup_wizard.py"),
     ("installer/macos/pull_progress.py", "mac/pull_progress.py"),
@@ -38,9 +40,9 @@ PAYLOAD = [
 ]
 DOCS = ["ZILLERS_INDIA_LEAN.md", "ZILLERS_INDIA_TELEGRAM.md", "ZILLERS_INDIA_QANAT.md", "ZILLERS_INDIA_QUANT.md", "INDIA_ALGOS_RESEARCH.md",
         "ZILLERS_INDIA_DATA_PROVIDERS.md"]
-SKIP_DIR = {"__pycache__", "build", "_build", ".pytest_cache"}
+SKIP_DIR = {"__pycache__", "build", "_build", "target", ".pytest_cache"}
 SKIP_FILE = re.compile(r"(^test_.*\.py$|^tests\.py$|\.pyc$|\.(dll|so|dylib|exe|o|cmi|cmx)$|^\.env)")
-TEXT = {".py", ".sh", ".command", ".ml", ".md", ".txt", ".json", ".js", ".css", ".html", ".cs", ".csproj", ""}
+TEXT = {".py", ".sh", ".command", ".ml", ".rs", ".toml", ".lock", ".md", ".txt", ".json", ".js", ".css", ".html", ".cs", ".csproj", ""}
 EXECUTABLE = {".sh", ".command"}
 # Anything that looks like a live credential stops the build.
 SECRET = re.compile(rb"(FYERS_ACCESS_TOKEN=\S{20,}|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}|\d{8,10}:AA[A-Za-z0-9_-]{30,})")

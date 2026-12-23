@@ -8,7 +8,7 @@ import os
 import time
 from uuid import uuid4
 from . import controls as observations
-from . import india_rules, indicators, lab, models, paperbots, scanner, service
+from . import india_rules, indicators, lab, models, paperbots, rustcore, scanner, service
 from .ledger import Ledger
 from .market import CONFIG, IST, session
 
@@ -67,7 +67,7 @@ class Fleet:
     async def rotate(self,e):
         now = self.clock()
         minute = now.hour*60+now.minute
-        if not 560<=minute<=870 or self.ledger.report()["positions"]:
+        if not 560<=minute<=870 or self.ledger.positions():
             return
         slot = (now.date(),(minute-560)//75)
         if slot == self.last_scan:
@@ -103,7 +103,7 @@ class Fleet:
             return
         self.last_poll = now.timestamp()
         bots = paperbots.snapshot(self.ledger)
-        open_positions = self.ledger.report()["positions"]
+        open_positions = self.ledger.positions()
         symbols = {r["symbol"]:r for r in self.selected}
         for p in open_positions:
             symbols.setdefault(p["symbol"],p)
@@ -158,23 +158,17 @@ class Fleet:
     async def signal(self,e,strategy,confidence):
         await self.bus.send(Event("Signal",e.symbol,{**e.values,"strategy":strategy,"confidence":confidence}))
 
+    async def price_signal(self,e,rule,python):
+        bars,imbalance = e.values["bars"],e.values["depth"].get("imbalance") or 0
+        confidence = rustcore.run("fleet_signal",lambda: python(bars,imbalance),rule=rule,bars=bars,imbalance=imbalance)
+        if confidence:
+            await self.signal(e,rule,confidence)
+
     async def analyst(self,e):
-        close = [b["c"] for b in e.values["bars"]]
-        if len(close)<22:
-            return
-        a,b = indicators.ema(close,9),indicators.ema(close,21)
-        if a[-1]>b[-1] and close[-1]>=a[-1]:
-            await self.signal(e,"EMA 9/21",.75 if a[-2]<=b[-2] else .65)
+        await self.price_signal(e,"EMA 9/21",trend)
 
     async def quant(self,e):
-        bars = e.values["bars"]
-        if len(bars)<50:
-            return
-        def gk(b):
-            return max(0,.5*math.log(b["h"]/b["l"])**2-(2*math.log(2)-1)*math.log(b["c"]/b["o"])**2)
-        previous = [gk(b) for b in bars[-50:-1]]
-        if sum(previous)>0 and sum(previous[-10:])/10 < .7**2*sum(previous)/len(previous) and bars[-1]["c"]>max(b["h"] for b in bars[-21:-1]) and (e.values["depth"].get("imbalance") or 0)>0:
-            await self.signal(e,"Volatility breakout",.8)
+        await self.price_signal(e,"Volatility breakout",breakout)
 
     async def promoted(self,e):
         promotions = service.read("promoted_strategies.json",{})
@@ -220,22 +214,10 @@ class Fleet:
         bars,row = e.values["bars"],e.values["row"]
         product = e.values.get("product") or ("CNC" if row["tier"]=="TREND" else "MIS")
         price = e.values["depth"]["ask"]
-        sized = e.values.get("bracket_bars") or bars          # daily strategies: daily ATR brackets, as in the Lab
-        stop,target = lab.brackets(sized[-1]["c"],indicators.atr(sized)[-1],product)
-        risk = scanner.flow(bars)
-        now = self.clock()
-        expiry = now
-        if product=="CNC":
-            days = 0
-            while days<5 and (expiry-now).days<30:
-                expiry += timedelta(days=1)
-                days += int(bool(session(expiry)["open"]))
-        else:
-            hour,minute = map(int,CONFIG["calendar"]["mis_flat"].split(":"))
-            expiry = now.replace(hour=hour,minute=minute,second=0,microsecond=0)
-        intent = dict(symbol=e.symbol,entry=price,stop=price*(1-stop),target=price*(1+target),
-                      product=product,expires=expiry.isoformat(),tier=row["tier"],strategy=e.values["strategy"],
-                      confidence=e.values["confidence"],features=risk,bar_time=bars[-1]["t"])
+        plan = bracket_plan(product,price,bars,e.values.get("bracket_bars"),self.clock())
+        intent = dict(symbol=e.symbol,entry=price,stop=plan["stop"],target=plan["target"],
+                      product=product,expires=plan["expires"],tier=row["tier"],strategy=e.values["strategy"],
+                      confidence=e.values["confidence"],features=plan["features"],bar_time=bars[-1]["t"])
         await self.bus.send(Event("TradeIntent",e.symbol,{**e.values,"proposal":intent}))
 
     async def debate(self,e):
@@ -257,12 +239,55 @@ class Fleet:
         reasons = list(row["reasons"])
         if not valid_price or controls.get("surveillance") is not False or controls.get("circuit_locked") is not False:
             reasons.append("RECHECK_MARKET")
-        held = [x["symbol"] for x in self.ledger.report()["positions"]]
+        held = [x["symbol"] for x in self.ledger.positions()]
         market = {**depth,"fresh":fresh,"exclusions":reasons,"halted":await asyncio.to_thread(self.broker.halted),"sector":row["sector"],
                   "max_correlation":observations.max_correlation(e.symbol,held),
                   "multiplier":p["features"]["multiplier"]*vix_multiplier(snap.get("regime",{}).get("vix")),"adv":math.exp(row["log_turnover"])}
-        result = self.ledger.entry(p,e.values["decision"],market,now)
+        result = await asyncio.to_thread(self.ledger.entry,p,e.values["decision"],market,now)
         await self.bus.send(Event("DecisionAudit",e.symbol,{"decision":result}))
+
+
+def trend(bars,_imbalance):
+    """Confidence that the EMA 9 leads the EMA 21 with the price above it, or None."""
+    close = [b["c"] for b in bars]
+    if len(close)<22:
+        return None
+    a,b = indicators.ema(close,9),indicators.ema(close,21)
+    if a[-1]>b[-1] and close[-1]>=a[-1]:
+        return .75 if a[-2]<=b[-2] else .65
+
+
+def breakout(bars,imbalance):
+    """Confidence in a close above the last 20 highs after ten quiet bars, with more buyers than sellers; or None."""
+    if len(bars)<50:
+        return None
+    def gk(b):
+        return max(0,.5*math.log(b["h"]/b["l"])**2-(2*math.log(2)-1)*math.log(b["c"]/b["o"])**2)
+    previous = [gk(b) for b in bars[-50:-1]]
+    if sum(previous)>0 and sum(previous[-10:])/10 < .7**2*sum(previous)/len(previous) and bars[-1]["c"]>max(b["h"] for b in bars[-21:-1]) and imbalance>0:
+        return .8
+
+
+def bracket_plan(product,price,bars,sized,now):
+    """Stop, target, expiry and flow risk of a proposal. Daily strategies bring daily bars (`sized`) for the bracket, as in
+    the Lab."""
+    return rustcore.run("proposal",lambda: python_bracket_plan(product,price,bars,sized,now),product=product,price=price,
+                        bars=bars,sized=sized or None,at=now.isoformat(),stop_floor=CONFIG["risk"]["stop_floor"])
+
+
+def python_bracket_plan(product,price,bars,sized,now):
+    sized = sized or bars
+    stop,target = lab.brackets(sized[-1]["c"],indicators.atr(sized)[-1],product)
+    expiry = now
+    if product=="CNC":
+        days = 0
+        while days<5 and (expiry-now).days<30:
+            expiry += timedelta(days=1)
+            days += int(bool(session(expiry)["open"]))
+    else:
+        hour,minute = map(int,CONFIG["calendar"]["mis_flat"].split(":"))
+        expiry = now.replace(hour=hour,minute=minute,second=0,microsecond=0)
+    return {"stop":price*(1-stop),"target":price*(1+target),"expires":expiry.isoformat(),"features":scanner.flow(bars)}
 
 
 def vix_multiplier(vix):
@@ -324,17 +349,17 @@ async def manual_buy(fleet,cmd):
     reasons = [r for r in row["reasons"] if r not in MANUAL_POLICY_REASONS]
     if controls.get("surveillance") is not False or controls.get("circuit_locked") is not False:
         reasons.append("RECHECK_MARKET")
-    held = [x["symbol"] for x in fleet.ledger.report()["positions"]]
+    held = [x["symbol"] for x in fleet.ledger.positions()]
     market = {**depth,"fresh":snap.get("session_date")==now.date().isoformat(),"exclusions":reasons,
               "halted":await asyncio.to_thread(fleet.broker.halted),"sector":row.get("sector"),
               "max_correlation":observations.max_correlation(symbol,held),
               "multiplier":vix_multiplier(snap.get("regime",{}).get("vix")),"adv":math.exp(row.get("log_turnover") or 0)}
     decision = {"verdict":"APPROVE","conviction":10,"manual":True,"actor":cmd["actor"],
                 "bull":"Manual operator order","bear":"","risk":"Manual: LLM debate skipped by the operator"}
-    result = fleet.ledger.entry(proposal,decision,market,now)
+    result = await asyncio.to_thread(fleet.ledger.entry,proposal,decision,market,now)
     if result!="APPROVED":
         return "Risk limits refused the order: "+result
-    pos = next(x for x in fleet.ledger.report()["positions"] if x["symbol"]==symbol)
+    pos = next(x for x in fleet.ledger.positions() if x["symbol"]==symbol)
     return f"Bought {pos['qty']} {symbol} @ {price:.2f} ({product}, paper)"
 
 

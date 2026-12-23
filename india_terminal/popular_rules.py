@@ -196,6 +196,8 @@ def renko_trend(bars):
             continue
         if level is None:
             level, brick = close[i], a[i]                        # brick size fixed at the first ATR (classic Renko)
+            if brick <= 0:                                       # no range yet: a brick of zero height never ends
+                level = None
             continue
         while close[i] >= level + brick:
             level += brick

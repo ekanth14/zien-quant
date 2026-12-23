@@ -1,9 +1,9 @@
-"""Pre-trade risk gate for long-only trade plans, with an OCaml shadow.
+"""The OCaml second opinion on paper orders and trade plans (ocaml/risk_gate).
 
-``evaluate`` is the authority. ``shadow`` runs the independent OCaml
-implementation (ocaml/risk_gate) on the same plan when it has been built and
-reports whether both agree. Neither places orders; the workspace is research
-and paper simulation only.
+``check_order`` tests a paper order that the Rust gate has approved and sized. It
+can block the order, never approve one or change its size. ``evaluate`` and
+``shadow`` are the older gate for long-only trade plans: Python decides, and
+``shadow`` reports whether OCaml agrees. Research and paper simulation only.
 """
 from __future__ import annotations
 
@@ -136,15 +136,41 @@ def command(exe: Path) -> List[str]:
     return [str(exe)]
 
 
-def run_ocaml(plans: Sequence[Dict[str, Any]], timeout: float = 15.0) -> Optional[List[Dict[str, Any]]]:
-    exe = binary()
-    if not exe:
-        return None
-    proc = subprocess.run(command(exe), input="\n".join(encode(p) for p in plans) + "\n",
-                          capture_output=True, text=True, timeout=timeout)
+def ask(exe: Path, lines: Sequence[str], timeout: float) -> List[str]:
+    proc = subprocess.run(command(exe), input="\n".join(lines) + "\n", capture_output=True, text=True, timeout=timeout)
     if proc.returncode != 0:
         raise RuntimeError(proc.stderr.strip()[:200] or f"exit {proc.returncode}")
-    return [parse_output(line) for line in proc.stdout.splitlines() if line.strip()]
+    return [line for line in proc.stdout.splitlines() if line.strip()]
+
+
+def run_ocaml(plans: Sequence[Dict[str, Any]], timeout: float = 15.0) -> Optional[List[Dict[str, Any]]]:
+    exe = binary()
+    return [parse_output(line) for line in ask(exe, [encode(p) for p in plans], timeout)] if exe else None
+
+
+ORDER_KEYS = ("entry", "stop", "target", "qty", "nav", "cash", "adv", "open")
+LIMIT_KEYS = ("risk_fraction", "position_cap", "participation", "open_cap", "stop_floor")
+
+
+def check_orders(orders: Sequence[Dict[str, Any]], limits: Dict[str, Any], timeout: float = 5.0) -> List[Dict[str, Any]]:
+    """One {"status", "qty", "detail"} for each approved order: "agree", "blocked" (detail: the broken limits), or
+    "unavailable" when OCaml gave no answer. Only "blocked" stops an order."""
+    def line(order: Dict[str, Any]) -> str:
+        values = [(k, order[k]) for k in ORDER_KEYS] + [(k, limits[k]) for k in LIMIT_KEYS]
+        return "order " + " ".join(f"{k}={float(v)!r}" for k, v in values)
+
+    def verdict(order: Dict[str, Any], text: str) -> Dict[str, Any]:
+        status = {"verdict=ALLOW": "agree", "verdict=BLOCK": "blocked"}.get(text.split(" ")[0], "unavailable")
+        return {"status": status, "qty": order["qty"], "detail": text.split("reasons=")[-1][:120]}
+
+    try:
+        exe = binary()
+        answers = ask(exe, [line(o) for o in orders], timeout) if exe else ["not built"] * len(orders)
+        if len(answers) != len(orders):
+            raise RuntimeError("answers are missing")
+    except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
+        answers = [str(exc) or type(exc).__name__] * len(orders)
+    return [verdict(order, text) for order, text in zip(orders, answers)]
 
 
 def compare(py: Dict[str, Any], ml: Dict[str, Any]) -> List[str]:

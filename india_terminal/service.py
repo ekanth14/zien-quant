@@ -7,7 +7,7 @@ import os
 import threading
 import time
 from pathlib import Path
-from . import data, decision, indicators, scanner
+from . import data, decision, indicators, rustcore, scanner
 from .market import CONFIG, INTERVALS, IST, RUNTIME, effective_actions, session
 
 LOCK = threading.RLock()
@@ -36,12 +36,12 @@ def write(name,value):
             temp.unlink(missing_ok=True)
 
 
-def records(symbol,interval,limit=4000,db=None):
+def records(symbol,interval,limit=4000,db=None,now=None):
     if interval=="30s":                                   # chart-only: live bars built by the chart feed worker
         from . import chartfeed
         return chartfeed.read30(symbol)[-limit:]
     actions = read("corporate_actions.json",{}).get(symbol,{})
-    return data.candles(symbol,interval,actions=actions.get("events",[]),limit=limit,db=db)
+    return data.candles(symbol,interval,now=now,actions=actions.get("events",[]),limit=limit,db=db)
 
 
 def desk(symbol,interval):
@@ -84,7 +84,12 @@ def markets():
 
 @lru_cache(maxsize=1)
 def _directory(bucket):
-    rows = data.directory()
+    return rustcore.run("markets",python_markets)
+
+
+def python_markets(now=None):
+    """The reference for rust/src/listing.rs, and the fallback. scripts/check_rust_core.py compares them."""
+    rows = data.directory(now=now)
     controls = read("controls.json",{})
     exchange = read("exchange.json",{})
     snap = controls.get("symbols",{}) if controls.get("session_date","") >= exchange.get("session_date","") else {}
@@ -114,26 +119,32 @@ def scan():
 
 @lru_cache(maxsize=1)
 def _scan(bucket):
-    now = datetime.now(IST)
+    result = rustcore.run("scan",python_scan)
+    result.setdefault("picks",[r for r in result["rows"] if not r["reasons"]][:5])
+    _LAST_SCAN.update(value=result,at=time.time())
+    return result
+
+
+def python_scan(now=None):
+    """The reference for rust/src/scan.rs, and the fallback."""
+    items = python_markets(now) if now else markets()
+    now = now or datetime.now(IST)
     snap = read("controls.json",{})
     expected = scanner.last_close_date(now)
     day = now.date() if session(now)["status"]=="Open" else expected
     regime = snap.get("regime",{}) if day and snap.get("session_date")==day.isoformat() else {}
     rows = []
-    items = markets()
     if any(r.get("universe_rank") for r in items):     # scan the top-N universe once it exists
         items = [r for r in items if r.get("universe_rank")]
     path = RUNTIME/"candles.db"
     with (data.readonly(path) if path.exists() else _nullctx()) as db:
         for item in items:
             # Only instruments with an observed daily close can produce daily factors.
-            daily = records(item["symbol"],"1d",limit=260,db=db)[-252:] if item.get("as_of") and db else []
+            daily = records(item["symbol"],"1d",limit=260,db=db,now=now)[-252:] if item.get("as_of") and db else []
             micro = {**snap.get("symbols",{}).get(item["symbol"],{}),"session_date":snap.get("session_date")}
-            intra = records(item["symbol"],"15m",limit=60,db=db)[-60:] if daily and day and datetime.fromtimestamp(daily[-1]["t"],IST).date()==expected else []
+            intra = records(item["symbol"],"15m",limit=60,db=db,now=now)[-60:] if daily and day and datetime.fromtimestamp(daily[-1]["t"],IST).date()==expected else []
             rows.append(scanner.factors(item,daily,micro,regime.get("nifty_return_63"),now,intra))
-    result = scanner.rank(rows,regime)
-    _LAST_SCAN.update(value=result,at=time.time())
-    return result
+    return scanner.rank(rows,regime)
 
 
 _LAST_SCAN = {"value":None,"at":0.0}
@@ -263,9 +274,9 @@ def _yahoo_quotes(symbols):
     key = tuple(sorted(symbols))
     if _live_cache["key"] == key and time.time() - _live_cache["at"] < 20:
         return _live_cache["quotes"]
-    from .providers.yahoo import Yahoo
+    from . import providers
     try:
-        got = Yahoo().quotes(["NSE:" + s + "-EQ" for s in symbols])
+        got = providers.yahoo().quotes(["NSE:" + s + "-EQ" for s in symbols])
         quotes = {k[4:-3]: {**v, "source": "Yahoo · may be delayed", "delayed": True} for k, v in got.items()}
     except Exception:
         quotes = {}

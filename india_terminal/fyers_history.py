@@ -173,7 +173,6 @@ class FyersHistoryProvider:
         }
 
     def _request_chunk(self, symbol: str, resolution: str, start: date, end: date) -> list[dict[str, Any]]:
-        app_id, access_token = self._credentials()
         from_dt = datetime.combine(start, day_time.min, IST)
         to_dt = datetime.combine(end, day_time.max, IST)
         if resolution != "D" and end == datetime.now(IST).date():
@@ -181,12 +180,16 @@ class FyersHistoryProvider:
             to_dt = min(to_dt, datetime.now(IST) - timedelta(minutes=interval))
         if to_dt < from_dt:
             return []
+        return self._fetch(symbol, resolution, int(from_dt.timestamp()), int(to_dt.timestamp()))
+
+    def _fetch(self, symbol: str, resolution: str, start: int, end: int) -> list[dict[str, Any]]:
+        app_id, access_token = self._credentials()
         params = urllib.parse.urlencode({
             "symbol": symbol,
             "resolution": resolution,
             "date_format": "0",
-            "range_from": str(int(from_dt.timestamp())),
-            "range_to": str(int(to_dt.timestamp())),
+            "range_from": str(start),
+            "range_to": str(end),
             "cont_flag": "1",
         })
         request = urllib.request.Request(

@@ -77,6 +77,7 @@ research/**/.study-venv/
 
 # Native build outputs
 native/build/
+rust/target/
 ocaml/risk_gate/_build/
 ocaml/risk_gate/risk_gate
 ocaml/risk_gate/risk_gate.exe

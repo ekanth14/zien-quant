@@ -17,6 +17,7 @@ import html
 import json
 import os
 import re
+import sys
 import time
 import urllib.error
 import urllib.parse
@@ -24,7 +25,7 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
-from . import service
+from . import rustcore, service
 from .env_loader import load_dotenv
 from .ledger import Ledger
 from .market import CONFIG, IST, ROOT, RUNTIME, session
@@ -171,7 +172,7 @@ class Bot:
                 f"Win rate {win} · charges paid {rupees(r['charges'])}")
 
     def positions_text(self):
-        pos = self.ledger.report()["positions"]
+        pos = self.ledger.positions()
         if not pos:
             return "No open paper positions."
         lines = ["<b>Open paper positions</b>"]
@@ -258,7 +259,7 @@ class Bot:
             text = None
             if e["kind"] == "Fill" and detail.get("side") == "BUY":
                 # Open position, or (if it already closed between two polls) the closed trade it became.
-                pos = next((p for p in self.ledger.report()["positions"] if p["symbol"] == e["symbol"]), None) \
+                pos = next((p for p in self.ledger.positions() if p["symbol"] == e["symbol"]), None) \
                     or self._closed_trade(e["symbol"]) or {}
                 text = (f"🟢 <b>BUY {esc(e['symbol'])}</b> (paper) · {detail.get('qty')} @ {rupees(detail.get('price'))}\n"
                         f"Stop {rupees(pos.get('stop'))} · target {rupees(pos.get('target'))} · {esc(pos.get('strategy', ''))} · {esc(detail.get('product'))}")
@@ -361,20 +362,48 @@ class Bot:
             self.handle(u)
         return len(updates)
 
+    def one_pass(self):
+        """How many commands, alerts, warnings and daily messages there were."""
+        return [self.poll(), self.alerts(), self.health(), self.scheduled()]
+
     def run_forever(self):
         self.send("🤖 ZILLERS India bot online. /help for commands. Paper trading research only.")
         while True:
             try:
-                self.poll()
-                self.alerts()
-                self.health()
-                self.scheduled()
+                self.one_pass()
             except TelegramError as exc:
                 print(exc, flush=True)
                 self.sleep(15)
             except Exception as exc:                        # keep running; log the type only
                 print("bot loop:", type(exc).__name__, str(exc)[:200], flush=True)
                 self.sleep(10)
+
+
+class CoreBot(Bot):
+    """The bot with its passes made by the Rust core (rust/src/telegram.rs). Python makes one when the core fails."""
+
+    OPTIONS = {}                                                # tests let pauses pass at once: {"waiting": 0}
+
+    @staticmethod
+    def ready():
+        return sys.platform == "win32" and rustcore.direct()
+
+    def _ask(self, op, python, **fields):
+        reply = rustcore.run("telegram", lambda: {"value": python()}, op=op, group=self.group, admins=sorted(self.admins),
+                             state=str(self.state_path), **fields, **self.OPTIONS)
+        if "failed" in reply:
+            raise TelegramError(reply["failed"])
+        return reply["value"]
+
+    def send(self, text):
+        self._ask("say", lambda: super(CoreBot, self).send(text), text=text)
+
+    def one_pass(self):
+        def python():
+            self.state = self._load()                           # the core may have done part of the pass
+            return Bot.one_pass(self)
+        ledger = {"path": os.path.abspath(self.ledger.path), "risk": CONFIG["risk"], "tax": CONFIG["tax"], "fees": CONFIG["fees"]}
+        return self._ask("pass", python, ledger=ledger, token_expiry=self.token_expiry())
 
 
 def _write_env(updates, path=ROOT / ".env"):
@@ -435,8 +464,9 @@ def main(argv):
         return
     if cfg["group"] is None or not cfg["admins"]:
         raise SystemExit("Run  python -m india_terminal telegram --setup  first (links the group and the admin).")
+    bot = (CoreBot if CoreBot.ready() else Bot)(api, cfg["group"], cfg["admins"])
     if "--test" in argv:
-        Bot(api, cfg["group"], cfg["admins"]).send("✅ Test message from ZILLERS India. /help for commands.")
+        bot.send("✅ Test message from ZILLERS India. /help for commands.")
         print("Test message sent.")
         return
-    Bot(api, cfg["group"], cfg["admins"]).run_forever()
+    bot.run_forever()

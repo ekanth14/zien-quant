@@ -1,9 +1,16 @@
 """Swing Lab study (page /swing). Run: python -m unittest india_terminal.test_swing_lab"""
 import json
 import math
+import os
 import random
+import sqlite3
+import subprocess
+import sys
+import tempfile
 import unittest
+from contextlib import closing
 from datetime import date, datetime, timedelta
+from pathlib import Path
 from unittest import mock
 
 import numpy as np
@@ -258,6 +265,36 @@ class Study(unittest.TestCase):
         self.assertEqual(set(out["radar"]), {"forming", "signals", "open", "recent"})
         self.assertEqual(out["list"], list(S.RULES))
         json.dumps(clean(out), allow_nan=False)
+
+    def test_worker_gives_the_same_study_on_one_and_on_several_processes(self):
+        names = [f"S{k}" for k in range(S.CHUNK + 5)]                          # two slices
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            jobs = []
+            for n in ("1", "3"):
+                home = Path(tmp) / n
+                (home / "india").mkdir(parents=True)
+                (home / "india" / "universe.json").write_text(json.dumps(
+                    {"symbols": [{"symbol": s, "rank": k + 1, "median_turnover": 5e8} for k, s in enumerate(names)]}), encoding="utf8")
+                with closing(sqlite3.connect(home / "candles.db")) as db, db:
+                    db.execute("CREATE TABLE candles (symbol TEXT, timeframe INTEGER, ts INTEGER, o REAL, h REAL, l REAL, c REAL, "
+                               "v REAL, source TEXT, PRIMARY KEY (symbol, timeframe, ts))")
+                    for k, s in enumerate(names + [S.NIFTY]):
+                        size = 100 if k == 3 else 300                          # one stock is too short to test
+                        db.executemany("INSERT INTO candles VALUES (?,1440,?,?,?,?,?,?,'FYERS')",
+                                       [(s, *(b[x] for x in "tohlcv")) for b in make(walk_closes(size, 50 + k, drift=0.0008), spread=0.012)])
+                jobs.append((home, subprocess.Popen([sys.executable, "-m", "india_terminal.swing_lab"], cwd=S.ROOT, stdin=subprocess.DEVNULL,
+                                                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                                                    env={**os.environ, "INDIA_RUNTIME": str(home), "INDIA_SWING_WORKERS": n})))
+            out = []
+            for home, proc in jobs:
+                err = proc.communicate(timeout=120)[1]
+                self.assertEqual(proc.returncode, 0, err.decode(errors="replace"))
+                doc = json.loads((home / "india" / S.RESULT).read_text(encoding="utf8"))
+                out.append({k: v for k, v in doc.items() if k not in ("built", "seconds")})
+                self.assertFalse(json.loads((home / "india" / S.STATUS).read_text(encoding="utf8"))["running"])
+        self.assertEqual((out[0]["stocks"], out[0]["universe"]), (S.CHUNK + 4, S.CHUNK + 5))
+        self.assertGreater(out[0]["trades"], 1000)
+        self.assertEqual(out[0], out[1])
 
     def test_trades_for_one_stock(self):
         bars = make(walk_closes(400, 21, drift=0.0008), spread=0.012)

@@ -33,13 +33,16 @@ import subprocess
 import sys
 import threading
 import time
+from concurrent.futures import ProcessPoolExecutor
+from contextlib import nullcontext
 from datetime import date, datetime
+from itertools import repeat
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
 
-from . import data, service
+from . import data, rustcore, service
 from .market import IST, ROOT, RUNTIME, charges_inr
 
 NIFTY = "NSE:NIFTY50-INDEX"
@@ -468,7 +471,7 @@ def universe(limit: int = 2000) -> List[dict]:
     return service.read("universe.json", {}).get("symbols", [])[:limit]
 
 
-def load_bars(symbols: Sequence[str], limit: int = 1500) -> Dict[str, List[dict]]:
+def load_bars(symbols: Sequence[str], limit: int = 1500, now: Optional[datetime] = None) -> Dict[str, List[dict]]:
     path = RUNTIME / "candles.db"
     if not path.exists():
         return {}
@@ -476,14 +479,14 @@ def load_bars(symbols: Sequence[str], limit: int = 1500) -> Dict[str, List[dict]
     out = {}
     with data.readonly(path) as db:
         for s in symbols:
-            b = data.candles(s, "1d", actions=actions.get(s, {}).get("events", []), limit=limit, db=db)
+            b = data.candles(s, "1d", now=now, actions=actions.get(s, {}).get("events", []), limit=limit, db=db)
             if b:
                 out[s] = b
     return out
 
 
-def ew_index(bars: Dict[str, List[dict]]) -> Tuple[List[date], List[float]]:
-    """Equal-weight universe: each session the mean daily return of the stocks that traded (moves over 35% left out)."""
+def day_returns(bars: Dict[str, List[dict]]) -> Dict[date, List[float]]:
+    """Every stock's daily return, grouped by session (moves over 35% left out)."""
     rets: Dict[date, List[float]] = {}
     for s, b in bars.items():
         if s == NIFTY:
@@ -492,6 +495,11 @@ def ew_index(bars: Dict[str, List[dict]]) -> Tuple[List[date], List[float]]:
             r = b[k]["c"] / b[k - 1]["c"] - 1
             if abs(r) * 100 <= BAD_MOVE:
                 rets.setdefault(datetime.fromtimestamp(b[k]["t"], IST).date(), []).append(r)
+    return rets
+
+
+def ew_index(rets: Dict[date, List[float]]) -> Tuple[List[date], List[float]]:
+    """Equal-weight universe: each session the mean daily return of the stocks that traded."""
     days = sorted(d for d, v in rets.items() if len(v) >= 5)
     level, out = 1.0, []
     for d in days:
@@ -505,52 +513,119 @@ def _level(days: List[date], levels: List[float], d: date) -> Optional[float]:
     return levels[k] if k >= 0 else None
 
 
-def run(progress: Callable[[int, int], None] = lambda done, total: None, symbols: Optional[List[str]] = None,
-        bars: Optional[Dict[str, List[dict]]] = None, sectors: Optional[Dict[str, str]] = None) -> Dict:
-    """The whole study. `bars` and `sectors` can be injected (tests)."""
-    started = time.time()
-    rows = universe()
-    turnover = {u["symbol"]: u.get("median_turnover") for u in rows}
-    rank = {u["symbol"]: u.get("rank") for u in rows}
-    symbols = symbols or [u["symbol"] for u in rows]
-    if bars is None:
-        bars = load_bars(symbols + [NIFTY])
-    if sectors is None:
-        from .moneyflow import sector_map
-        sectors = sector_map()
-    regime = regime_table(bars.get(NIFTY, []))
-    tested = [s for s in symbols if len(bars.get(s, [])) >= MIN_BARS]
-    ew_days, ew = ew_index(bars)
-    book = Book(ew_days, ew)
-    cand: List[Dict] = []
-    radar = {"forming": [], "signals": [], "open": [], "recent": []}
-    opens, closes = {}, {}
-    last_session = None
-    for k, s in enumerate(tested):
+CHUNK = 40                             # stocks per slice of the study
+
+
+def workers() -> int:
+    """Processes for a full study: every core but two, so the terminal stays responsive. INDIA_SWING_WORKERS overrides."""
+    raw = os.environ.get("INDIA_SWING_WORKERS", "")
+    return max(1, min(60, int(raw) if raw.isdigit() else (os.cpu_count() or 1) - 2))     # Windows allows at most 61
+
+
+class Slice:
+    """What the study keeps from some of the stocks. Merging slices in stock order gives the same result as one pass."""
+
+    def __init__(self):
+        self.tested, self.last_session, self.returns, self.book = 0, None, {}, Book()
+        self.cand: List[Dict] = []
+        self.radar = {"forming": [], "signals": [], "open": [], "recent": []}
+        self.opens, self.closes = {}, {}          # only the candidate's stocks: the model portfolio prices nothing else
+
+    def merge(self, other: "Slice") -> None:
+        self.tested += other.tested
+        self.last_session = max(filter(None, (self.last_session, other.last_session)), default=None)
+        for d, v in other.returns.items():
+            self.returns.setdefault(d, []).extend(v)
+        self.book.merge(other.book)
+        self.cand += other.cand
+        for key, found in other.radar.items():
+            self.radar[key] += found
+        self.opens.update(other.opens)
+        self.closes.update(other.closes)
+
+
+def study(bars: Dict[str, List[dict]], symbols: Sequence[str], regime: Dict) -> Slice:
+    """Every rule and exit on `symbols`, one stock at a time."""
+    out = Slice()
+    out.returns = day_returns(bars)
+    for s in symbols:
+        if len(bars.get(s, [])) < MIN_BARS:
+            continue
         f = features(bars[s], regime)
-        last_session = max(last_session or f["days"][-1], f["days"][-1])
+        out.tested += 1
+        out.last_session = max(out.last_session or f["days"][-1], f["days"][-1])
         L = {key: f[key].tolist() for key in ("o", "h", "l", "c", "atr", "sma5", "ema20")}
-        opens[s] = dict(zip(f["days"], L["o"]))
-        closes[s] = dict(zip(f["days"], L["c"]))
         for rule, (fn, _kind) in RULES.items():
             signals = fn(f)
             for mode in exits_for(rule):
                 for t in walk(f, rule, mode, lists=L, signals=signals):
                     t.update(sym=s, rule=rule, exit=mode)
-                    book.add(t)
+                    out.book.add(t)
                     if rule == CANDIDATE["rule"] and mode == CANDIDATE["exit"]:
-                        _radar(radar, t, f)
+                        _radar(out.radar, t, f)
                         if t["status"] != "SIGNAL":
-                            cand.append(t)
+                            out.cand.append(t)
+                            out.opens[s], out.closes[s] = dict(zip(f["days"], L["o"])), dict(zip(f["days"], L["c"]))
         st = setup_state(f)
         if st["state"] == "FORMING":
-            radar["forming"].append({**st, "sym": s})
-        if k % 25 == 0:
-            progress(k, len(tested))
-    progress(len(tested), len(tested))
+            out.radar["forming"].append({**st, "sym": s})
+    return out
+
+
+def study_archive(symbols: Sequence[str], regime: Dict, now: Optional[datetime] = None) -> Slice:
+    """`study` on archived bars; the unit of work of one worker process."""
+    return study(load_bars(symbols, now=now), symbols, regime)
+
+
+def run(progress: Callable[[int, int], None] = lambda done, total: None, symbols: Optional[List[str]] = None,
+        bars: Optional[Dict[str, List[dict]]] = None, sectors: Optional[Dict[str, str]] = None) -> Dict:
+    """The whole study. `bars` and `sectors` can be injected (tests); injected bars are always studied in Python."""
+    started = time.time()
+    if sectors is None:
+        from .moneyflow import sector_map
+        sectors = sector_map()
+    if bars is not None:
+        found = python_study(progress, symbols, bars, sectors)
+    else:
+        found = rustcore.run("swing", lambda: python_study(progress, symbols, None, sectors), symbols=symbols, sectors=sectors, cost=COST)
+        progress(found["stocks"], found["stocks"])
+    return {"built": time.time(), "seconds": round(time.time() - started, 1), "cost_pct": COST * 100,
+            **{k: found[k] for k in ("stocks", "universe", "trades", "open_trades")}, "min_bars": MIN_BARS,
+            **{k: found[k] for k in ("session", "first_entry", "rules", "cut")},
+            "candidate": {**CANDIDATE, "label": "VCP tightening break · NIFTY above 200-DMA · 3R / 40 sessions",
+                          **{k: found[k] for k in ("model", "profile", "best")}},
+            **{k: found[k] for k in ("radar", "radar_counts", "market")},
+            "exits": EXITS, "list": list(RULES), "descriptions": {k: v[0].__doc__ for k, v in RULES.items()}}
+
+
+def python_study(progress: Callable[[int, int], None], symbols: Optional[List[str]], bars: Optional[Dict[str, List[dict]]],
+                 sectors: Dict[str, str], now: Optional[datetime] = None) -> Dict:
+    """The reference for rust/src/swing.rs; also the fallback without the Rust core. Uses several processes when it
+    reads the archive."""
+    rows = universe()
+    turnover = {u["symbol"]: u.get("median_turnover") for u in rows}
+    rank = {u["symbol"]: u.get("rank") for u in rows}
+    symbols = symbols or [u["symbol"] for u in rows]
+    nifty_bars = (load_bars([NIFTY], now=now) if bars is None else bars).get(NIFTY, [])
+    regime = regime_table(nifty_bars)
+    if bars is not None:
+        total = study(bars, symbols, regime)
+    else:
+        total, done = Slice(), 0
+        slices = [symbols[k:k + CHUNK] for k in range(0, len(symbols), CHUNK)]
+        n = min(workers(), len(slices))
+        with (ProcessPoolExecutor(n) if n > 1 else nullcontext()) as pool:
+            for part, names in zip((pool.map if pool else map)(study_archive, slices, repeat(regime), repeat(now)), slices):
+                total.merge(part)
+                done += len(names)
+                progress(done, len(symbols))
+    progress(total.tested, total.tested)
+    ew_days, ew = ew_index(total.returns)
+    book, cand, radar, last_session = total.book, total.cand, total.radar, total.last_session
+    book.benchmark(ew_days, ew)
     summary = summarize(book)
-    nifty = {datetime.fromtimestamp(b["t"], IST).date(): b["c"] for b in bars.get(NIFTY, [])}
-    model = portfolio([t for t in cand if t["mkt_up"]], opens, closes, nifty, ew_days, ew)
+    nifty = {datetime.fromtimestamp(b["t"], IST).date(): b["c"] for b in nifty_bars}
+    model = portfolio([t for t in cand if t["mkt_up"]], total.opens, total.closes, nifty, ew_days, ew)
     skipped = [t for t in cand if not t["mkt_up"] and t["status"] == "CLOSED" and model.get("start")
                and _d(t["t_in"]).isoformat() >= model["start"]]
     model["skipped"] = {"n": len(skipped), "avg": _avg(t["net"] for t in skipped)}
@@ -563,43 +638,56 @@ def run(progress: Callable[[int, int], None] = lambda done, total: None, symbols
     radar["open"].sort(key=lambda r: -r["t_in"])
     radar["recent"].sort(key=lambda r: -r["t_out"])
     up = regime["up"][-1] if regime["up"] else None
-    return {"built": time.time(), "seconds": round(time.time() - started, 1), "cost_pct": COST * 100,
-            "stocks": len(tested), "universe": len(symbols), "trades": book.count, "open_trades": book.open, "min_bars": MIN_BARS,
+    return {"stocks": total.tested, "universe": len(symbols), "trades": book.count, "open_trades": book.open,
             "session": last_session.isoformat() if last_session else None, "first_entry": book.first(),
             "rules": summary["rules"], "cut": summary["cut"],
-            "candidate": {**CANDIDATE, "label": "VCP tightening break · NIFTY above 200-DMA · 3R / 40 sessions",
-                          "model": model, "profile": profile(cand, sectors, turnover), "best": best_stocks(cand, sectors)},
+            "model": model, "profile": profile(cand, sectors, turnover), "best": best_stocks(cand, sectors),
             "radar": {k: v[:60] for k, v in radar.items()}, "radar_counts": {k: len(v) for k, v in radar.items()},
-            "market": {"nifty_up": up, "nifty": bars[NIFTY][-1]["c"] if bars.get(NIFTY) else None,
-                       "nifty_as_of": bars[NIFTY][-1]["t"] if bars.get(NIFTY) else None},
-            "exits": EXITS, "list": list(RULES), "descriptions": {k: v[0].__doc__ for k, v in RULES.items()}}
+            "market": {"nifty_up": up, "nifty": nifty_bars[-1]["c"] if nifty_bars else None,
+                       "nifty_as_of": nifty_bars[-1]["t"] if nifty_bars else None}}
 
 
 class Book:
-    """Closed trades, kept compactly per (rule, exit) as typed arrays: entry day (ordinal), net %, R, sessions held and
-    excess % over the equal-weight universe for the same days (NaN when the benchmark is missing)."""
-    FIELDS = ("day", "net", "R", "days", "excess")
+    """Closed trades, kept compactly per (rule, exit) as typed arrays: entry and exit day (ordinals), gross %, net %, R
+    and sessions held. `columns` adds the excess % over the equal-weight universe for the same days (NaN when the
+    benchmark is missing)."""
+    FIELDS = ("day", "out", "gross", "net", "R", "days")
 
-    def __init__(self, ew_days: List[date], ew: List[float]):
-        self.ew_days, self.ew, self.rows, self.count, self.open = ew_days, ew, {}, 0, 0
+    def __init__(self, ew_days: Sequence[date] = (), ew: Sequence[float] = ()):
+        self.rows, self.count, self.open = {}, 0, 0
+        self.benchmark(ew_days, ew)
+
+    def benchmark(self, ew_days: Sequence[date], ew: Sequence[float]) -> None:
+        self.ew_days = np.array([d.toordinal() for d in ew_days], float)
+        self.ew = np.array([v or math.nan for v in ew] + [math.nan], float)      # the last entry: before the first day
 
     def add(self, t: Dict) -> None:
         if t["status"] == "OPEN":
             self.open += 1
         if t["status"] != "CLOSED":
             return
-        d_in, d_out = _d(t["t_in"]), _d(t["t_out"])
-        a = _level(self.ew_days, self.ew, date.fromordinal(d_in.toordinal() - 1))
-        b = _level(self.ew_days, self.ew, d_out)
-        excess = t["gross"] - (b / a - 1) * 100 if a and b else math.nan
         cols = self.rows.setdefault((t["rule"], t["exit"]), tuple(array("d") for _ in self.FIELDS))
-        for col, v in zip(cols, (d_in.toordinal(), t["net"], t["R"], t["days"], excess)):
+        for col, v in zip(cols, (_d(t["t_in"]).toordinal(), _d(t["t_out"]).toordinal(), t["gross"], t["net"], t["R"], t["days"])):
             col.append(v)
         self.count += 1
 
+    def merge(self, other: "Book") -> None:
+        for key, cols in other.rows.items():
+            for mine, theirs in zip(self.rows.setdefault(key, tuple(array("d") for _ in self.FIELDS)), cols):
+                mine.extend(theirs)
+        self.count += other.count
+        self.open += other.open
+
+    def _level(self, days: np.ndarray) -> np.ndarray:
+        return self.ew[np.searchsorted(self.ew_days, days, side="right") - 1]    # -1: no session yet, so NaN
+
     def columns(self, rule: str, mode: str) -> Optional[Dict[str, np.ndarray]]:
         cols = self.rows.get((rule, mode))
-        return {k: np.frombuffer(c, dtype=float) for k, c in zip(self.FIELDS, cols)} if cols else None
+        if not cols:
+            return None
+        c = {k: np.frombuffer(v, dtype=float) for k, v in zip(self.FIELDS, cols)}
+        c["excess"] = c["gross"] - (self._level(c["out"]) / self._level(c["day"] - 1) - 1) * 100
+        return c
 
     def first(self) -> Optional[str]:
         days = [min(c[0]) for c in self.rows.values() if len(c[0])]
