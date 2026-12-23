@@ -17,6 +17,41 @@ INTERVALS = {"1m": 1, "5m": 5, "15m": 15, "1h": 60, "1d": 1440, "1wk": 10080}
 CHART_ONLY = {"30s": 0.5}
 
 
+def holiday_dates(payload, year):
+    """Require a full NSE capital-market calendar, never infer holidays from weekdays."""
+    rows = payload.get("CM") if isinstance(payload,dict) else None
+    if not isinstance(rows,list) or not rows:
+        raise ValueError("NSE cash calendar unavailable")
+    dates = set()
+    for row in rows:
+        if not isinstance(row,dict):
+            raise ValueError("Malformed NSE calendar")
+        day = datetime.strptime(str(row.get("tradingDate")), "%d-%b-%Y").date()
+        if day.year != year:
+            raise ValueError("Wrong NSE calendar year")
+        dates.add(day)
+    anchors = {date(year,m,d) for m,d in ((1,26),(8,15),(10,2),(12,25))}
+    if not anchors <= dates or len(dates)<10:
+        raise ValueError("Incomplete NSE calendar")
+    return sorted(d.isoformat() for d in dates if d.weekday()<5)
+
+
+def apply_calendar(payload,year):
+    dates = holiday_dates(payload,year)
+    cfg = CONFIG["calendar"]
+    # Keep the bundled holidays and manually confirmed special sessions.
+    CONFIG["calendar"] = {**cfg,"years":sorted(set(cfg["years"])|{year}),
+                          "holidays":sorted(set(cfg["holidays"])|set(dates))}
+    return dates
+
+
+for calendar_file in (RUNTIME/"india").glob("nse_calendar_????.json"):
+    try:
+        apply_calendar(json.loads(calendar_file.read_text(encoding="utf8")),int(calendar_file.stem[-4:]))
+    except (OSError,ValueError):
+        continue
+
+
 def session(now, cas=None, config=None):
     if now.tzinfo is None:
         raise ValueError("A timezone-aware clock is required")

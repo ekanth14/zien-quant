@@ -2,16 +2,6 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "marketscope",
-      "runtimeExecutable": "python",
-      "runtimeArgs": [
-        "server.py",
-        "--port",
-        "8765"
-      ],
-      "port": 8765
-    },
-    {
       "name": "zillers-india-preview",
       "runtimeExecutable": "work/india-venv/Scripts/python.exe",
       "runtimeArgs": [

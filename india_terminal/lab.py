@@ -274,17 +274,24 @@ def run(bars, interval, product, *, verified=False, trials=None, catalog=False, 
     pbo = probability_of_backtest_overfitting(matrix,splits=splits)["pbo"]
     sample_sharpes = [np.mean(x)/np.std(x,ddof=1) for x in oos_samples if len(x)>3 and np.std(x)>1e-12]
     variance = float(np.var(sample_sharpes,ddof=1)) if len(sample_sharpes)>1 else None
+    # The unshifted path is always counted. Strict p < .05/N requires >20*N shifts.
+    required = 20*(len(rows)+len(missing))+1
+    available = n-split if trials is None else min(n-split,trials)
+    coverage_reason = ("Broker history required for promotion" if bars[-1].get("source")=="NSE historical EQ"
+                       else "Unverified corporate-action coverage")
     for row,sample in zip(rows,oos_samples):
         # Deflated by every candidate tried here, or by every rule discovery has ever tested (if larger).
         dp = deflated_sharpe(sample,max(len(rows)+len(missing),dsr_trials or 0),variance)["p_value"]
         row["dsr_p"] = dp
         row["reasons"] = [reason for condition,reason in (
-            (not verified,"Unverified corporate-action coverage"),(bool(missing),"Candidate library incomplete"),
+            (not verified,coverage_reason),(bool(missing),"Candidate library incomplete"),
             (row["oos_trades"]<100,"Fewer than 100 OOS trades"),(dp>=.05,"DSR p ≥ 0.05"),
             (pbo is None or pbo>=.3,"PBO ≥ 0.30"),((row["expectancy"] or 0)<=0,"Nonpositive net expectancy"),
             (row["stress_oos"]<=0,"Nonpositive OOS return at 2× slippage"),
+            (available < required,"Insufficient timing shifts"),
             (row["p"] is None or row["p"]>=.05/(len(rows)+len(missing)),"Random timing gate")) if condition]
     summary = indicator_catalog.catalog_summary(indicator_catalog.compute_catalog(features(bars)) if catalog and indicator_catalog.available() else None)
     return {"rows":sorted(rows,key=lambda r:-r["oos"]), "pbo":pbo,"splits":len(splits),"missing":missing,
+            "timing":{"available":available,"required":required,"minimum_p":1/available},
             "promoted":[r["key"] for r in rows if not r["reasons"]],"catalog":summary,"product":product,
             "interval":interval,"as_of":bars[-1]["t"],"source":bars[-1].get("source","supplied history")}

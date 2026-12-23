@@ -25,8 +25,6 @@ GUIDE = "ZILLERS India - Installation Guide.pdf"
 PAYLOAD = [
     ("india_terminal", "india_terminal"),
     ("config/india.json", "config/india.json"),
-    ("marketscope/native.py", "marketscope/native.py"),
-    ("marketscope/risk_gate.py", "marketscope/risk_gate.py"),
     ("native/quant_kernels.cpp", "native/quant_kernels.cpp"),
     ("ocaml/risk_gate/risk_gate.ml", "ocaml/risk_gate/risk_gate.ml"),
     ("ocaml/risk_gate/dune", "ocaml/risk_gate/dune"),
@@ -38,7 +36,7 @@ PAYLOAD = [
     ("installer/macos/pull_progress.py", "mac/pull_progress.py"),
     ("installer/macos/uninstall.sh", "mac/uninstall.sh"),
 ]
-DOCS = ["ZILLERS_INDIA_LEAN.md", "ZILLERS_INDIA_TELEGRAM.md", "ZILLERS_INDIA_QANAT.md", "INDIA_ALGOS_RESEARCH.md",
+DOCS = ["ZILLERS_INDIA_LEAN.md", "ZILLERS_INDIA_TELEGRAM.md", "ZILLERS_INDIA_QANAT.md", "ZILLERS_INDIA_QUANT.md", "INDIA_ALGOS_RESEARCH.md",
         "ZILLERS_INDIA_DATA_PROVIDERS.md"]
 SKIP_DIR = {"__pycache__", "build", "_build", ".pytest_cache"}
 SKIP_FILE = re.compile(r"(^test_.*\.py$|^tests\.py$|\.pyc$|\.(dll|so|dylib|exe|o|cmi|cmx)$|^\.env)")

@@ -113,7 +113,54 @@ async function analytics() {
   } catch (e) { $('qa').innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
 }
 
+let tvChart, tvSeries, tvKey, tvBars = [], years = 0;
+function tvRange() {
+  if (!tvBars.length) return;
+  const scale = tvChart.timeScale();
+  if (!years) return scale.fitContent();
+  const start = new Date(tvBars.at(-1).time*1000);
+  start.setUTCFullYear(start.getUTCFullYear()-years);
+  scale.setVisibleRange({from:Math.max(tvBars[0].time,start.getTime()/1000),to:tvBars.at(-1).time});
+}
+$('tv-range').addEventListener('click',e=>{
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  years = Number(btn.dataset.years);
+  $('tv-range').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===btn));
+  tvRange();
+});
+async function tradingView() {
+  const host = $('tv-host');
+  const valid = /^[A-Z0-9&-]{1,24}$/.test(symbol);
+  const resolution = {'30s':'1','1m':'1','5m':'5','15m':'15','1h':'60','1d':'D','1wk':'W'}[interval] || 'D';
+  const params = new URLSearchParams({symbol:'NSE:'+symbol, interval:resolution});
+  $('tv-link').href = 'https://www.tradingview.com/chart/?' + params;
+  if (!$('tv-panel').open || !valid || tvKey===symbol) return;
+  if (!tvChart) {
+    tvChart = LightweightCharts.createChart(host,{...base(host),autoSize:true,
+      timeScale:{timeVisible:false,minBarSpacing:.01}});
+    tvSeries = tvChart.addAreaSeries({lineColor:'#4fe3ff',topColor:'rgba(79,227,255,.35)',bottomColor:'rgba(79,227,255,0)'});
+  }
+  const selected = tvKey = symbol;
+  tvBars = [];
+  tvSeries.setData([]);
+  $('tv-info').textContent = 'Loading history…';
+  try {
+    const data = await api('daily-history?symbol='+encodeURIComponent(selected));
+    if (tvKey!==selected) return;
+    if (!data.bars.length) throw new Error('No daily history available');
+    tvBars = data.bars.map(b=>({time:b.t+IST,value:b.c}));
+    tvSeries.setData(tvBars);
+    tvRange();
+    const date = b=>new Date(b.time*1000).toISOString().slice(0,10);
+    $('tv-info').textContent = selected+' · '+(data.exchange?'NSE adjusted':'Local archive')+' · '+tvBars.length+' closes · '+date(tvBars[0])+' – '+date(tvBars.at(-1));
+  } catch (e) {
+    if (tvKey===selected) { tvKey=null; $('tv-info').textContent=e.message; }
+  }
+}
+$('tv-panel').addEventListener('toggle',tradingView);
 async function load() {
+  tradingView();
   history.replaceState(null, '', `/?symbol=${encodeURIComponent(symbol)}&interval=${interval}`);
   $('symbol').value = symbol;
   document.querySelectorAll('#intervals button').forEach(b => b.classList.toggle('on', b.dataset.iv === interval));

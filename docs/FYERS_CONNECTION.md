@@ -4,11 +4,10 @@ Use the existing **MarketScope Personal non-trading app**. No order API is used.
 Its registered callback must remain `http://127.0.0.1:8765/api/fyers/callback`.
 The temporary callback listener runs on 8765; the website stays on 8766.
 
-Run locally:
+Run locally, from the project folder:
 
-```sh
-cd /Users/chethan/Documents/finance/zien-quant
-python3.12 scripts/connect_fyers.py
+```powershell
+work\india-venv\Scripts\python.exe scripts\connect_fyers.py
 ```
 
 Enter the App ID and App Secret at the hidden terminal prompts. Complete the

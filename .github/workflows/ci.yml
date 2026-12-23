@@ -11,7 +11,7 @@ on:
 
 jobs:
   test:
-    name: Test & Integrity Scan (${{ matrix.os }})
+    name: ZILLERS India tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -29,38 +29,22 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Syntax & bytecode compilation check
-        run: |
-          python -m compileall -q .
+        run: python -m compileall -q india_terminal scripts installer
 
       - name: Secret & credential safety scan
+        run: python scripts/secret_scan.py --working-tree-only
+
+      - name: Install ZILLERS India dependencies
+        run: python -m pip install -r india_terminal/requirements.txt
+
+      - name: ZILLERS India test suite
         run: |
-          python scripts/secret_scan.py --working-tree-only
+          python -m unittest discover -t . -s india_terminal -p "test*.py"
+          python -m unittest india_terminal.tests
 
-      - name: Verify test count threshold
-        run: |
-          python -c "import unittest; loader = unittest.TestLoader(); suite = loader.discover('tests'); count = suite.countTestCases(); print(f'Discovered {count} tests'); assert count >= 142, f'Test count {count} is below threshold 142'"
-
-      - name: Run test suite (Standard Library)
-        run: |
-          python -m unittest discover -s tests
-          python -m unittest discover -s marketscope/tests
-
-      - name: Set up Node.js for frontend regression tests
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-
-      - name: Install development-only frontend test tools
-        run: npm ci --ignore-scripts
-
-      - name: Check workspace modules and interactions
-        run: |
-          node --check marketscope/static/workspace.js
-          node --check marketscope/static/workspace-api.js
-          npm test
-
-          node --check marketscope/static/research.js
+      - name: Check page scripts
+        shell: bash
+        run: for f in india_terminal/static/*.js; do node --check "$f"; done
 
   native:
     name: C++ kernels & OCaml risk gate parity (ubuntu)
@@ -90,4 +74,4 @@ jobs:
         env:
           ZIEN_REQUIRE_NATIVE: "1"
           ZIEN_REQUIRE_OCAML: "1"
-        run: python -m unittest tests.test_native_kernels tests.test_risk_gate -v
+        run: python -m unittest india_terminal.test_native_kernels india_terminal.test_risk_gate -v

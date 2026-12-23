@@ -44,6 +44,9 @@ class Fleet:
         self.selected = []
         self.last_scan = None
         self.daily_checked = {}                         # symbol -> session date its daily promotions were checked
+        self.last_poll = 0.                             # FYERS data budget: see poll()
+        self.history_asked = {}                         # symbol -> (bar asked for, tries, when) for 15-minute history
+        self.depths = {}                                # ticker -> (read at, order book)
         for kind,name,fn in (
             ("MarketUpdate","AnalystBot",self.analyst),("MarketUpdate","QuantBot",self.quant),
             ("MarketUpdate","LabSignalBot",self.promoted),("Signal","StrategyBot",self.intent),
@@ -69,7 +72,10 @@ class Fleet:
         slot = (now.date(),(minute-560)//75)
         if slot == self.last_scan:
             return
-        await asyncio.to_thread(observations.refresh,self.broker,now)
+        # The startup check refreshes exchange controls minutes before launch; under the shared FYERS budget a sweep
+        # takes minutes, so the first rotation reuses a snapshot of this session that is under 15 minutes old.
+        if not controls_fresh(now,900):
+            await asyncio.to_thread(observations.refresh,self.broker,now)
         scan = await asyncio.to_thread(service.scan)
         watch = service.read("watchlist.json",{})
         eligible = [r for r in scan["rows"] if not r["reasons"]]
@@ -85,35 +91,66 @@ class Fleet:
             import json
             out.write(json.dumps({"time":now.isoformat(),"picks":[[r["symbol"],r["tier"]] for r in self.selected]})+"\n")
 
+    # FYERS Standard allows 50 data calls a minute and 5,000 a day, shared by every process (fyers_budget.py). A poll
+    # therefore makes one batched quote call; depth and 15-minute history are read only when a decision needs them.
+    POLL_EVERY = 10          # seconds between polls
+    DEPTH_EVERY = 300        # an open position's circuit limits rarely move: re-read its book every 5 minutes
+    HISTORY_RETRY = 30       # a 15-minute bar not yet published by FYERS is asked for again after 30 s
+
     async def poll(self,e):
         now = self.clock()
-        if session(now)["status"]!="Open":
+        if session(now)["status"]!="Open" or now.timestamp()-self.last_poll<self.POLL_EVERY:
             return
-        for bot in paperbots.snapshot(self.ledger):
-            ticker = "NSE:"+bot["symbol"]+"-EQ"
-            quote = (await asyncio.to_thread(self.broker.quotes,[ticker])).get(ticker)
-            if quote:
-                paperbots.advance(self.ledger,bot["id"],quote["price"],quote["stamp"],self.clock())
+        self.last_poll = now.timestamp()
+        bots = paperbots.snapshot(self.ledger)
         open_positions = self.ledger.report()["positions"]
         symbols = {r["symbol"]:r for r in self.selected}
         for p in open_positions:
             symbols.setdefault(p["symbol"],p)
+        tickers = list(dict.fromkeys(["NSE:"+b["symbol"]+"-EQ" for b in bots]+["NSE:"+s+"-EQ" for s in symbols]))
+        quotes = {}
+        batch = int(getattr(self.broker,"quote_batch",50) or 50)   # FYERS: 50 symbols a quote call; Dhan: 1,000
+        for i in range(0,len(tickers),batch):
+            quotes.update(await asyncio.to_thread(self.broker.quotes,tickers[i:i+batch]))
+        for bot in bots:
+            quote = quotes.get("NSE:"+bot["symbol"]+"-EQ")
+            if quote:
+                paperbots.advance(self.ledger,bot["id"],quote["price"],quote["stamp"],self.clock())
+        held = {p["symbol"] for p in open_positions}
+        chosen = {r["symbol"] for r in self.selected}
         for symbol,row in symbols.items():
             ticker = "NSE:"+symbol+"-EQ"
-            quote = (await asyncio.to_thread(self.broker.quotes,[ticker])).get(ticker)
+            quote = quotes.get(ticker)
             if not quote or not 0<=self.clock().timestamp()-quote["stamp"]<=30:
                 continue
-            depth = await asyncio.to_thread(self.broker.depth,ticker)
-            if any(p["symbol"]==symbol for p in open_positions):
+            if symbol in held:
+                depth = await self.book(ticker,self.DEPTH_EVERY)
                 # Quotes only: never use a pre-entry candle's high/low for a paper exit.
                 await self.bus.send(Event("Bar",symbol,{"bar":dict(t=quote["stamp"],**dict.fromkeys("ohlc",quote["price"])),**depth}))
-            if symbol not in {r["symbol"] for r in self.selected} or self.ledger.controls()["halted"]:
+            if symbol not in chosen or self.ledger.controls()["halted"]:
                 continue
+            # A new closed 15-minute bar exists only once its quarter hour has passed: ask FYERS for history then.
+            # At most three tries per bar, 30 s apart, if FYERS has not published it yet.
+            latest = int(self.clock().timestamp()//900*900)-900
+            asked_for,tries,asked_at = self.history_asked.get(symbol,(None,0,0.))
+            if self.processed.get(symbol)==latest or (asked_for==latest and
+                    (tries>=3 or self.clock().timestamp()-asked_at<self.HISTORY_RETRY)):
+                continue
+            self.history_asked[symbol] = (latest,tries+1 if asked_for==latest else 1,self.clock().timestamp())
             bars = await asyncio.to_thread(self.broker.history,symbol,15,12)
             if not bars or not 0<=self.clock().timestamp()-bars[-1]["t"]-900<900 or self.processed.get(symbol)==bars[-1]["t"]:
                 continue
             self.processed[symbol] = bars[-1]["t"]
+            depth = await self.book(ticker,0)
             await self.bus.send(Event("MarketUpdate",symbol,{"row":row,"bars":bars,"quote":quote,"depth":depth}))
+
+    async def book(self,ticker,max_age):
+        """The order book for `ticker`, re-read from the broker when the cached one is older than `max_age` seconds."""
+        stamp,depth = self.depths.get(ticker,(None,None))
+        if depth is None or self.clock().timestamp()-stamp>max_age:
+            depth = await asyncio.to_thread(self.broker.depth,ticker)
+            self.depths[ticker] = (self.clock().timestamp(),depth)
+        return depth
 
     async def mark(self,e):
         self.ledger.quote(e.symbol,e.values["bar"],self.clock(),lower=e.values["lower"],upper=e.values["upper"])
@@ -309,6 +346,12 @@ async def manual_close(fleet,cmd):
     return f"Closed {symbol} @ {depth['bid']:.2f} (paper)"
 
 
+def controls_fresh(now,max_age):
+    snap = service.read("controls.json",{})
+    return (snap.get("session_date")==now.date().isoformat() and session(now)["status"]=="Open"
+            and 0<=time.time()-snap.get("stamp",0)<=max_age)
+
+
 async def run(broker,ledger):
     fleet = Fleet(ledger,broker)
     while ledger.controls()["running"]:
@@ -322,7 +365,7 @@ async def run(broker,ledger):
             try:
                 await fleet.bus.send(Event("Rotation","",{}))
                 await fleet.bus.send(Event("Poll","",{}))
-            except (ValueError,KeyError,OSError,RuntimeError) as exc:
+            except Exception as exc:                      # one failed cycle (a FYERS 429, a data gap) never stops the fleet
                 with ledger.tx() as db:
-                    ledger.event(db,fleet.clock(),"SystemAlert",detail={"reason":type(exc).__name__})
+                    ledger.event(db,fleet.clock(),"SystemAlert",detail={"reason":type(exc).__name__,"detail":str(exc)[:160]})
         await asyncio.sleep(5)

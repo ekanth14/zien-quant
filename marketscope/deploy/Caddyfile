@@ -1,8 +1,0 @@
-{$MARKETSCOPE_DOMAIN:localhost} {
-    encode gzip zstd
-
-    reverse_proxy app:8765 {
-        header_up Host {host}
-        header_up X-Real-IP {remote}
-    }
-}

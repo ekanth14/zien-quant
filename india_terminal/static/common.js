@@ -4,8 +4,8 @@
 'use strict';
 const Z = (() => {
   const $ = id => document.getElementById(id);
-  const PAGES = [['/', 'DESK'], ['/live', 'LIVE'], ['/markets', 'MARKETS'], ['/scanner', 'SCANNER'], ['/flow', 'FLOW'], ['/lab', 'LAB'],
-                 ['/bots', 'BOTS'], ['/pnl', 'P&L'], ['/system', 'SYSTEM']];
+  const PAGES = [['/', 'DESK'], ['/live', 'LIVE'], ['/markets', 'MARKETS'], ['/sectors', 'SECTORS'], ['/scanner', 'SCANNER'], ['/flow', 'FLOW'], ['/quant', 'QUANT'], ['/lab', 'LAB'],
+                 ['/swing', 'SWING'], ['/bots', 'BOTS'], ['/pnl', 'P&L'], ['/system', 'SYSTEM']];
   const path = location.pathname.replace(/\/$/, '') || '/';
   const state = {status: null, compact: true, listeners: []};
   try { state.compact = localStorage.getItem('india.units') !== 'full'; } catch { /* private mode */ }

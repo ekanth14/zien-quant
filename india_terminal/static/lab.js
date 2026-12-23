@@ -16,7 +16,16 @@ function paint(r) {
     `<div><span>PBO (${r.splits} SPLITS)</span><b class="${r.pbo != null && r.pbo < .3 ? 'up' : 'dn'}">${share(r.pbo, 1)}</b></div>` +
     `<div><span>BEST OOS</span><b class="${cls(r.rows[0] && r.rows[0].oos)}">${r.rows[0] ? esc(r.rows[0].name) + ' ' + pct(r.rows[0].oos, 1) : '—'}</b></div>`;
   const tested = r.rows.filter(x => x.p != null);
-  $('warn').textContent = tested.length && tested.every(x => x.p >= .05 / n) ? `No strategy beats random timing on this history after correcting for ${n} candidates. Treat the ranking as descriptive, not predictive.` : '';
+  const warnings = [];
+  if (r.timing && r.timing.available < r.timing.required) {
+    warnings.push(`Only ${r.timing.available} timing shifts available. Testing ${n} candidates requires at least ${r.timing.required} shifts. More history is needed.`);
+  } else if (tested.length && tested.every(x => x.p >= .05 / n)) {
+    warnings.push(`No strategy beat random timing after correction for ${n} candidates.`);
+  }
+  const bestCount = Math.max(0, ...r.rows.map(x => x.oos_trades));
+  if (bestCount < 100) warnings.push(`Largest out-of-sample trade count is ${bestCount} of 100 required.`);
+  if (r.coverage) warnings.push(r.coverage);
+  $('warn').textContent = warnings.join(' ');
   $('table').innerHTML = table(['Strategy', '#Net', '#CAGR', '#Sharpe', '#Sortino', '#Max DD', '#Calmar', '#Trades', '#Win', '#PF', '#Exposure', '#IS', '#OOS', '#OOS 2× slip', '#Charges', '#OOS trades', '#Expectancy', '#DSR p', 'Gate'],
     r.rows.map(s => `<tr><td>${esc(s.name)}</td><td class="num ${cls(s.net)}">${pct(s.net, 1)}</td><td class="num ${cls(s.cagr)}">${pct(s.cagr, 1)}</td>` +
       `<td class="num">${num(s.sharpe, 2)}</td><td class="num">${num(s.sortino, 2)}</td><td class="num dn">${pct(s.drawdown, 1)}</td><td class="num">${num(s.calmar, 2)}</td>` +

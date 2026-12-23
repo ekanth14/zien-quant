@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from typing import Any, Dict, List
 from urllib.parse import quote, urlencode
 
-from ..market import IST
+from ..market import CONFIG, IST, session
 from .base import Provider, ProviderError, daily_stamp, http_json
 
 BASE = "https://query1.finance.yahoo.com"
@@ -48,6 +48,15 @@ class Yahoo(Provider):
         qt = res["indicators"]["quote"][0]
         rows = []
         for i, t in enumerate(res["timestamp"]):
+            if tf < 1440:
+                dt = datetime.fromtimestamp(t, IST)
+                hours = session(dt)
+                if dt.year in CONFIG["calendar"]["years"]:
+                    if hours["status"] != "Open" or dt.second or (dt+timedelta(minutes=tf)).strftime("%H:%M") > hours["close"]:
+                        continue
+                    hour,minute = map(int,hours["open"].split(":"))
+                    if ((dt.hour-hour)*60+dt.minute-minute) % tf:
+                        continue
             o, h, l, c, v = (qt[k][i] for k in ("open", "high", "low", "close", "volume"))
             if None in (o, h, l, c):
                 continue
@@ -66,15 +75,37 @@ class Yahoo(Provider):
             return {}
         self.limiter.wait()
         q = urlencode({"symbols": ",".join(names), "range": "1d", "interval": "5m"}, safe="^,")
-        d = http_json("Yahoo", f"{BASE}/v7/finance/spark?{q}")
+        try:
+            d = http_json("Yahoo", f"{BASE}/v7/finance/spark?{q}")
+        except ProviderError as exc:
+            if len(names)>3 or any(code in str(exc) for code in ("401","403","429")):
+                raise
+            d = {}
         out = {}
         for item in (d.get("spark") or {}).get("result") or []:
             key = names.get(item.get("symbol"))
             meta = ((item.get("response") or [{}])[0] or {}).get("meta") or {}
             price, prev = meta.get("regularMarketPrice"), meta.get("chartPreviousClose") or meta.get("previousClose")
-            if key and price:
+            if key and price and meta.get("regularMarketTime"):
                 out[key] = {"price": price, "stamp": meta.get("regularMarketTime"),
                             "change": (price / prev - 1) * 100 if prev else None, "volume": meta.get("regularMarketVolume")}
+        if len(names)<=3:
+            for name,key in names.items():
+                if key in out:
+                    continue
+                self.limiter.wait()
+                try:
+                    chart = http_json("Yahoo", f"{BASE}/v8/finance/chart/{quote(name,safe='^._')}?interval=1m&range=1d")
+                except ProviderError:
+                    if not out:
+                        raise
+                    break
+                meta = (((chart.get("chart") or {}).get("result") or [{}])[0] or {}).get("meta") or {}
+                price,stamp = meta.get("regularMarketPrice"),meta.get("regularMarketTime")
+                if meta.get("symbol") == name and price and stamp:
+                    prev = meta.get("chartPreviousClose") or meta.get("previousClose")
+                    out[key] = {"price":price,"stamp":stamp,"change":(price/prev-1)*100 if prev else None,
+                                "volume":meta.get("regularMarketVolume")}
         return out
 
     def status(self):

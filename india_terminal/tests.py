@@ -34,7 +34,7 @@ class IndiaTests(unittest.TestCase):
     def test_calendar(self):
         for day,at,result in (("2026-11-20","09:10","Pre-open"),("2026-11-20","09:15","Open"),
                 ("2026-11-21","11:00","Closed"),("2026-11-24","11:00","Holiday"),
-                ("2026-11-08","14:10","Pre-open"),("2026-11-08","14:25","Open"),("2027-01-04","10:00","Calendar unavailable")):
+                ("2026-02-01","10:00","Open"),("2026-11-08","14:10","Pre-open"),("2026-11-08","14:25","Open"),("2099-01-04","10:00","Calendar unavailable")):
             self.assertEqual(session(clock(day,at))["status"],result)
         self.assertEqual(session(clock(at="15:20"),cas=False)["status"],"Open")
         self.assertEqual(session(clock(at="15:20"),cas=True)["status"],"Closed")
@@ -152,6 +152,9 @@ class IndiaTests(unittest.TestCase):
 
     def test_unverified_lab_never_promotes(self):
         result=lab.run(history(),"1d","CNC",trials=10)
+        self.assertEqual(result["timing"]["required"],20*(len(result["rows"])+len(result["missing"]))+1)
+        self.assertEqual(result["timing"]["minimum_p"],.1)
+        self.assertTrue(all("Insufficient timing shifts" in r["reasons"] for r in result["rows"]))
         self.assertFalse(result["promoted"])
         self.assertTrue(all("Unverified corporate-action coverage" in r["reasons"] for r in result["rows"]))
 

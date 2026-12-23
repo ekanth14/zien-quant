@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 STATE_PATH = RUNTIME / "india" / "strategy_discovery.json"
 EVERY_DAYS = 3.0
 DEFAULT_MARKETS = ["RELIANCE", "HDFCBANK", "INFY"]
-TEST_INTERVAL, TEST_BARS = "1d", 1500
+TEST_INTERVAL, TEST_BARS = "1d", 8000
 MIN_MARKETS_PASSED = 2
 MAX_LLM_IDEAS, MAX_GENERATED = 6, 12
 FAMILIES = {"trend", "momentum", "mean reversion", "breakout", "volatility", "other"}
@@ -456,15 +456,9 @@ def save_state(doc: Dict[str, Any], path: Optional[Path] = None) -> None:
 
 def _archive_bars(symbol: str, interval: str, n: int):
     """(bars, verified) from the local archive: verified = broker-sourced with corporate actions covered."""
-    from datetime import datetime
     from . import service
-    from .market import IST
-    bars = service.records(symbol, interval)[-n:]
-    actions = service.read("corporate_actions.json", {}).get(symbol, {})
-    verified = bool(bars and actions.get("verified_from", "9999") <= datetime.fromtimestamp(bars[0]["t"], IST).date().isoformat()
-                    and actions.get("verified_to", "") >= datetime.fromtimestamp(bars[-1]["t"], IST).date().isoformat()
-                    and all(b["source"] in service.VERIFIED_SOURCES for b in bars))
-    return bars, verified
+    bars, coverage = service.research_history(symbol, interval, n)
+    return bars, not coverage
 
 
 def discovered_strategies(path: Optional[Path] = None) -> Dict[str, tuple]:
@@ -501,7 +495,8 @@ def test_specs(specs: Dict[str, Dict[str, Any]], markets: Dict[str, Any], n_tria
                 sid = row["key"][5:]
                 res[sid]["markets"][sym] = {"passed": not row["reasons"], "reasons": row["reasons"], "oos_trades": row["oos_trades"],
                                             "expectancy": row["expectancy"], "dsr_p": row["dsr_p"], "oos": row["oos"],
-                                            "win_rate": row["win_rate"], "trades": row["trades"], "pbo": out["pbo"]}
+                                            "win_rate": row["win_rate"], "trades": row["trades"], "pbo": out["pbo"],
+                                            "timing":out.get("timing")}
     for sid, r in res.items():
         ms = list(r["markets"].values())
         r["markets_passed"] = sum(bool(m.get("passed")) for m in ms)

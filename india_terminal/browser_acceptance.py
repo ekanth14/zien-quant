@@ -1,4 +1,4 @@
-"""Exercise the seven dashboard pages with local archive data and a disposable account.
+"""Exercise the nine dashboard pages with local archive data and a disposable account.
 
 Run from the project root using a Python with Playwright and a local Edge installation.
 Set INDIA_TERMINAL_PYTHON to override the dashboard interpreter.
@@ -67,7 +67,7 @@ def verify():
                 expect(page.locator("#f-bot")).to_be_visible()
                 # ZILLERS India pages: each one's main content selector
                 for path,selector in [("/","#price canvas"),("/live",".ltile"),("/markets","#wrap tbody tr"),
-                        ("/scanner","#rows tbody tr"),("/lab","#table tbody tr, #table p"),("/bots","#f-bot"),
+                        ("/scanner","#rows tbody tr"),("/quant","#bp-cards .card"),("/lab","#table tbody tr, #table p"),("/bots","#f-bot"),
                         ("/system","#mode"),("/pnl","#tiles div")]:
                     page.locator(f'nav a[href="{path}"]').click()
                     print(f"Checking {width}px {path}",flush=True)
@@ -93,7 +93,7 @@ def verify():
                 page.goto(base+"/pnl")
                 expect(page.get_by_text("Sign in to view your paper account")).to_be_visible()
                 assert not errors, errors
-                print(f"{width}px: eight pages, page widths, sign-in and sign-out passed",flush=True)
+                print(f"{width}px: nine pages, page widths, sign-in and sign-out passed",flush=True)
                 context.close()
             browser.close()
     finally:

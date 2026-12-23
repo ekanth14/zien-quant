@@ -105,6 +105,7 @@ class CandleArchive:
                         l = excluded.l,
                         c = excluded.c,
                         v = excluded.v,
-                        source = excluded.source;
+                        source = excluded.source
+                    WHERE excluded.source NOT LIKE 'Yahoo%' OR candles.source LIKE 'Yahoo%';
                 """, rows)
-            return len(rows)
+            return conn.total_changes

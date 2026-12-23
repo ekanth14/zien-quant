@@ -8,10 +8,11 @@ import time
 from urllib.parse import urlencode
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+from . import fyers_budget
 from .env_loader import load_dotenv
 from .fyers_history import FyersHistoryAuthError, FyersHistoryProvider
 from .candle_archive import CandleArchive
-from .market import IST, ROOT, RUNTIME
+from .market import IST, ROOT, RUNTIME, session
 
 
 class Fyers:
@@ -56,17 +57,29 @@ class Fyers:
         url = "https://api-t1.fyers.in/"+path
         if query:
             url += "?"+urlencode(query)
-        reloaded = False
+        # Data APIs (quotes, depth, market status) share one budget with every other ZILLERS process: FYERS
+        # Standard allows 50 a minute and 5,000 a day, and blocks the account for the day after repeated breaches.
+        data = path.startswith("data/")
+        reloaded = limited = False
         for attempt in range(5):
             app,token = self.provider._credentials()
             req = Request(url,headers={"Authorization":app+":"+token,"Accept":"application/json","User-Agent":"ZienQuant/1.0"})
             Fyers.PACE.wait()
+            if data:
+                fyers_budget.acquire()
             try:
                 with urlopen(req,timeout=8) as reply:
                     value = json.loads(reply.read(4_000_000))
                 break
             except HTTPError as exc:
-                if exc.code==429 and attempt<3:          # FYERS rate limit: back off 5 s, 10 s, 20 s
+                if exc.code==429 and data:
+                    # Every process pauses past FYERS' minute window, then this call tries once more. A second 429
+                    # means the daily limit or a block, so stop rather than add another breach.
+                    fyers_budget.cooldown()
+                    if not limited:
+                        limited = True
+                        continue
+                elif exc.code==429 and attempt<3:        # account APIs: back off 5 s, 10 s, 20 s
                     time.sleep(5*2**attempt)
                     continue
                 if exc.code in (401,403) and not reloaded:
@@ -106,6 +119,11 @@ class Fyers:
 
     def quotes(self, tickers):
         values = self.call("data/quotes",{"symbols":",".join(tickers)})
+        received = time.time()
+        # FYERS' `tt` is the trading date (00:00 UTC), not the last trade time (seen live on 1 Dec 2026: tt 05:30 IST
+        # at 09:21 while the book's ltt was 3 s old). During the session the reply is a real-time snapshot, so a stock
+        # that has traded today is stamped with the reply time; closed-market quotes keep the date stamp.
+        live = session(datetime.fromtimestamp(received,IST))["status"]=="Open"
         out = {}
         for r in values.get("d",[]):
             if r.get("s") != "ok" or r.get("n") not in tickers:
@@ -119,7 +137,12 @@ class Fyers:
                     break
             if len(nums)<2 or not all(math.isfinite(x) and x>0 for x in nums.values()):
                 continue
-            out[r["n"]] = {"price":nums["lp"],"stamp":nums["tt"],"change":v.get("chp"),"volume":v.get("volume")}
+            stamp = nums["tt"]
+            # Indices have no volume; a stock with none today has not traded, so its price is not current.
+            if live and stamp%86400==0 and datetime.fromtimestamp(stamp,IST).date()==datetime.fromtimestamp(received,IST).date() \
+                    and ((v.get("volume") or 0)>0 or r["n"].endswith("-INDEX")):
+                stamp = received
+            out[r["n"]] = {"price":nums["lp"],"stamp":stamp,"change":v.get("chp"),"volume":v.get("volume")}
         return out
 
     def depth(self,symbol):

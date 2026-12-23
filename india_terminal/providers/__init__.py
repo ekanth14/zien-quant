@@ -1,8 +1,9 @@
-"""Market-data providers: FYERS, Angel One SmartAPI and Upstox (real time, your own free account) and Yahoo
-(no account, may be delayed). All implement the broker interface in base.py.
+"""Market-data providers: Dhan (Data API plan), FYERS, Angel One SmartAPI and Upstox (real time, your own
+account) and Yahoo (no account, may be delayed). All implement the broker interface in base.py.
 
 Choosing: the admin picks one on the System page ("provider.json" in the runtime state); "AUTO" takes the
-first one whose keys are present (FYERS, Angel One, Upstox), else Yahoo. A chosen provider whose keys are
+first one whose keys are present (Dhan, FYERS, Angel One, Upstox), else Yahoo. Dhan comes first: it allows
+1,000 stocks per quote call and 100,000 data calls a day, against FYERS' 50 symbols and 5,000 a day. A chosen provider whose keys are
 missing or rejected falls back to Yahoo, and the reason is shown.
 
 Keys: build() loads .env. Only the worker process (python -m india_terminal check/sync) calls it; the
@@ -16,9 +17,9 @@ from typing import Dict, Optional, Tuple
 
 from .base import Provider, ProviderError, split, ticker
 
-NAMES = ("FYERS", "ANGEL", "UPSTOX", "YAHOO")
+NAMES = ("DHAN", "FYERS", "ANGEL", "UPSTOX", "YAHOO")
 CHOICES = ("AUTO",) + NAMES
-LABELS = {"FYERS": "FYERS", "ANGEL": "Angel One SmartAPI", "UPSTOX": "Upstox", "YAHOO": "Yahoo (no account, may be delayed)"}
+LABELS = {"DHAN": "Dhan (Data API)", "FYERS": "FYERS", "ANGEL": "Angel One SmartAPI", "UPSTOX": "Upstox", "YAHOO": "Yahoo (no account, may be delayed)"}
 
 
 def choice() -> str:
@@ -31,13 +32,16 @@ def set_choice(name: str, actor: str = "") -> Dict[str, object]:
     from .. import service
     name = str(name).upper()
     if name not in CHOICES:
-        raise ValueError("Choose AUTO, FYERS, ANGEL, UPSTOX or YAHOO")
+        raise ValueError("Choose AUTO, DHAN, FYERS, ANGEL, UPSTOX or YAHOO")
     doc = {"choice": name, "by": actor, "at": time.time()}
     service.write("provider.json", doc)
     return doc
 
 
 def _make(name: str) -> Provider:
+    if name == "DHAN":
+        from .dhan import Dhan
+        return Dhan()
     if name == "FYERS":
         from .fyers import FyersProvider
         return FyersProvider()
@@ -57,7 +61,7 @@ def build(name: Optional[str] = None) -> Tuple[Provider, Optional[str]]:
     from ..market import ROOT
     load_dotenv(ROOT / ".env")
     want = (name or choice()).upper()
-    order = ["FYERS", "ANGEL", "UPSTOX"] if want == "AUTO" else [want]
+    order = ["DHAN", "FYERS", "ANGEL", "UPSTOX"] if want == "AUTO" else [want]
     reasons = []
     for n in order:
         if n == "YAHOO":

@@ -24,14 +24,22 @@ Paper trading on live NSE prices from FYERS. Live order routing stays locked, so
    1. If the fleet shows **RUNNING** in **OBSERVE**, press **STOP FLEET**. OBSERVE never takes paper trades.
    2. Choose **PAPER**, then press **RUN CHECKS**. All 19 must pass: broker, data, exchange controls, models, the
       C++ and OCaml engines, and the LLMs.
-   3. Press **START ALL**.
+   3. Press **START ALL**. The first check of the day sweeps exchange controls through the shared FYERS budget and
+      takes several minutes; a check within 10 minutes of RUN CHECKS reuses that sweep and launches in about a
+      minute, and the fleet's first rotation reuses it too, so picks appear right away.
+
+**If the fleet picks no stocks,** look at the scanner's reasons. `insufficient_history` or `stale_daily_history` on
+most stocks means the daily archive is behind: the chart feed refreshes it from NSE bhavcopies after 19:00 and before
+09:00 (no FYERS calls), or run it by hand: `work\india-venv\Scripts\python.exe -m india_terminal.bhav_history`.
 
 ## During the session (09:15–15:30 IST)
 
 - **The Telegram group gets alerts.** Morning picks come at 09:00, then every paper BUY and SELL, safety alerts, and
   the daily summary at 15:45.
 - **Rotation.** At 09:20 and every 75 minutes, the fleet refreshes exchange controls (surveillance, circuits, depth for
-  the 150 most liquid stocks), then picks its stocks (scanner picks plus your pinned list).
+  the 25 most liquid stocks), then picks its stocks (scanner picks plus your pinned list).
+- **A failed cycle never stops the fleet.** A FYERS error or data gap during a poll is logged as a SystemAlert (with the
+  reason) and the fleet carries on; only STOP FLEET, HALT or the session end stops it.
 - **Safety controls.** Use **HALT** (header button or `/halt` in Telegram) to stop everything; releasing a halt needs
   the admin password. `/pause` stops new entries only; open positions keep their stops and targets. MIS positions
   square off at 15:15.

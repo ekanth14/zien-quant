@@ -95,7 +95,7 @@ class Bridge(unittest.TestCase):
             self.assertEqual(date, datetime.fromtimestamp(bars[0]["t"], IST).strftime("%Y%m%d") + " 00:00")
             self.assertEqual(int(c), round(bars[0]["c"] * 10000))                 # LEAN deci-cents
             self.assertTrue((root / "map_files" / "m&m.csv").read_text().endswith("20501231,m&m\n"))
-        self.assertEqual(L.wsl(r"C:\Users\x\a b\c.json"), "/mnt/c/Users/x/a b/c.json")
+        self.assertEqual(L.wsl(r"C:\Data\x\a b\c.json"), "/mnt/c/Data/x/a b/c.json")
 
     def test_compare_and_run_with_a_fake_engine(self):
         z = [{"signal": "20240101", "exit_date": "20240105", "net": .02, "fees": 280.},

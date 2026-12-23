@@ -25,7 +25,8 @@ from .market import CHART_ONLY, CONFIG, INTERVALS, IST, ROOT, next_session_event
 
 # ZILLERS India pages (same layout and theme as ZILLERS crypto); each page is its own HTML file.
 PAGES = {"/":"desk.html","/live":"live.html","/markets":"markets.html","/scanner":"scanner.html","/lab":"lab.html",
-         "/bots":"bots.html","/system":"system.html","/pnl":"pnl.html","/flow":"flow.html"}
+         "/bots":"bots.html","/system":"system.html","/pnl":"pnl.html","/flow":"flow.html",
+         "/quant":"quant.html","/sectors":"sectors.html","/swing":"swing.html"}
 STATIC_TYPES = {".css":"text/css",".js":"text/javascript",".png":"image/png",".txt":"text/plain",".svg":"image/svg+xml"}
 ASSETS = Path(__file__).with_name("static")
 MUTEX = threading.RLock()
@@ -96,9 +97,18 @@ def universe_job():
 def universe_scheduler(every=900):
     """After 18:00 IST on a session day, refresh the universe once if it is older than the last close."""
     def loop():
+        checked = None
         while True:
             try:
                 now = datetime.now(IST)
+                if checked != now.date():
+                    from .exchange import refresh_calendar
+                    for year in range(now.year,now.year+1+int(now.month>=10)):
+                        try:
+                            refresh_calendar(year)
+                        except (OSError,ValueError):
+                            pass  # Preserve the last validated schedule if publication is pending.
+                    checked = now.date()
                 last = service.scanner.last_close_date(now)
                 built = service.read("universe.json",{}).get("as_of")
                 if last and now.hour>=18 and (not built or built<last.isoformat()):
@@ -229,6 +239,10 @@ class Handler(BaseHTTPRequestHandler):
                             "reason":ctrl["reason"],"session":session(now),"next_event":next_session_event(now),"authenticated":self.signed()}
             elif path=="/api/desk":
                 response = {**service.desk(symbol,interval),"fleet":service.read("fleet.json",{})}
+            elif path=="/api/daily-history":
+                from .nse_history import research_bars
+                series = research_bars(symbol,8000)
+                response = {"symbol":symbol,"exchange":bool(series),"bars":series or service.records(symbol,"1d",limit=8000)}
             elif path=="/api/markets":
                 response = {"rows":[r for r in service.markets() if r["series"]=="EQ"]}
             elif path=="/api/scanner":
@@ -346,6 +360,12 @@ class Handler(BaseHTTPRequestHandler):
                 from . import providers
                 response = {"choice":providers.choice(),"choices":[{"key":k,"label":providers.LABELS.get(k,"Automatic")} for k in providers.CHOICES],
                             "status":service.read("provider_status.json",{})}
+            elif path.startswith("/api/quant/"):
+                from . import quant_api                  # money flow, research-note strategies, formula tools
+                response = quant_api.get(path[len("/api/quant/"):],args,ledger if self.signed() else None)
+            elif path.split("/")[2] in ("sectors","swing","structure","note"):
+                from . import ported_api                 # features ported from market-lab (docs/MARKET_LAB_PORT.md)
+                response = ported_api.get(path[len("/api/"):],args,symbol,interval)
             elif path in ("/api/pnl","/api/bots"):
                 if not self.signed():
                     return self.send(401,{"error":"Sign in to view your paper account"})

@@ -2,7 +2,7 @@
 
 **Audit date:** 30 October 2026, India Standard Time  
 **Main database evidence snapshot:** 2026-10-30T13:40:24.186114+05:30  
-**Project:** `/Users/chethan/Documents/finance/zien-quant`  
+**Project:** `zien-quant`<br>
 **Branch:** `feat/paper-watchlist`  
 **Report type:** Current source-code, stored-data and selected live-interface audit. This is a completion assessment, not a profitability or security certification.
 
@@ -353,20 +353,20 @@ The running dashboard and model availability were checked now. Historical testin
 
 Key evidence:
 
-- [Frozen runtime snapshot](/Users/chethan/Documents/finance/zien-quant/work/feature-audit/2026-10-30/runtime_snapshot.json)
-- [Workspace controller](/Users/chethan/Documents/finance/zien-quant/marketscope/static/workspace.js)
-- [Workspace adapter and navigation allowlist](/Users/chethan/Documents/finance/zien-quant/marketscope/static/workspace-api.js)
-- [Server routes and service integration](/Users/chethan/Documents/finance/zien-quant/marketscope/server.py)
-- [Public candle adapter](/Users/chethan/Documents/finance/zien-quant/marketscope/scraper.py)
-- [Technical decision engine](/Users/chethan/Documents/finance/zien-quant/marketscope/decision_engine.py)
-- [Daily formula ranking](/Users/chethan/Documents/finance/zien-quant/marketscope/daily_quant.py)
-- [Results collector](/Users/chethan/Documents/finance/zien-quant/marketscope/results_service.py)
-- [Earnings reaction engine](/Users/chethan/Documents/finance/zien-quant/marketscope/earnings_research.py)
-- [Laya retrieval context](/Users/chethan/Documents/finance/zien-quant/marketscope/laya_context.py)
-- [Three-company Results Lab](/Users/chethan/Documents/finance/zien-quant/marketscope/paper_trading.py)
-- [Automatic paper watchlist](/Users/chethan/Documents/finance/zien-quant/marketscope/paper_watchlist.py)
-- [Paper configuration](/Users/chethan/Documents/finance/zien-quant/config/papertrade.yaml)
-- [Paper implementation record](/Users/chethan/Documents/finance/zien-quant/CHANGELOG_PAPERTRADE.md)
-- [Separate research packages](/Users/chethan/Documents/finance/research)
+- [Frozen runtime snapshot](./work/feature-audit/2026-10-30/runtime_snapshot.json)
+- [Workspace controller](./marketscope/static/workspace.js)
+- [Workspace adapter and navigation allowlist](./marketscope/static/workspace-api.js)
+- [Server routes and service integration](./marketscope/server.py)
+- [Public candle adapter](./marketscope/scraper.py)
+- [Technical decision engine](./marketscope/decision_engine.py)
+- [Daily formula ranking](./marketscope/daily_quant.py)
+- [Results collector](./marketscope/results_service.py)
+- [Earnings reaction engine](./marketscope/earnings_research.py)
+- [Laya retrieval context](./marketscope/laya_context.py)
+- [Three-company Results Lab](./marketscope/paper_trading.py)
+- [Automatic paper watchlist](./marketscope/paper_watchlist.py)
+- [Paper configuration](./config/papertrade.yaml)
+- [Paper implementation record](./CHANGELOG_PAPERTRADE.md)
+- [Separate research packages](../research)
 
 The report records a moving system at a stated time. A pending trade can later fill or expire, collectors can add records, and a report can be generated after its deadline. Those later changes do not make an earlier empty-state observation a permanent feature status.

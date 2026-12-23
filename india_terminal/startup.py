@@ -52,7 +52,7 @@ def check_all(mode="PAPER",launch=False,broker=None,ledger=None,defer_broker=Fal
         if session(now)["status"]=="Open" and not 0<=time.time()-q["stamp"]<=30:
             raise ValueError("Provider quote is stale")
         cached = service.read("quotes.json",{})
-        cached["RELIANCE"] = q
+        cached["RELIANCE"] = dict(q,provider=getattr(broker,"name","Provider"))
         service.write("quotes.json",cached)
         return getattr(broker,"name","Broker")+" · "+datetime.fromtimestamp(q["stamp"],IST).isoformat()
     check("Data","Quote",quote)
@@ -68,7 +68,12 @@ def check_all(mode="PAPER",launch=False,broker=None,ledger=None,defer_broker=Fal
             raise
     check("Data","Depth",depth)
     def controls():
-        if broker_ok:
+        # A snapshot of this session under 10 minutes old (an earlier check or the fleet's rotation) is reused: the
+        # sweep takes minutes under the shared FYERS budget and would only repeat the same observations.
+        recent = service.read("controls.json",{})
+        reuse = (session(now)["status"]=="Open" and recent.get("session_date")==now.date().isoformat()
+                 and 0<=time.time()-recent.get("stamp",0)<=600)
+        if broker_ok and not reuse:
             from .controls import refresh
             refresh(broker,now)
         snapshot = service.read("controls.json",{})
@@ -85,13 +90,13 @@ def check_all(mode="PAPER",launch=False,broker=None,ledger=None,defer_broker=Fal
     check("Models","Promoted strategies",lambda:str(sum(len(v["strategies"]) for v in service.read("promoted_strategies.json",{}).values()))+" promoted",False)
     # Native engines (warnings only: the fleet never depends on them).
     def cpp_kernels():
-        from marketscope import native
+        from . import native
         if native.backend()!="native":
             raise ValueError("C++ kernels not loaded: "+str(native.status())[:120]+" (python scripts/build_native.py)")
         return "C++ quant kernels loaded ("+str(native.status())[:60]+")"
     check("Native","C++ quant kernels",cpp_kernels,False)
     def ocaml_gate():
-        from marketscope import risk_gate
+        from . import risk_gate
         plan = {"capital":1e6,"entry":100,"stop":98,"target":106,"atr":2,"adv_value":5e8}
         out = risk_gate.shadow(plan)
         if out.get("status")!="agree":

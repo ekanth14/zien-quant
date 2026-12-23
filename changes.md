@@ -1,5 +1,16 @@
 # India stock terminal change record
 
+## 14 Dec 2026 · ZILLERS India market data and Strategy Lab
+
+- Updated the local research archive through 14 December. The 2,000 universe closes matched the full NSE cash report. Refreshed Nifty 50 and F&O membership, 110 stocks at 15 minutes and 13 daily indices. Yahoo observations remain research-only. The day's surveillance and price-band files were unavailable at the time of the check.
+- Added a dated, size-limited NSE final UDiFF fallback for missing full reports. It leaves delivery percentages unknown and permits later replacement by the full report. Yahoo writes cannot overwrite other sources. Broker refreshes can replace recent public history. The dashboard retains provider identity and rejects future timestamps for live tiles.
+- Checked the NSE CM holiday master, added the 1 February Budget session and included configured weekend sessions in history imports. The universe scheduler checks for validated calendar updates daily, including the next year from October. The 2027 response was empty. Unknown years remain unavailable.
+- Rechecked 266 saved Lab histories for coverage. Replayed all 24 discovery candidates across RELIANCE, HDFCBANK and INFY using the updated archive. No promotions in 72 evaluations. The most active had 24 out-of-sample trades, below 100 required. 59 had nonpositive net expectancy. Results are in the local runtime file work/runtime/india/promotion_audit.json. No promotion criteria were relaxed.
+- Raised the Lab and discovery history limits to 8,000 bars. A strict corrected timing test requires at least 20 times the candidate count plus one shift. Added timing, coverage, trade count and rejection diagnostics. Preserved recent public closes when selecting the research window.
+- Fixed a time-dependent Dhan login test by pinning its clock. Added regression tests for public data, exchange archives, calendars, broker refresh and promotion diagnostics. Replaced personal file paths in the historical feature report and removed the personal support address from the installer guide.
+- Preserved the existing Git migration and working edits. No broker sign-in, orders, commits or pushes.
+- Verification passed for 284 terminal tests with slow tests enabled, nine installer tests, the separate 30-test regression rerun, 21 JavaScript syntax checks, Python compilation and the working-tree secret scan.
+
 ## 21 Nov 2026 · Migration in progress
 
 Created this record before editing the application. The starting checkout is `99fc360` plus the existing uncommitted research workstation. Those changes include the Action Desk, Strategy Lab, portfolio analytics, native kernels, risk gate and their tests.

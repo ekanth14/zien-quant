@@ -61,6 +61,19 @@ YAHOO_SPARK = {"spark": {"result": [
 
 
 class TestYahoo(Base):
+    def test_chart_fallback_keeps_exchange_time(self):
+        y = Yahoo(runtime=self.runtime)
+        meta = {"symbol":"TCS.NS","regularMarketPrice":100,"regularMarketTime":T0}
+        with patch("india_terminal.providers.yahoo.http_json",side_effect=[{},{"chart":{"result":[{"meta":meta}]}}]):
+            self.assertEqual(y.quotes(["TCS"])["TCS"]["stamp"],T0)
+        self.assertFalse(y.realtime)
+
+    def test_public_data_cannot_replace_broker_bars(self):
+        y = Yahoo(runtime=self.runtime)
+        bars = [dict(t=T0,o=100,h=110,l=99,c=105,v=100,closed=True)]
+        self.assertEqual(y.archive.archive_closed_candles("TCS",15,bars,"FYERS"),1)
+        self.assertEqual(y.archive.archive_closed_candles("TCS",15,bars,Yahoo.source),0)
+
     def test_history_parses_skips_gaps_and_archives(self):
         y = Yahoo(runtime=self.runtime)
         with patch("india_terminal.providers.yahoo.http_json", return_value=YAHOO_CHART):
@@ -246,14 +259,14 @@ class NetworkBlips(unittest.TestCase):
             if isinstance(reply, Exception):
                 raise reply
             return reply
-        with patch.object(broker.Fyers, "PACE", MagicMock()), patch.object(broker.time, "sleep") as sleep, \
+        with patch.object(broker.Fyers, "PACE", MagicMock()), patch.object(broker.fyers_budget, "acquire"), patch.object(broker.time, "sleep") as sleep, \
              patch.object(broker, "urlopen", side_effect=urlopen):
             self.assertEqual(fy.call("data/quotes", {"symbols": "NSE:SBIN-EQ"}), {"s": "ok", "d": [1]})
         self.assertEqual([c.args[0] for c in sleep.call_args_list], [2, 4])
 
     def test_lasting_outage_still_fails_clearly(self):
         broker, fy = self.fyers()
-        with patch.object(broker.Fyers, "PACE", MagicMock()), patch.object(broker.time, "sleep"), \
+        with patch.object(broker.Fyers, "PACE", MagicMock()), patch.object(broker.fyers_budget, "acquire"), patch.object(broker.time, "sleep"), \
              patch.object(broker, "urlopen", side_effect=TimeoutError("timed out")) as opened:
             with self.assertRaisesRegex(ValueError, "connection or authorization failed"):
                 fy.call("data/quotes")

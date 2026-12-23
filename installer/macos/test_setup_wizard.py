@@ -187,7 +187,7 @@ class Package(unittest.TestCase):
                 for bad in (".env", "work/", "__pycache__", "test_", ".dll", "risk_gate/risk_gate"):
                     self.assertFalse([n for n in names if bad in n.split(top, 1)[1] and not n.endswith(".ml")], bad)
                 for need in ("files/india_terminal/static/flow.html", "files/config/india.json", "files/scripts/connect_fyers.py",
-                             "files/marketscope/native.py", "files/ocaml/risk_gate/risk_gate.ml", "files/mac/setup_wizard.py"):
+                             "files/india_terminal/native.py", "files/ocaml/risk_gate/risk_gate.ml", "files/mac/setup_wizard.py"):
                     self.assertIn(top + need, names)
 
 

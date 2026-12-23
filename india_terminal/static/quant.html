@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quant · ZILLERS India</title>
+<link rel="icon" href="/assets/z-app-icon.png">
+<link rel="stylesheet" href="/desk.css">
+<link rel="stylesheet" href="/india.css">
+<style>
+  .mfwrap, .rwrap { position: relative; }
+  #mf-canvas { display: block; width: 100%; }
+  .tip { position: absolute; pointer-events: none; background: rgba(14,16,21,.96); border: 1px solid rgba(220,225,235,.16);
+         border-radius: 8px; padding: 8px 10px; font: 11px var(--mono); color: #dfe3ea; white-space: nowrap; display: none; z-index: 5; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 11px; color: var(--muted); margin: 2px 0 8px; }
+  .legend i { display: inline-block; width: 18px; height: 4px; border-radius: 2px; margin-right: 6px; vertical-align: 2px; }
+  .rot { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, .8fr); gap: 12px; align-items: start; }
+  @media (max-width: 1100px) { .rot { grid-template-columns: minmax(0, 1fr); } }
+  #rot-lines { width: 100%; display: block; }
+  #rot-lines text { font: 10px var(--mono); fill: #8b919e; }
+  .rot-head { font: 700 10px var(--mono); letter-spacing: .12em; margin: 2px 0 6px; }
+  .rot-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; margin-bottom: 10px; }
+  .rtile { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; cursor: pointer; min-width: 0; }
+  .rtile:hover, .rtile.sel { border-color: var(--accent); }
+  .rtile .s { font: 700 11.5px var(--mono); color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rtile .p { font: 600 12px var(--mono); }
+  .rtile .l { font-size: 9.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rtile svg { display: block; width: 100%; height: 22px; margin-top: 3px; }
+  .rot-card { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 12px; min-width: 0; }
+  .rot-card .big { font: 700 22px var(--mono); }
+  .rot-card svg { display: block; width: 100%; height: 90px; margin: 8px 0; }
+  .badge { display: inline-block; font: 700 10px var(--mono); letter-spacing: .1em; padding: 2px 8px; border-radius: 999px; border: 1px solid; }
+  .badge.up { border-color: rgba(46,230,166,.6); } .badge.dn { border-color: rgba(255,93,125,.6); }
+  .levels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; font-size: 10px; color: var(--muted); text-align: center; }
+  .levels b { display: block; font: 600 12px var(--mono); color: var(--txt); }
+  .chiprow { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .bp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 10px; }
+  .card { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 12px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+  .card h3 { margin: 0; font-size: 12.5px; letter-spacing: .02em; }
+  .card .sid { font: 700 10px var(--mono); color: var(--muted); letter-spacing: .12em; }
+  .gates { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+  .gates li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 6px; font-size: 11px; align-items: baseline; }
+  .gates .v { color: var(--muted); font: 10.5px var(--mono); overflow-wrap: anywhere; }
+  .gi { font: 700 11px var(--mono); }
+  .gi.pass { color: var(--green); } .gi.fail { color: var(--red); } .gi.na { color: var(--muted); }
+  .sig { font: 11.5px var(--mono); color: var(--txt); overflow-wrap: anywhere; }
+  .card .row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; }
+  .detail { grid-column: 1 / -1; background: rgba(255,255,255,.02); border: 1px solid var(--line); border-radius: 12px; padding: 12px; min-width: 0; }
+  .detail h4 { margin: 0 0 8px; font-size: 12px; }
+  .bt { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 12px; margin-top: 10px; }
+  @media (max-width: 900px) { .bt { grid-template-columns: minmax(0, 1fr); } }
+  .bt svg, .chart { width: 100%; display: block; }
+  .chart text { font: 10px var(--mono); fill: #8b919e; }
+  .labtabs { margin-bottom: 10px; max-width: 100%; overflow-x: auto; }
+  .form { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin-bottom: 10px; }
+  .form label { display: flex; flex-direction: column; gap: 3px; font-size: 10.5px; color: var(--muted); }
+  .form input, .form select { background: var(--panel2); color: var(--txt); border: 1px solid var(--line); font: 12px var(--mono); padding: 4px 6px; border-radius: 4px; min-width: 0; }
+  .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 18px; }
+  @media (max-width: 640px) { .two { grid-template-columns: minmax(0, 1fr); } }
+  .steps { margin: 6px 0 0; padding-left: 18px; font-size: 11px; color: var(--muted); line-height: 1.6; }
+  .empty { padding: 24px; text-align: center; color: var(--muted); }
+</style>
+</head>
+<body>
+<header class="strip" id="strip"></header>
+<main class="page">
+  <section class="panel" id="mf-panel">
+    <div class="ph"><span><b>MONEY FLOW</b> <em id="mf-meta">sector inflow and outflow · most traded NSE stocks</em></span>
+      <span class="tools"><span class="seg" id="mf-motion" role="group" aria-label="Animation"><button class="on" data-on="1">FLOW</button><button data-on="0">STILL</button></span></span></div>
+    <div class="legend"><span><i style="background:var(--green)"></i>thickness = ₹ flow</span><span><i style="background:#9aa0ab"></i>speed = volume intensity</span>
+      <span><i style="background:var(--amber)"></i>glow = surge</span><span id="mf-source"></span></div>
+    <div class="tiles" id="mf-tiles"></div>
+    <div class="mfwrap"><canvas id="mf-canvas" height="460" role="img" aria-label="Money flow from sectors to inflow and outflow"></canvas><div class="tip" id="mf-tip"></div></div>
+    <details class="how"><summary>How money flow is measured</summary><p>Every five minutes in the session the chart-feed worker reads one FYERS quote per 50 stocks for the 200 most traded universe stocks plus Nifty 50, India VIX and Nifty Bank (low priority in the shared FYERS budget). A stock's money flow is its traded value (volume × average traded price) times the Chaikin close-location value ((P − L) − (H − P)) ÷ (H − L): +1 at the day's high (buyers absorbed the volume), −1 at the low. Sectors add up their stocks' inflows and outflows. Particle speed is relative volume (volume so far ÷ the 20-day average scaled to the time of day); a glow marks a surge, the latest five-minute tick-rule flow above twice the stock's average. Before the first sweep, or with the market closed, the last session's daily bars stand in. A statistical reading of price and volume, not exchange order-flow data; research only.</p></details>
+  </section>
+
+  <section class="panel" id="rot-panel">
+    <div class="ph"><span><b>SECTOR ROTATION</b> <em id="rot-meta">intraday sector moves · strongest and weakest stocks</em></span></div>
+    <div class="rot">
+      <div><svg id="rot-lines" viewBox="0 0 640 420" preserveAspectRatio="none" role="img" aria-label="Sector moves through the day"></svg></div>
+      <div><div class="rot-head up">▲ BULLISH</div><div class="rot-tiles" id="rot-bull"></div>
+           <div class="rot-head dn">▼ BEARISH</div><div class="rot-tiles" id="rot-bear"></div></div>
+      <div class="rot-card" id="rot-card"><p class="muted">Pick a stock.</p></div>
+    </div>
+  </section>
+
+  <section class="panel" id="bp-panel">
+    <div class="ph"><span><b>STRATEGY BLUEPRINT</b> <em>five rule sets from the research note · gates, signals, backtests</em></span>
+      <span class="tools"><button class="btn sm" id="bp-refresh">REFRESH</button></span></div>
+    <div class="chiprow" id="bp-context"></div>
+    <div class="bp-grid" id="bp-cards"><p class="muted">Loading the strategies…</p></div>
+    <p class="note">Research and paper only: nothing here places orders (live routing is locked). Options legs are modelled with Black-Scholes on India VIX because ZILLERS has no option-chain feed; gates that need data ZILLERS does not have show “n/a” and never count as passed.</p>
+  </section>
+
+  <section class="panel half" id="pf-panel">
+    <div class="ph"><span><b>PORTFOLIO &amp; RISK</b> <em>three sleeves · 50:50 collateral · deleveraging</em></span></div>
+    <div id="pf-body"><p class="muted">Loading…</p></div>
+  </section>
+
+  <section class="panel half" id="lab-panel">
+    <div class="ph"><span><b>FORMULA LAB</b> <em>the note's formulas, live</em></span></div>
+    <div class="seg labtabs" id="lab-tabs" role="tablist">
+      <button class="on" data-tab="costs">COSTS</button><button data-tab="dsr">DSR</button><button data-tab="as">A-S QUOTES</button>
+      <button data-tab="bsm">OPTIONS</button><button data-tab="collateral">50:50</button><button data-tab="vrp">VRP</button><button data-tab="mc">MONTE CARLO</button>
+    </div>
+    <div id="lab-body"></div>
+  </section>
+
+  <section class="panel" id="jr-panel">
+    <div class="ph"><span><b>FORWARD JOURNAL</b> <em>one line a day: the Stage 2 forward paper record</em></span></div>
+    <div id="jr-body"><p class="muted">Loading…</p></div>
+  </section>
+</main>
+<footer class="foot"><span class="foot-brand"><img src="/assets/z-emblem-large.png" alt="" width="18" height="14"> ZILLERS India · NSE research &amp; paper terminal</span><span>Paper money only · live orders locked · not investment advice</span></footer>
+<script src="/common.js"></script>
+<script src="/quant.js"></script>
+</body>
+</html>

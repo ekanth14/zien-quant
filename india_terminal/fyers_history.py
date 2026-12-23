@@ -14,6 +14,8 @@ from datetime import date, datetime, time as day_time, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from . import fyers_budget
+
 
 IST = timezone(timedelta(hours=5, minutes=30))
 MIN_HISTORY_DATE = date(2023, 5, 6)
@@ -191,7 +193,9 @@ class FyersHistoryProvider:
             f"{FYERS_HISTORY_URL}?{params}",
             headers={"Authorization": f"{app_id}:{access_token}", "Accept": "application/json", "User-Agent": "ZienQuant/1.0"},
         )
-        # Stay below FYERS Standard's documented data API limit of 5 req/sec.
+        # History is a FYERS data API: take a slot in the budget every ZILLERS process shares (50 a minute and 5,000
+        # a day on Standard; fyers_budget.py), and stay below 5 req/sec within this process.
+        fyers_budget.acquire()
         with self._lock:
             wait_for = 0.22 - (time.monotonic() - self._last_request_at)
         if wait_for > 0:
@@ -205,6 +209,7 @@ class FyersHistoryProvider:
             if exc.code in (401, 403):
                 raise FyersHistoryAuthError("FYERS rejected the access token or the app lacks market-data permission.") from exc
             if exc.code == 429:
+                fyers_budget.cooldown()                  # every process pauses past FYERS' minute window
                 raise FyersHistoryRateLimitError("FYERS data request limit reached. Wait a moment and try again.") from exc
             raise FyersHistoryError(f"FYERS historical data request failed (HTTP {exc.code}).") from exc
         except FyersHistoryError:

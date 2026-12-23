@@ -1,4 +1,5 @@
 """Shared read models for the local dashboard and its broker worker."""
+from collections import Counter
 from datetime import datetime, timedelta
 from functools import lru_cache
 import json
@@ -11,7 +12,7 @@ from .market import CONFIG, INTERVALS, IST, RUNTIME, effective_actions, session
 
 LOCK = threading.RLock()
 # Unadjusted exchange prices from a broker. Yahoo closes are split-adjusted, so they never count.
-VERIFIED_SOURCES = {"FYERS", "ANGEL", "UPSTOX"}
+VERIFIED_SOURCES = {"FYERS", "ANGEL", "UPSTOX", "DHAN"}
 STATE = RUNTIME/"india"
 STATE.mkdir(parents=True,exist_ok=True)
 
@@ -84,8 +85,10 @@ def markets():
 @lru_cache(maxsize=1)
 def _directory(bucket):
     rows = data.directory()
-    snap = read("controls.json",{}).get("symbols",{})
-    public = read("exchange.json",{}).get("symbols",{})
+    controls = read("controls.json",{})
+    exchange = read("exchange.json",{})
+    snap = controls.get("symbols",{}) if controls.get("session_date","") >= exchange.get("session_date","") else {}
+    public = exchange.get("symbols",{})
     quotes = read("quotes.json",{})
     reference = read("membership.json",{})
     members = {k:set(v) for k,v in reference.get("members",{}).items()}
@@ -100,8 +103,8 @@ def _directory(bucket):
             r.update(report)
         r.update(snap.get(r["symbol"],{}))
         quote = quotes.get(r["symbol"])
-        if quote and r["series"]=="EQ" and quote["stamp"]>=r.get("as_of",0):
-            r.update(price=quote["price"],as_of=quote["stamp"],source="FYERS quote",change=quote["change"]/100 if quote["change"] is not None else None)
+        if quote and r["series"]=="EQ" and quote.get("stamp") and quote["stamp"]>=r.get("as_of",0):
+            r.update(price=quote["price"],as_of=quote["stamp"],source=quote.get("provider","Provider")+" quote",change=quote["change"]/100 if quote["change"] is not None else None)
     return rows
 
 
@@ -154,30 +157,54 @@ def scan_cached():
     return _LAST_SCAN["value"]
 
 
-def research(symbol,interval,product):
-    from . import lab
-    bars = records(symbol,interval)
+def research_history(symbol,interval,limit=8000,*,broker_snapshot=False):
+    bars = records(symbol,interval,limit=limit)
+    if broker_snapshot:
+        # Historical audit only. Never submit a truncated date to the active fleet.
+        last = max((i+1 for i,b in enumerate(bars) if b["source"] in VERIFIED_SOURCES),default=0)
+        bars = bars[:last]
     # Test on verified data only: when older non-broker bars (e.g. Yahoo) precede a broker-sourced run, use the
     # unbroken broker run if it is long enough for the gate (400 bars).
     first = next((i for i,b in enumerate(bars) if b["source"] in VERIFIED_SOURCES), None)
-    if first:
+    if first is not None:
         span = bars[first:]
         kept = [b for b in span if b["source"] in VERIFIED_SOURCES]
-        # Stray other-source bars inside the broker period (e.g. a Yahoo bar on an NSE holiday) are dropped.
-        if len(kept) >= 400 and len(kept) >= .95*len(span):
+        # Tolerate isolated non-broker observations inside a broker run, never drop newer public closes.
+        if len(kept) >= 400 and len(kept) >= .95*len(span) and span[-1]["source"] in VERIFIED_SOURCES:
             bars = kept
     actions = read("corporate_actions.json",{}).get(symbol,{})
     # Verified = broker bars, NSE corporate actions covering them, and every split/bonus clearly either present
     # (a jump at the ex-date) or already adjusted in the data: an ambiguous one blocks promotion.
-    ambiguous = bool(actions.get("events")) and bool(effective_actions(data.candles(symbol,interval),actions["events"])[1])
-    verified = bool(bars and not ambiguous and actions.get("verified_from","9999")<=datetime.fromtimestamp(bars[0]["t"],IST).date().isoformat()
-                    and actions.get("verified_to","")>=datetime.fromtimestamp(bars[-1]["t"],IST).date().isoformat()
-                    and all(b["source"] in VERIFIED_SOURCES for b in bars))
+    ambiguous = bool(actions.get("events")) and bool(effective_actions(data.candles(symbol,interval,limit=limit),actions["events"])[1])
+    issues = []
+    if not bars or any(b["source"] not in VERIFIED_SOURCES for b in bars):
+        issues.append("History includes bars without broker verification.")
+    if ambiguous:
+        issues.append("Unresolved corporate actions.")
+    if bars and (actions.get("verified_from","9999")>datetime.fromtimestamp(bars[0]["t"],IST).date().isoformat()
+                 or actions.get("verified_to","")<datetime.fromtimestamp(bars[-1]["t"],IST).date().isoformat()):
+        issues.append("Corporate action checks do not cover the full history.")
+    if interval=="1d" and issues and not broker_snapshot:
+        from .nse_history import research_bars
+        official = research_bars(symbol,limit)
+        if len(official)>=400 and (not bars or official[-1]["t"]>=bars[-1]["t"]):
+            return official, "NSE exchange history checked separately. Broker verification is required for promotion."
+    return bars, " ".join(issues)
+
+
+def research(symbol,interval,product):
+    from . import lab
+    bars, coverage = research_history(symbol,interval)
+    verified = not coverage
     result = lab.run(bars,interval,product,verified=verified,catalog=True,symbol=symbol)
+    result["coverage"] = coverage
     path = f"{symbol}.{interval}.{product}"
     with LOCK:
         promoted = read("promoted_strategies.json",{})
-        promoted[path] = {"strategies":result["promoted"],"as_of":result["as_of"],"version":lab.PROMOTION_VERSION}
+        promoted[path] = {"strategies":result["promoted"],"as_of":result["as_of"],"version":lab.PROMOTION_VERSION,
+                          "coverage":coverage,"timing":result.get("timing"),"bars":len(bars),
+                          "max_oos_trades":max((r["oos_trades"] for r in result["rows"]),default=0),
+                          "rejections":dict(Counter(reason for r in result["rows"] for reason in r["reasons"]))}
         write("promoted_strategies.json",promoted)
     return result
 
@@ -264,8 +291,8 @@ def live(positions=None, picks=8):
     if len(symbols) < 8:                                  # nothing held or pinned yet: show the most liquid stocks
         symbols = list(dict.fromkeys(symbols + liquid))[:12]
     broker = read("quotes.json", {})
-    fresh = {s: {**q, "source": "Broker quote", "delayed": False} for s, q in broker.items()
-             if s in symbols and q.get("stamp") and time.time() - q["stamp"] < 90}
+    fresh = {s: {**q, "source": q["provider"]+" quote", "delayed": False} for s, q in broker.items()
+             if s in symbols and q.get("provider") in VERIFIED_SOURCES and q.get("stamp") and 0 <= time.time() - q["stamp"] < 90}
     missing = [s for s in symbols if s not in fresh]
     quotes = {**(_yahoo_quotes(missing) if missing else {}), **fresh}
     tiles = []

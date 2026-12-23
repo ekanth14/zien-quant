@@ -80,7 +80,7 @@ ok "$("$PY" -V) at $PY"
 # ---------------------------------------------------------------- 3. files
 bold "3/8  Installing ZILLERS India"
 mkdir -p "$APP/work/runtime" "$APP/work/logs"
-for d in india_terminal marketscope native ocaml scripts config docs mac; do
+for d in india_terminal native ocaml scripts config docs mac; do
   if [ -d "$SRC/$d" ]; then
     rsync -a --delete --exclude '__pycache__' --exclude 'build/' --exclude '_build/' --exclude 'risk_gate/risk_gate' "$SRC/$d/" "$APP/$d/"
   fi

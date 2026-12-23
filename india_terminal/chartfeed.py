@@ -2,12 +2,14 @@
 
 The web server never holds broker keys, so it only records which stock a Desk is watching (`chart_watch.json`).
 This worker (started by the launcher, like the Telegram bot) reads that file and:
-  * 1m:  fetches the last few sessions of 1-minute bars from the active provider every 30 s into the candle archive
+  * 1m:  fetches the last few sessions of 1-minute bars from the active provider every 60 s into the candle archive
          (FYERS keeps about a year of minute history; Yahoo about 7 days);
-  * 30s: during the NSE session, polls real-time quotes every ~2 s and builds 30-second OHLC bars from them
+  * 30s: during the NSE session, polls real-time quotes every ~10 s and builds 30-second OHLC bars from them
          (no provider serves 30-second history; FYERS returns 422). Volume is the change in the day's cumulative
          volume. Bars are kept per stock in `chart30/<SYMBOL>.json` (latest 600) and marked closed once their 30 s end.
 At most 3 stocks are followed at once, only while a Desk has asked for them in the last 2 minutes.
+FYERS Standard allows 50 data calls a minute and 5,000 a day across every process (fyers_budget.py): this feed is
+low priority, so it uses at most half of any minute and stops for the day when 1,500 calls are left for the fleet.
 """
 import json
 import time
@@ -20,6 +22,8 @@ from .market import IST, RUNTIME, session
 WATCH = "chart_watch.json"
 ACTIVE_FOR = 120          # seconds a Desk request keeps a stock followed
 MAX_FOLLOW = 3
+HISTORY_EVERY = 60       # seconds between 1-minute history reads per stock
+QUOTE_EVERY = 10         # seconds between quote polls for 30-second bars
 KEEP_30S = 600
 DIR_30S = RUNTIME / "india" / "chart30"
 
@@ -85,12 +89,12 @@ class Builder:
 
 
 def step(broker, builders, fetched, now=None):
-    """One pass: refresh 1m history (every 30 s per stock) and add a quote to each followed 30s stock."""
+    """One pass: refresh 1m history (every HISTORY_EVERY s per stock) and add a quote to each followed 30s stock."""
     now = now or time.time()
     follow = active(now)
     for row in follow:
         sym = row["symbol"]
-        if row["interval"] == "1m" and now - fetched.get(sym, 0) >= 30:
+        if row["interval"] == "1m" and now - fetched.get(sym, 0) >= HISTORY_EVERY:
             fetched[sym] = now
             try:
                 broker.history(sym, 1, 3)
@@ -114,7 +118,9 @@ def step(broker, builders, fetched, now=None):
 
 
 def main():
-    from . import providers
+    from . import fyers_budget, providers
+    fyers_budget.SHARE = 0.5                                    # low priority: the paper fleet comes first
+    fyers_budget.DAY_RESERVE = 1500
     broker, fallback = providers.build()
     print(f"ZILLERS India chart feed: {broker.name}" + (f" (fallback: {fallback})" if fallback else ""), flush=True)
     builders, fetched = {}, {}
@@ -124,4 +130,9 @@ def main():
         except Exception as exc:                          # never die on a bad pass
             print("chart feed:", type(exc).__name__, str(exc)[:200], flush=True)
             follow = []
-        time.sleep(2 if any(r["interval"] == "30s" for r in follow) else 5)
+        try:
+            from . import moneyflow                       # 5-minute money-flow snapshots for the Quant page
+            moneyflow.maintain(broker)
+        except Exception as exc:
+            print("money flow:", type(exc).__name__, str(exc)[:200], flush=True)
+        time.sleep(QUOTE_EVERY if any(r["interval"] == "30s" for r in follow) else 5)

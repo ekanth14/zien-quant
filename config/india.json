@@ -1,5 +1,6 @@
 {
   "sources": {
+    "budget_session": "https://nsearchives.nseindia.com/content/circulars/CMTR72349.pdf",
     "charges": "https://fyers.in/charges-list",
     "dp": "https://support.fyers.in/portal/en/kb/articles/how-are-dp-charges-levied-in-fyers",
     "calendar": "https://archives.nseindia.com/content/circulars/CMTR71775.pdf",
@@ -35,6 +36,7 @@
       "15:30"
     ],
     "special": {
+      "2026-02-01": ["09:00", "09:15", "15:30"],
       "2026-11-08": [
         "14:05",
         "14:20",
@@ -88,6 +90,7 @@
     "min_price": 50,
     "max_spread": 0.001,
     "min_depth": 500000,
+    "depth_sweep": 25,
     "vix": 20,
     "breadth": 0.5,
     "exclude": []

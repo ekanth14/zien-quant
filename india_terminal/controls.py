@@ -40,9 +40,16 @@ def refresh(broker,now=None,clock=lambda:datetime.now(IST)):
     except ValueError:
         band_pct = {}
     day = now.date() if trading else latest
-    flags = exchange.surveillance(day)[0] if trading else reports["symbols"]
+    flags,flags_day = reports["symbols"],latest
+    if trading:
+        try:
+            flags,flags_day = exchange.surveillance(day)[0],day
+        except ValueError:
+            # NSE publishes the day's REG_IND file during the session (still 404 at 09:21 on 1 Dec 2026). Until then
+            # the last session's flags apply; every scan tries today's file again, and the snapshot names the date.
+            pass
     # Restrict the market-status observation to the NSE equity normal segment.
-    # FYERS / Upstox market status; Angel One / Yahoo: NIFTY activity proxy. Only meaningful during the session:
+    # FYERS / Upstox market status; Dhan / Angel One / Yahoo: NIFTY activity proxy. Only meaningful during the session:
     # after hours the cash market reports CLOSED / POSTCLOSE_CLOSED, which is the scheduled close, not a halt.
     halted = broker.halted() if trading else False
     if trading and halted is None:
@@ -53,17 +60,23 @@ def refresh(broker,now=None,clock=lambda:datetime.now(IST)):
     closes = [b["c"] for b in benchmark]
     quote_rows = {}
     instruments = [r for r in data.instruments() if r["series"]=="EQ"]
-    for i in range(0,len(instruments),50):         # FYERS allows 50 symbols per quote call
-        requested = ["NSE:"+r["symbol"]+"-EQ" for r in instruments[i:i+50]]
+    # The FYERS budget paces this sweep (~57 calls) over several minutes, so during the session a quote counts as
+    # current when it was received during this sweep, not only in its last 30 s (fleet.risk re-reads live depth and
+    # circuits before every entry).
+    sweep_started = clock().timestamp()
+    batch = int(getattr(broker,"quote_batch",50) or 50)   # FYERS / Angel One: 50 symbols a call; Dhan: 1,000
+    for i in range(0,len(instruments),batch):
+        requested = ["NSE:"+r["symbol"]+"-EQ" for r in instruments[i:i+batch]]
         reply = broker.quotes(requested)
-        quote_rows.update({key[4:-3]:v for key,v in reply.items()})   # the provider paces its own calls
+        quote_rows.update({key[4:-3]:dict(v,provider=getattr(broker,"name","Provider"))
+                           for key,v in reply.items() if v.get("stamp")})
     if not quote_rows:
         raise ValueError("No confirmed broker quotes")
     idx = broker.quotes(["NSE:NIFTY50-INDEX","NSE:INDIAVIX-INDEX"])
     def current(q):
         # Closed market: the last price is the last session's close. FYERS stamps closed-day quotes with the current
         # date (00:00 UTC), not the trade time, so any stamp from the last session onwards counts.
-        return q and (0<=clock().timestamp()-q["stamp"]<=30 if trading else
+        return q and (sweep_started-30<=q["stamp"]<=clock().timestamp()+5 if trading else
                       latest<=datetime.fromtimestamp(q["stamp"],IST).date()<=clock().date())
     changes = [q["change"] for q in quote_rows.values() if current(q) and q["change"] is not None]
     adv,dec = sum(c>0 for c in changes),sum(c<0 for c in changes)
@@ -93,10 +106,11 @@ def refresh(broker,now=None,clock=lambda:datetime.now(IST)):
         if info["surveillance"] is False and info.get("turnover",0)>=CONFIG["scanner"]["min_turnover"] and quote["price"]>=CONFIG["scanner"]["min_price"]:
             candidates.append(sym)
     # Exact order book (spread, depth, broker circuits) only while the market is open, and only for the most liquid
-    # candidates plus pinned stocks: the broker rate-limits, and closed-market books are empty.
+    # candidates plus pinned stocks: closed-market books are empty, and every book is a FYERS data call (50 a
+    # minute, 5,000 a day on Standard). The fleet picks at most 20 stocks, so the 25 most liquid are enough.
     if trading:
         pinned = set(service.read("watchlist.json",{}).get("pinned",[]))
-        sweep = sorted(candidates,key=lambda s:-rows[s].get("turnover",0))[:int(CONFIG["scanner"].get("depth_sweep",150))]
+        sweep = sorted(candidates,key=lambda s:-rows[s].get("turnover",0))[:int(CONFIG["scanner"].get("depth_sweep",25))]
         for sym in list(dict.fromkeys(sweep+[s for s in candidates if s in pinned])):
             try:
                 depth = broker.depth("NSE:"+sym+"-EQ")
@@ -107,7 +121,8 @@ def refresh(broker,now=None,clock=lambda:datetime.now(IST)):
     if finished.date()!=now.date() or (session(finished)["status"]=="Open")!=trading:
         raise ValueError("Market session changed during scan")
     service.write("quotes.json",quote_rows)
-    service.write("controls.json",{"session_date":day.isoformat(),"regime":regime,"market_halt":halted,
+    service.write("controls.json",{"session_date":day.isoformat(),"surveillance_date":flags_day.isoformat(),
+                                  "regime":regime,"market_halt":halted,
                                   "stamp":time.time(),"symbols":rows})
     service._directory.cache_clear()
     service._scan.cache_clear()
