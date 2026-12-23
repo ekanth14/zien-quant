@@ -95,6 +95,9 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install the packages that the tests need
+        run: python -m pip install -r india_terminal/requirements.txt
+
       - name: Build C++ quant kernels
         run: python scripts/build_native.py
 

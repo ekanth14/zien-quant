@@ -55,6 +55,8 @@ flowchart LR
     W["Browser pages"]
     T["Telegram group"]
   end
+  W ~~~ GAP["gap gap"]
+  T ~~~ GAP
   B --> G --> D
   N --> D
   Y --> D
@@ -72,6 +74,8 @@ flowchart LR
   class G,D,R,L,W,T rust
   class K cpp
   class F py
+  classDef gap fill:none,stroke:none,color:transparent
+  class GAP gap
 ```
 
 Green is Rust, blue is C++ and yellow is Python. The fleet's main loop is Python, and Rust applies its price rules. On Mac and
@@ -227,11 +231,14 @@ flowchart LR
   H["<b>15:00</b><br/>intraday trades<br/>are closed"]
   I["<b>15:45</b><br/>summary in<br/>Telegram"]
   A --> D -- pass --> F --> G --> H --> I
+  I ~~~ GAP["gap gap"]
   D -. fail .-> E -.-> A
   classDef ok fill:#14553f,stroke:#1fb888,color:#ffffff
   classDef no fill:#6b1f33,stroke:#ff5f7e,color:#ffffff
   class F ok
   class E no
+  classDef gap fill:none,stroke:none,color:transparent
+  class GAP gap
 ```
 
 1. Renew the FYERS login, which ends every day at 06:00 IST:
