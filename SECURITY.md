@@ -4,8 +4,9 @@
 
 Please don't put the details of a security problem in a public issue or pull request.
 
-Open an [issue](https://github.com/ekanth14/zien-quant/issues) that says only that you've found one. The owner will arrange a private way
-to send the rest: what you did, what happened, and what someone could do with it.
+[Report it privately](https://github.com/ekanth14/zien-quant/security/advisories/new) instead. You need a GitHub account, and only the
+people who look after this repository can see the report. Say what you did, what happened, and what someone could do with it. Leave out
+your own keys and tokens.
 
 Only the latest version on `main` gets fixes.
 
