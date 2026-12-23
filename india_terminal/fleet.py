@@ -8,7 +8,7 @@ import os
 import time
 from uuid import uuid4
 from . import controls as observations
-from . import india_rules, indicators, lab, models, paperbots, rustcore, scanner, service
+from . import india_rules, indicators, lab, models, momentum, paperbots, radar, rustcore, scanner, service
 from .ledger import Ledger
 from .market import CONFIG, IST, session
 
@@ -47,6 +47,11 @@ class Fleet:
         self.last_poll = 0.                             # FYERS data budget: see poll()
         self.history_asked = {}                         # symbol -> (bar asked for, tries, when) for 15-minute history
         self.depths = {}                                # ticker -> (read at, order book)
+        self.unsold = set()                             # positions that are due to be sold but have no buyers
+        self.ranked_at = 0.                             # the momentum portfolio's last ranking
+        self.offered = {}                               # momentum order -> when its order book was last read
+        self.noted = set()                              # what went wrong with the momentum portfolio today
+        self.radar = None                               # run() switches it on: it saves what it sees
         for kind,name,fn in (
             ("MarketUpdate","AnalystBot",self.analyst),("MarketUpdate","QuantBot",self.quant),
             ("MarketUpdate","LabSignalBot",self.promoted),("Signal","StrategyBot",self.intent),
@@ -107,7 +112,11 @@ class Fleet:
         symbols = {r["symbol"]:r for r in self.selected}
         for p in open_positions:
             symbols.setdefault(p["symbol"],p)
-        tickers = list(dict.fromkeys(["NSE:"+b["symbol"]+"-EQ" for b in bots]+["NSE:"+s+"-EQ" for s in symbols]))
+        portfolio = await asyncio.to_thread(self.momentum_plan,now)
+        listed = [b["symbol"] for b in bots]+list(symbols)
+        if portfolio:
+            listed += [*portfolio["lots"],*(b["symbol"] for b in portfolio["buys"])]
+        tickers = list(dict.fromkeys("NSE:"+s+"-EQ" for s in listed))
         quotes = {}
         batch = int(getattr(self.broker,"quote_batch",50) or 50)   # FYERS: 50 symbols a quote call; Dhan: 1,000
         for i in range(0,len(tickers),batch):
@@ -116,7 +125,9 @@ class Fleet:
             quote = quotes.get("NSE:"+bot["symbol"]+"-EQ")
             if quote:
                 paperbots.advance(self.ledger,bot["id"],quote["price"],quote["stamp"],self.clock())
-        held = {p["symbol"] for p in open_positions}
+        if portfolio and (portfolio["lots"] or portfolio["buys"]):
+            await self.momentum_trade(portfolio,quotes)
+        held = {p["symbol"]:p for p in open_positions}
         chosen = {r["symbol"] for r in self.selected}
         for symbol,row in symbols.items():
             ticker = "NSE:"+symbol+"-EQ"
@@ -124,9 +135,12 @@ class Fleet:
             if not quote or not 0<=self.clock().timestamp()-quote["stamp"]<=30:
                 continue
             if symbol in held:
-                depth = await self.book(ticker,self.DEPTH_EVERY)
+                due = exit_due(held[symbol],quote["price"],self.clock())
+                depth = await (self.buyers(symbol,ticker) if due else self.book(ticker,self.DEPTH_EVERY))
                 # Quotes only: never use a pre-entry candle's high/low for a paper exit.
-                await self.bus.send(Event("Bar",symbol,{"bar":dict(t=quote["stamp"],**dict.fromkeys("ohlc",quote["price"])),**depth}))
+                await self.bus.send(Event("Bar",symbol,{"bar":dict(t=quote["stamp"],**dict.fromkeys("ohlc",quote["price"])),
+                                                        "lower":depth["lower"],"upper":depth["upper"],
+                                                        "bids":depth.get("bids") if due else None}))
             if symbol not in chosen or self.ledger.controls()["halted"]:
                 continue
             # A new closed 15-minute bar exists only once its quarter hour has passed: ask FYERS for history then.
@@ -143,6 +157,10 @@ class Fleet:
             self.processed[symbol] = bars[-1]["t"]
             depth = await self.book(ticker,0)
             await self.bus.send(Event("MarketUpdate",symbol,{"row":row,"bars":bars,"quote":quote,"depth":depth}))
+        if portfolio and (portfolio["lots"] or portfolio["buys"]):          # after the main book, which must not wait for it
+            await self.momentum_trade(portfolio,quotes)
+        if self.radar and self.radar.due(self.clock()):
+            await asyncio.to_thread(self.radar.step,self.broker,self.clock())
 
     async def book(self,ticker,max_age):
         """The order book for `ticker`, re-read from the broker when the cached one is older than `max_age` seconds."""
@@ -152,8 +170,73 @@ class Fleet:
             self.depths[ticker] = (self.clock().timestamp(),depth)
         return depth
 
+    async def buyers(self,symbol,ticker):
+        """The current order book for a sale. Without one (at the lower circuit limit nobody is buying) the position is still
+        marked to its price, so the loss breaker sees it, and the next poll tries again."""
+        try:
+            depth = await self.book(ticker,0)
+        except Exception as exc:                           # as in run(): whatever a broker raises, the other positions go on
+            if symbol not in self.unsold:
+                self.unsold.add(symbol)
+                with self.ledger.tx() as db:
+                    self.ledger.event(db,self.clock(),"SystemAlert",symbol,{"reason":"no buyers for a sale","detail":str(exc)[:160]})
+            limits = self.depths.get(ticker,(0,{"lower":0.,"upper":1e12}))[1]
+            return {"lower":limits["lower"],"upper":limits["upper"],"bids":[]}
+        self.unsold.discard(symbol)
+        return depth
+
     async def mark(self,e):
-        self.ledger.quote(e.symbol,e.values["bar"],self.clock(),lower=e.values["lower"],upper=e.values["upper"])
+        self.ledger.quote(e.symbol,e.values["bar"],self.clock(),lower=e.values["lower"],upper=e.values["upper"],
+                          bids=e.values.get("bids"))
+
+    RANK_AGAIN = 1800        # seconds until a ranking is tried again when the daily prices were too old
+    BOOKS_A_POLL = 3         # momentum orders whose book is read in one poll; each at most every DEPTH_EVERY
+
+    def momentum_failed(self,step,exc):
+        """Whatever goes wrong with the momentum portfolio, the main book goes on. Each problem is written down once a day."""
+        now = self.clock()
+        problem = (now.date(),step,str(exc)[:160])
+        if problem not in self.noted:
+            self.noted.add(problem)
+            with self.ledger.tx() as db:
+                self.ledger.event(db,now,"SystemAlert",detail={"reason":"momentum "+step,"detail":problem[2] or type(exc).__name__})
+
+    def momentum_plan(self,now):
+        """The momentum wallet, with today's orders planned. None without a portfolio."""
+        try:
+            wallet = momentum.wallet(self.ledger)
+            if not wallet or wallet["stopped"] and not wallet["lots"]:
+                return None
+            if wallet["planned"]!=now.date().isoformat() and now.timestamp()-self.ranked_at>=self.RANK_AGAIN:
+                self.ranked_at = now.timestamp()
+                try:
+                    momentum.plan(self.ledger,momentum.rank({s:lot["day"] for s,lot in wallet["lots"].items()}),now)
+                except Exception as exc:
+                    self.momentum_failed("plan",exc)
+                wallet = momentum.wallet(self.ledger)
+            return wallet
+        except Exception as exc:
+            self.momentum_failed("wallet",exc)
+            return None
+
+    async def momentum_trade(self,wallet,quotes):
+        try:
+            await self.momentum_orders(wallet,quotes)
+        except Exception as exc:
+            self.momentum_failed("orders",exc)
+
+    async def momentum_orders(self,wallet,quotes):
+        now = self.clock().timestamp()
+        books = {}
+        for symbol in [s for s in momentum.waiting(wallet) if now-self.offered.get(s,0)>=self.DEPTH_EVERY][:self.BOOKS_A_POLL]:
+            self.offered[symbol] = now
+            try:
+                books[symbol] = await self.book("NSE:"+symbol+"-EQ",0)
+            except ValueError:                             # one-sided at a circuit limit: try again later
+                continue
+        prices = {s:quotes["NSE:"+s+"-EQ"] for s in wallet["lots"] if "NSE:"+s+"-EQ" in quotes}
+        books = {s:{"bids":b.get("bids"),"asks":b.get("asks")} for s,b in books.items()}
+        await asyncio.to_thread(momentum.trade,self.ledger,prices,books,self.clock())
 
     async def signal(self,e,strategy,confidence):
         await self.bus.send(Event("Signal",e.symbol,{**e.values,"strategy":strategy,"confidence":confidence}))
@@ -245,6 +328,12 @@ class Fleet:
                   "multiplier":p["features"]["multiplier"]*vix_multiplier(snap.get("regime",{}).get("vix")),"adv":math.exp(row["log_turnover"])}
         result = await asyncio.to_thread(self.ledger.entry,p,e.values["decision"],market,now)
         await self.bus.send(Event("DecisionAudit",e.symbol,{"decision":result}))
+
+
+def exit_due(p,price,now):
+    """Whether the ledger may sell at this price, so that a current order book is worth a data call."""
+    return (not p["stop"]<price<p["target"] or p["product"]=="MIS" and session(now)["square_off"]
+            or now>=datetime.fromisoformat(p["expires"]))
 
 
 def trend(bars,_imbalance):
@@ -360,15 +449,16 @@ async def manual_buy(fleet,cmd):
     if result!="APPROVED":
         return "Risk limits refused the order: "+result
     pos = next(x for x in fleet.ledger.positions() if x["symbol"]==symbol)
-    return f"Bought {pos['qty']} {symbol} @ {price:.2f} ({product}, paper)"
+    return f"Bought {pos['qty']} {symbol} @ {pos['entry']:.2f} ({product}, paper)"
 
 
 async def manual_close(fleet,cmd):
     symbol = cmd["payload"]["symbol"]
     ticker = "NSE:"+symbol+"-EQ"
     depth = await asyncio.to_thread(fleet.broker.depth,ticker)
-    await asyncio.to_thread(fleet.ledger.close_now,symbol,depth["bid"],fleet.clock(),"manual_close",cmd["actor"])
-    return f"Closed {symbol} @ {depth['bid']:.2f} (paper)"
+    price = await asyncio.to_thread(fleet.ledger.close_now,symbol,depth["bid"],fleet.clock(),"manual_close",cmd["actor"],
+                                    depth.get("bids"))
+    return f"Closed {symbol} @ {price:.2f} (paper)"
 
 
 def controls_fresh(now,max_age):
@@ -379,6 +469,7 @@ def controls_fresh(now,max_age):
 
 async def run(broker,ledger):
     fleet = Fleet(ledger,broker)
+    fleet.radar = radar.Watch()
     while ledger.controls()["running"]:
         await fleet.bus.send(Event("Heartbeat","",{}))
         try:

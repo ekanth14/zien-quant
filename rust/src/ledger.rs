@@ -11,8 +11,9 @@ use crate::clock::{Calendar, iso, ist};
 use crate::gate::{Facts, Limits, Order, broken, size, vetoes, worth_the_costs};
 use crate::listing::Row;
 use crate::money::{Fees, Product, Side};
+use crate::orderbook::{Levels, SLIP, levels, sale, walk};
 use crate::python::{Moment, Num, dumps, truthy};
-use crate::{Error, Request, Result, report, wallets};
+use crate::{Error, Request, Result, momentum, report, wallets};
 
 /// Why a call changed nothing.
 pub enum Stop {
@@ -53,6 +54,16 @@ pub fn text<'a>(row: &'a Row, key: &str) -> Result<&'a str> {
 
 pub fn object(v: &Value) -> Result<&Row> {
     v.as_object().ok_or_else(|| Error("Not an object".into()))
+}
+
+/// The shares of a position.
+pub fn shares(row: &Row) -> Result<i64> {
+    get(row, "qty")?.as_i64().ok_or_else(|| Error("qty is not a whole number".into()))
+}
+
+/// One side of an order book, when the request has one.
+fn shown(row: &Row, side: &str) -> Result<Option<Levels>> {
+    row.get(side).filter(|v| !v.is_null()).map(|v| levels(Some(v))).transpose()
 }
 
 pub fn parse(text: &str) -> Result<Row> {
@@ -266,7 +277,7 @@ impl<'a> Book<'a> {
                     AND json_extract(data,'$.side')='SELL' AND json_extract(data,'$.product')='CNC'";
         let sold_today = self.db.query_row(sold, [symbol, &self.today()], |_| Ok(())).optional()?.is_some();
         let product = text(&position, "product")?.to_owned();
-        let shares = get(&position, "qty")?.as_i64().ok_or_else(|| Error("qty is not a whole number".into()))?;
+        let shares = shares(&position)?;
         let fees = self.fees.charges(Product::parse(&product)?, Side::Sell, price.f(), shares, !sold_today)?;
         let charges = num(&position, "buy_fee")? + num(&fees, "total")?;
         let net = (price - num(&position, "entry")?) * Num::Int(shares) - charges;
@@ -287,7 +298,8 @@ impl<'a> Book<'a> {
     }
 
     /// Marks a position to a new bar and closes it when the bar says so; the stop comes first when a bar is ambiguous.
-    fn quote(&self, symbol: &str, bar: &Row, lower: f64, upper: f64) -> Result<()> {
+    /// With `bids`, a sale gets what these levels of the order book pay; none at all means that nobody is buying.
+    fn quote(&self, symbol: &str, bar: &Row, lower: f64, upper: f64, bids: Option<&Levels>) -> Result<()> {
         if !active(&controls(self.db)?) || !self.market_open() {
             return Ok(());
         }
@@ -318,19 +330,32 @@ impl<'a> Book<'a> {
         } else {
             None
         };
+        let exit = match (exit, bids) {
+            (Some((_, reason)), Some(bids)) => sale(bids, shares(&p)?).map(|price| (Num::Float(price), reason)),
+            (exit, _) => exit,
+        };
         match exit {
             Some((price, reason)) => self.exit(symbol, p, price, reason),
             None => self.breakers().map(|_| ()),
         }
     }
 
-    fn close(&self, symbol: &str, price: Num, reason: &str, actor: &Value) -> Step<()> {
+    /// Sells at `price`, or into `bids` when there is an order book. The answer is the price.
+    fn close(&self, symbol: &str, price: Num, reason: &str, actor: &Value, bids: Option<&Levels>) -> Step<Num> {
         if price.f() <= 0.0 || !self.market_open() {
             return refuse("Closing needs an open NSE session and a current price");
         }
         let position = self.held(symbol)?;
+        let price = match bids {
+            Some(bids) => match sale(bids, shares(&position)?) {
+                Some(price) => Num::Float(price),
+                None => return refuse(format!("Nobody is buying {symbol} right now")),
+            },
+            None => price,
+        };
         self.event("ManualClose", symbol, &json!({"actor": actor, "price": price.json()}))?;
-        Ok(self.exit(symbol, position, price, reason)?)
+        self.exit(symbol, position, price, reason)?;
+        Ok(price)
     }
 
     fn modify(&self, symbol: &str, stop: Num, target: Num, actor: &Value) -> Step<Row> {
@@ -410,10 +435,11 @@ impl<'a> Book<'a> {
         let controls = controls(self.db)?;
         let Account { positions, closed, cash, nav, .. } = Account::read(self.db, self.start()?)?;
         let code = text(proposal, "product")?;
-        let (price, target) = (num(proposal, "entry")?, num(proposal, "target")?);
+        let (mut price, target) = (num(proposal, "entry")?, num(proposal, "target")?);
+        let asks = shown(market, "asks")?;
         let or_zero = |row: &Row, key: &str| row.get(key).map_or(Ok(0.0), |v| Ok::<_, Error>(Num::of(v)?.f()));
         let wanted = proposal.get("manual_inr").filter(|v| truthy(Some(v)));
-        let order = Order {
+        let mut order = Order {
             price: price.f(),
             stop: num(proposal, "stop")?.f(),
             target: target.f(),
@@ -471,9 +497,25 @@ impl<'a> Book<'a> {
         let mut shares = 0;
         if objections.is_empty() {
             let product = Product::parse(code)?;
-            shares = size(&order, &facts, &limits, |n| self.fees.total(product, Side::Buy, order.price, n));
+            let sized = |order: &Order| size(order, &facts, &limits, |n| self.fees.total(product, Side::Buy, order.price, n));
+            shares = sized(&order);
+            if let Some(asks) = asks.filter(|_| shares > 0) {
+                // Pay what the shown shares cost, not the best price for all of them.
+                if let Some((shown, average)) = walk(&asks, shares, order.price * (1.0 + SLIP)) {
+                    order.price = average;
+                    shares = shown.min(sized(&order));
+                    if let Some((_, paid)) = walk(&asks, shares, f64::INFINITY) {
+                        (order.price, price) = (paid, Num::Float(paid));
+                    }
+                } else {
+                    shares = 0;
+                    objections.push("ORDER_BOOK");
+                }
+            }
             if shares == 0 {
-                objections.push("MARGIN");
+                if objections.is_empty() {
+                    objections.push("MARGIN");
+                }
             } else {
                 let sale = self.fees.total(product, Side::Sell, order.target, shares);
                 let fee = self.fees.total(product, Side::Buy, order.price, shares);
@@ -508,6 +550,7 @@ impl<'a> Book<'a> {
         self.fill(symbol, "BUY", code, price, shares, fees)?;
         let mut position = proposal.clone();
         let opened = [
+            ("entry", price.json()),
             ("opened", self.now.iso().into()),
             ("qty", shares.into()),
             ("sector", sector.clone()),
@@ -530,7 +573,10 @@ impl<'a> Book<'a> {
 fn run(book: &Book, body: &Row) -> Step<(Value, bool)> {
     let symbol = || text(body, "symbol");
     let done = match text(body, "op")? {
-        "quote" => book.quote(symbol()?, object(get(body, "bar")?)?, num(body, "lower")?.f(), num(body, "upper")?.f())?.into(),
+        "quote" => {
+            let (lower, upper) = (num(body, "lower")?.f(), num(body, "upper")?.f());
+            book.quote(symbol()?, object(get(body, "bar")?)?, lower, upper, shown(body, "bids")?.as_ref())?.into()
+        }
         "entry" => book.entry(body)?,
         // An approval is not written yet: the OCaml gate sees it first, and then comes the "entry".
         "propose" => {
@@ -538,11 +584,18 @@ fn run(book: &Book, body: &Row) -> Step<(Value, bool)> {
             let refused = answer["result"] != "APPROVED";
             return Ok((answer, refused));
         }
-        "close" => book.close(symbol()?, num(body, "price")?, text(body, "reason")?, get(body, "actor")?)?.into(),
+        "close" => {
+            let (price, bids) = (num(body, "price")?, shown(body, "bids")?);
+            book.close(symbol()?, price, text(body, "reason")?, get(body, "actor")?, bids.as_ref())?.json()
+        }
         "modify" => book.modify(symbol()?, num(body, "stop")?, num(body, "target")?, get(body, "actor")?)?.into(),
         "control" => book.control(text(body, "action")?, get(body, "mode")?, get(body, "generation")?.as_i64())?.into(),
         "create_bot" => wallets::create(book, body)?.into(),
         "advance_bot" => wallets::advance(book, get(body, "id")?, num(body, "price")?, num(body, "stamp")?)?.into(),
+        "momentum_start" => momentum::start(book, num(body, "budget")?.f())?.into(),
+        "momentum_stop" => momentum::stop(book)?.into(),
+        "momentum_plan" => momentum::plan(book, body)?.into(),
+        "momentum_trade" => momentum::trade(book, body)?.into(),
         other => return Err(Error(format!("Unknown ledger operation {other}")).into()),
     };
     Ok((done, true))
@@ -555,12 +608,13 @@ pub fn call(request: &Request) -> Result<String> {
         Connection::open_with_flags(text(body, "path")?, OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
     db.busy_timeout(Duration::from_secs(8))?;
     let op = text(body, "op")?;
-    if ["controls", "positions", "report", "bots"].contains(&op) {
+    if ["controls", "positions", "report", "bots", "momentum"].contains(&op) {
         let tx = db.transaction()?; // one view of the ledger; does not keep the fleet from writing
         let value = match op {
             "controls" => json!(controls(&tx)?).to_string(),
             "positions" => json!(positions(&tx)?).to_string(),
             "bots" => json!(wallets::snapshot(&tx)?).to_string(),
+            "momentum" => json!(momentum::wallet(&tx)?).to_string(),
             _ => report::report(&tx, num(object(get(body, "risk")?)?, "initial_nav")?, get(body, "tax")?)?,
         };
         return Ok(format!("{{\"value\":{value}}}"));

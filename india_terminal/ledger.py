@@ -10,7 +10,7 @@ import json
 import math
 import os
 import sqlite3
-from . import risk_gate, rustcore
+from . import orderbook, risk_gate, rustcore
 from .market import CONFIG, IST, RUNTIME, annual_tax, charges_inr, session
 
 
@@ -78,15 +78,16 @@ class Ledger:
         python = lambda: self.python_control(action,now,mode=mode,expected_generation=expected_generation)
         return self._core("control",python,now,action=action,mode=mode,generation=expected_generation)
 
-    def quote(self, symbol, bar, now, *, lower, upper):
-        """Only the fleet supplies current, validated provider bars. Stop first on ambiguous OHLC."""
-        python = lambda: self.python_quote(symbol,bar,now,lower=lower,upper=upper)
-        return self._core("quote",python,now,symbol=symbol,bar=bar,lower=lower,upper=upper)
+    def quote(self, symbol, bar, now, *, lower, upper, bids=None):
+        """Only the fleet supplies current, validated provider bars. Stop first on ambiguous OHLC. With `bids`, the levels of a
+        current order book, a sale gets what they pay, and an empty list means that nobody is buying."""
+        python = lambda: self.python_quote(symbol,bar,now,lower=lower,upper=upper,bids=bids)
+        return self._core("quote",python,now,symbol=symbol,bar=bar,lower=lower,upper=upper,bids=bids)
 
-    def close_now(self, symbol, price, now, reason="manual_close", actor=""):
-        """Operator close at a current broker bid (worker only). Needs an open NSE session."""
-        python = lambda: self.python_close_now(symbol,price,now,reason,actor)
-        return self._core("close",python,now,symbol=symbol,price=price,reason=reason,actor=actor)
+    def close_now(self, symbol, price, now, reason="manual_close", actor="", bids=None):
+        """Operator close at a current broker bid (worker only), or into `bids`. Needs an open NSE session. Returns the price."""
+        python = lambda: self.python_close_now(symbol,price,now,reason,actor,bids)
+        return self._core("close",python,now,symbol=symbol,price=price,reason=reason,actor=actor,bids=bids)
 
     def modify(self, symbol, stop, target, now, actor=""):
         """Move an open paper position's stop / target: requires stop < last mark < target."""
@@ -148,7 +149,7 @@ class Ledger:
         nav = cash+sum(p["qty"]*p["mark"] for p in positions)
         return positions,closed,cash,nav
 
-    def python_quote(self, symbol, bar, now, *, lower, upper):
+    def python_quote(self, symbol, bar, now, *, lower, upper, bids=None):
         with self.tx() as db:
             controls = dict(db.execute("SELECT * FROM controls").fetchone())
             if controls["halted"] or controls["mode"] != "PAPER" or not controls["running"] or session(now)["status"] != "Open":
@@ -179,6 +180,11 @@ class Ledger:
             else:
                 self.breakers(db,now)
                 return
+            if bids is not None:
+                price = orderbook.sale(bids,p["qty"])
+                if price is None:                          # still held: the next quote tries again
+                    self.breakers(db,now)
+                    return
             self._exit(db,now,symbol,p,price,reason)
 
     def _exit(self, db, now, symbol, p, price, reason):
@@ -192,15 +198,21 @@ class Ledger:
         self.event(db,now,"PositionClosed",symbol,{"reason":reason})
         self.breakers(db,now)
 
-    def python_close_now(self, symbol, price, now, reason="manual_close", actor=""):
+    def python_close_now(self, symbol, price, now, reason="manual_close", actor="", bids=None):
         if not (price > 0) or session(now)["status"] != "Open":
             raise ValueError("Closing needs an open NSE session and a current price")
         with self.tx() as db:
             rec = db.execute("SELECT data FROM positions WHERE symbol=?",(symbol,)).fetchone()
             if not rec:
                 raise ValueError(f"No open paper position in {symbol}")
+            p = json.loads(rec[0])
+            if bids is not None:
+                price = orderbook.sale(bids,p["qty"])
+                if price is None:
+                    raise ValueError(f"Nobody is buying {symbol} right now")
             self.event(db,now,"ManualClose",symbol,{"actor":actor,"price":price})
-            self._exit(db,now,symbol,json.loads(rec[0]),price,reason)
+            self._exit(db,now,symbol,p,price,reason)
+            return price
 
     def python_modify(self, symbol, stop, target, now, actor=""):
         with self.tx() as db:
@@ -276,15 +288,23 @@ class Ledger:
             check(sum(t["reason"] in ("stop","gap_stop") for t in closed if now-datetime.fromisoformat(t["closed"])<timedelta(hours=4))<3,"STOP_GUARD")
             check(len(last)<5 or sum(t["net"] for t in last[-5:])>0,"LOW_PROFIT")
             qty = 0
-            if not veto:
+            def sized(price):
                 cap = min(nav*limits["risk_fraction"]/(price-stop),nav*limits["position_cap"]/price,
                           market["adv"]*limits["participation"]/price,cash/price)
                 if proposal.get("manual_inr"):             # an operator's amount can only shrink the risk-capped size
                     cap = min(cap,proposal["manual_inr"]/price)
-                qty = math.floor(max(0,cap)*min(1,max(0,market["multiplier"])))
-                while qty and qty*price+charges_inr(product,"BUY",price,qty)["total"]>cash:
-                    qty -= 1
-                check(qty>0,"MARGIN")
+                shares = math.floor(max(0,cap)*min(1,max(0,market["multiplier"])))
+                while shares and shares*price+charges_inr(product,"BUY",price,shares)["total"]>cash:
+                    shares -= 1
+                return shares
+            if not veto:
+                qty,asks = sized(price),market.get("asks")
+                if qty and asks is not None:               # pay what the shown shares cost, not the best price for all
+                    shown,average = orderbook.walk(asks,qty,price*(1+orderbook.SLIP))
+                    check(shown>0,"ORDER_BOOK")
+                    qty = min(shown,sized(average)) if shown else 0
+                    price = orderbook.walk(asks,qty)[1] if qty else price
+                check(qty>0 or veto,"MARGIN")
                 if qty:
                     fees = charges_inr(product,"BUY",price,qty)
                     roundtrip = fees["total"]+charges_inr(product,"SELL",target,qty)["total"]
@@ -294,7 +314,7 @@ class Ledger:
                 return ",".join(veto)
             self.event(db,now,"OrderRequest",symbol,{"mode":"PAPER","qty":qty})
             self.fill(db,now,symbol,"BUY",product,price,qty,fees)
-            p = {**proposal,"opened":now.isoformat(),"qty":qty,"sector":sector,"buy_fee":fees["total"],
+            p = {**proposal,"entry":price,"opened":now.isoformat(),"qty":qty,"sector":sector,"buy_fee":fees["total"],
                  "mark":price,"last_bar":int(now.timestamp()),"meta":decision.get("meta",{}),
                  "expires":proposal["expires"]}
             db.execute("INSERT INTO positions VALUES(?,?)",(symbol,json.dumps(p)))

@@ -313,6 +313,9 @@ class Handler(BaseHTTPRequestHandler):
             elif path=="/api/flow/river":
                 from . import orderflow
                 response = orderflow.stock_river(symbol,interval,int(args.get("limit","300")))
+            elif path=="/api/flow/radar":
+                from . import radar
+                response = radar.view()
             elif path=="/api/flow/market":
                 from . import orderflow
                 if args.get("by","sector") not in ("sector","stock"):
@@ -368,6 +371,11 @@ class Handler(BaseHTTPRequestHandler):
             elif path.split("/")[2] in ("sectors","swing","structure","note"):
                 from . import ported_api                 # features ported from market-lab (docs/MARKET_LAB_PORT.md)
                 response = ported_api.get(path[len("/api/"):],args,symbol,interval)
+            elif path=="/api/momentum":
+                if not self.signed():
+                    return self.send(401,{"error":"Sign in to view your paper account"})
+                from . import momentum
+                response = momentum.view(ledger)
             elif path in ("/api/pnl","/api/bots"):
                 if not self.signed():
                     return self.send(401,{"error":"Sign in to view your paper account"})
@@ -511,6 +519,14 @@ class Handler(BaseHTTPRequestHandler):
                 from . import providers
                 doc = providers.set_choice(body.get("choice",""),"admin")
                 return self.send(200,{"ok":True,**doc,"note":"Used from the next check, sync or fleet start"})
+            elif path=="/api/momentum":
+                from . import momentum
+                if body.get("action")=="start":
+                    momentum.start(ledger,float(body["budget"]),now)
+                elif body.get("action")=="stop":
+                    momentum.stop(ledger,now)
+                else:
+                    raise ValueError("Unknown action")
             elif path=="/api/bots":
                 symbol = str(body.get("symbol","")).upper()
                 row = next((r for r in service.markets() if r["symbol"]==symbol and r["series"]=="EQ"),None)

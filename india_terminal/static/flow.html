@@ -14,6 +14,8 @@
          border-radius: 8px; padding: 8px 10px; font: 11px Consolas, monospace; color: #dfe3ea; white-space: nowrap; display: none; z-index: 5; }
   .rwrap { position: relative; }
   .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 6px 0 2px; font-size: 11px; color: #8b919e; }
+  .radar { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 8px 28px; align-items: start; }
+  @media (max-width: 1000px) { .radar { grid-template-columns: minmax(0, 1fr); } }
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
 </style>
 </head>
@@ -41,6 +43,11 @@
     <div class="legend" id="m-legend"></div>
     <div class="rwrap"><svg id="m-river" class="river" viewBox="0 0 1000 380" preserveAspectRatio="none" role="img" aria-label="Market flow river"></svg><div class="tip" id="m-tip"></div></div>
     <details class="how"><summary>How the river is computed</summary><p>NSE doesn't publish who started each trade, so every bar's volume is split by Bulk Volume Classification (Easley, López de Prado &amp; O'Hara, 2012): the buyer-initiated share is Φ(price change ÷ the standard deviation of recent price changes), using past bars only. Buy volume flows above the centre line, sell volume below; the white current is the net (buy − sell). Cumulative delta adds up the net. VPIN (volume-synchronised probability of informed trading) is |buy − sell| ÷ volume over the last 50 bars; a reading in its top 10 % marks unusually one-sided, "toxic" flow. The market river adds up net flow in rupees (net volume × price) by sector or stock. It is a statistical classification, not exchange aggressor data, and it is research only, not investment advice.</p></details>
+  </section>
+  <section class="panel">
+    <div class="ph"><span><b>UNUSUAL BUYING AND SELLING</b> <em id="r-meta">15-minute bars that stand out from the market and from the share's own past</em></span></div>
+    <div class="radar"><div id="r-alerts"></div><div id="r-history"></div></div>
+    <details class="how"><summary>What counts as unusual</summary><p id="r-rules"></p></details>
   </section>
 </main>
 <footer class="foot"><span class="foot-brand"><img src="/assets/z-emblem-large.png" alt="" width="18" height="14"> ZILLERS India · NSE research &amp; paper terminal</span><span>Paper money only · live orders locked · not investment advice</span></footer>

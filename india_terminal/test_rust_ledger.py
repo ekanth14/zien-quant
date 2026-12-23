@@ -119,7 +119,20 @@ class Market:
                       sector=rng.choice(["Energy", "Banks", "IT", "Autos", "Pharma", "General", None]),
                       max_correlation=rng.choice([0, .2, .5, .84, .85, None]), multiplier=rng.choice([1, 1.0, .75, .5, .25, 0]),
                       adv=rng.choice([3e6, 1e8, 5e9]))
+        if rng.random() < .6:
+            market["asks"] = self.levels(price, 1)
         return proposal, decision, market
+
+    def levels(self, best, way):
+        """One side of an order book: up to five levels, each a little worse. Sometimes empty."""
+        rng, out = self.rng, []
+        for _ in range(rng.choice([0, 1, 3, 5, 5, 5, 5, 5])):
+            out.append([best, rng.choice([0, 1, 7, 60, 400, 2500, 90_000])])
+            best = self.amount(best * (1 + way * rng.choice([.0002, .0005, .001, .004])))
+        return out
+
+    def bids(self, symbol):
+        return self.levels(self.amount(self.price[symbol] * .9995), -1) if self.rng.random() < .6 else None
 
     def bar(self, symbol):
         rng, c = self.rng, self.price[symbol]
@@ -156,9 +169,10 @@ class Replay(unittest.TestCase):
             elif kind == "quote":
                 bar = market.bar(symbol)
                 locked = rng.random() < .05
-                check("quote", symbol, bar, now, lower=bar["c"] if locked else 1, upper=1e7)
+                check("quote", symbol, bar, now, lower=bar["c"] if locked else 1, upper=1e7, bids=market.bids(symbol))
             elif kind == "close_now":
-                check("close_now", symbol, market.amount(market.price[symbol]) * rng.choice([1, 1, 1, 0]), now, "manual_close", "admin")
+                check("close_now", symbol, market.amount(market.price[symbol]) * rng.choice([1, 1, 1, 0]), now, "manual_close", "admin",
+                      market.bids(symbol))
             elif kind == "modify":
                 price = market.price[symbol]
                 check("modify", symbol, market.amount(price * rng.choice([.97, .99, 1.01])), market.amount(price * 1.03), now, "admin")

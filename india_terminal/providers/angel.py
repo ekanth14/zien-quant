@@ -167,4 +167,5 @@ def book(bids, asks, lower, upper, name) -> Dict[str, Any]:
     av = sum(p * q for p, q in asks if p <= mid * 1.002)
     # An unknown circuit band is stored as 0 / 1e12 (JSON has no infinity), i.e. "not at a limit".
     return {"lower": float(lower or 0), "upper": float(upper) if upper else 1e12, "bid": bid, "ask": ask,
-            "spread": (ask - bid) / mid, "depth": min(bv, av), "imbalance": (bv - av) / (bv + av) if bv + av else None}
+            "spread": (ask - bid) / mid, "depth": min(bv, av), "imbalance": (bv - av) / (bv + av) if bv + av else None,
+            "bids": [list(x) for x in bids], "asks": [list(x) for x in asks]}

@@ -13,13 +13,13 @@ import json
 import math
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from india_terminal import data, india_rules, lab, moneyflow, potential, rustcore, service, swing_lab  # noqa: E402
+from india_terminal import data, india_rules, lab, momentum, moneyflow, potential, radar, rustcore, service, swing_lab, universe  # noqa: E402
 from india_terminal.quant_api import clean  # noqa: E402
-from india_terminal.market import INTERVALS, IST, RUNTIME  # noqa: E402
+from india_terminal.market import CONFIG, INTERVALS, IST, RUNTIME  # noqa: E402
 
 TOLERANCE = 1e-12
 
@@ -77,6 +77,10 @@ def check(moment, candles):
     sectors = moneyflow.sector_map()
     bad += compare("swing", lambda: rustcore.call("swing", stamp, sectors=sectors, cost=swing_lab.COST),
                    lambda: plain(clean(swing_lab.python_study(lambda done, total: None, None, None, sectors, now))))
+    held = dict.fromkeys([*universe.members()[:3], "UNKNOWN"], (now - timedelta(days=30)).date().isoformat())
+    bad += compare("momentum", lambda: rustcore.call("momentum", stamp, held=held, rules=CONFIG["momentum"]), lambda: momentum.python_rank(held, now))
+    alerts = lambda found: {"rows": found["alerts"], **found}
+    bad += compare("radar", lambda: alerts(rustcore.call("radar", stamp, live={}, rules=CONFIG["radar"])), lambda: alerts(radar.python_scan({}, now)))
     if candles and (RUNTIME / "candles.db").exists():
         with data.readonly(RUNTIME / "candles.db") as db:
             names = [r[0] for r in db.execute("SELECT DISTINCT symbol FROM candles ORDER BY symbol")]

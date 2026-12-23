@@ -1,4 +1,4 @@
-/* ZILLERS India · Order Flow River: buyer vs seller volume streams for one stock, and net flow by sector/stock. */
+/* ZILLERS India · Order Flow River: buyer vs seller volume streams for one stock, net flow by sector/stock, and the radar for unusual bars. */
 (() => {
 'use strict';
 const {$, num, pct, money, esc, api} = Z;
@@ -164,12 +164,35 @@ async function loadMarket() {
   } catch (e) { $('m-meta').textContent = e.message; $('m-river').replaceChildren(); }
 }
 
+// ------------------------------------------------------------------------------------------ radar
+async function loadRadar() {
+  try {
+    const d = await api('flow/radar'), of100 = v => v == null ? '—' : Z.pct(v / 1e4);
+    const word = a => `<span class="${a.side === 'buying' ? 'up' : 'dn'}">${{big: 'Big ' + a.side, all: 'All ' + a.side}[a.tier] || a.side[0].toUpperCase() + a.side.slice(1)}</span>`;
+    const clock = t => new Date(t * 1000).toLocaleTimeString('en-IN', {timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false});
+    $('r-meta').textContent = d.day ? `${istDay(Date.parse(d.day + 'T12:00:00+05:30') / 1000)} · ${d.stocks} shares watched · ${d.alerts.length} alert${d.alerts.length === 1 ? '' : 's'}` : 'waiting for 15-minute prices';
+    $('r-alerts').innerHTML = Z.table(['Bar from', 'Stock', 'What', '#Price', '#Against the market', '#Volume'], d.alerts.map(a =>
+      `<tr><td>${clock(a.t)}</td><td>${Z.stockLink(a.symbol)}</td><td>${word(a)}</td><td class="num">${num(a.price, 2)}</td>` +
+      `<td class="num ${Z.cls(a.move)}">${of100(a.move)}</td><td class="num">${num(a.volume, 1)}× usual</td></tr>`),
+      d.day ? 'Nothing unusual in the latest session.' : 'The radar needs 15 sessions of 15-minute prices for at least 30 shares.', true);
+    const median = (h, m) => { const x = h.after.find(a => a.minutes === m); return `<td class="num">${of100(x && x.median)}</td>`; };
+    const rose = d.history.flatMap(h => h.after.map(a => a.rose)).filter(v => v != null), share = v => Math.round(v * 100);
+    $('r-history').innerHTML = !d.history.length ? '' : Z.table(['After earlier alerts', '#Alerts', '#15 min', '#30 min', '#60 min'], d.history.map(h =>
+      `<tr><td>${word(h)}</td><td class="num">${num(h.alerts)}</td>${[15, 30, 60].map(m => median(h, m)).join('')}</tr>`)) +
+      `<p class="note">The middle move against the market over the last ${d.sessions} sessions, before costs.` + (!rose.length ? '' : ` The share did better than the market after ` +
+      `${share(Math.min(...rose))} to ${share(Math.max(...rose))} % of these alerts. Near 50 % means that an alert doesn't say where the price goes next: it is a reason to look, not to buy.`) + '</p>';
+    const w = d.rules.watch, b = d.rules.big;
+    $('r-rules').textContent = `Every 15-minute bar is compared with the middle move of all watched shares and with the same share's earlier sessions. An alert needs a move of at least ${w.move / 100} % ` +
+      `against the market, ${w.unusual} times the usual size, on ${w.volume} times the usual volume. "Big" needs ${b.move / 100} %, ${b.unusual} times and ${b.volume} times. NSE doesn't publish who trades, so this shows that something happened, not who did it.`;
+  } catch (e) { $('r-meta').textContent = e.message; }
+}
+
 ['interval', 'limit'].forEach(id => $(id).addEventListener('change', loadStock));
 $('symbol').addEventListener('change', loadStock);
 ['by', 'm-interval', 'bars'].forEach(id => $(id).addEventListener('change', loadMarket));
 api('markets').then(m => { $('symbols').innerHTML = m.rows.filter(r => r.universe_rank).sort((a, b) => a.universe_rank - b.universe_rank)
   .map(r => `<option value="${esc(r.symbol)}">${esc(r.name)}</option>`).join(''); }).catch(() => {});
-loadStock(); loadMarket();
+loadStock(); loadMarket(); loadRadar();
 // Refresh during the NSE session (every 30 s; paused while the tab is hidden).
-setInterval(() => { if (!document.hidden && Z.status && Z.status.session && Z.status.session.status === 'Open') { loadStock(); loadMarket(); } }, 30000);
+setInterval(() => { if (!document.hidden && Z.status && Z.status.session && Z.status.session.status === 'Open') { loadStock(); loadMarket(); loadRadar(); } }, 30000);
 })();

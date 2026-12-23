@@ -121,6 +121,7 @@ def refresh(broker,now=None,clock=lambda:datetime.now(IST)):
                 depth = broker.depth("NSE:"+sym+"-EQ")
             except (ValueError,KeyError):
                 continue
+            depth = {k:v for k,v in depth.items() if k not in ("bids","asks")}         # the levels are old in a moment
             rows[sym].update(**depth,circuit_locked=not depth["lower"]<quote_rows[sym]["price"]<depth["upper"])
     finished = clock()
     if finished.date()!=now.date() or (session(finished)["status"]=="Open")!=trading:

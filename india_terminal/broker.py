@@ -157,7 +157,7 @@ class Fyers:
         av = sum(p*q for p,q in asks if p<=mid*1.002)
         return {"lower":float(payload["lower_ckt"]),"upper":float(payload["upper_ckt"]),
                 "bid":bid,"ask":ask,"spread":(ask-bid)/mid,"depth":min(bv,av),
-                "imbalance":(bv-av)/(bv+av) if bv+av else None}
+                "imbalance":(bv-av)/(bv+av) if bv+av else None,"bids":[list(x) for x in bids],"asks":[list(x) for x in asks]}
 
     def history(self,symbol,tf,days):
         today = datetime.now(IST)

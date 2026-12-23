@@ -253,7 +253,7 @@ fn book(bids: &[(f64, i64)], asks: &[(f64, i64)], lower: f64, upper: f64, name: 
     let depth = if s < b { sold } else { bought };
     let imbalance = if b + s != 0.0 { json!((b - s) / (b + s)) } else { Value::Null };
     Ok(json!({"lower": lower, "upper": upper, "bid": bid, "ask": ask, "spread": (ask - bid) / mid,
-              "depth": depth.json(), "imbalance": imbalance}))
+              "depth": depth.json(), "imbalance": imbalance, "bids": bids, "asks": asks}))
 }
 
 /// The order book and circuit limits of a quote. An unknown limit is stored as 0 or 1e12, "not at a limit".

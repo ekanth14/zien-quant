@@ -10,6 +10,7 @@
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 14px}
 .tiles div span{display:block;color:var(--muted);font-size:10px;letter-spacing:.06em}
 .tiles div b{font:600 16px var(--mono)}
+.ph [hidden]{display:none}
 .tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .tools input,.tools select{background:var(--panel2);color:var(--txt);border:1px solid var(--line);font:inherit;padding:4px 6px;border-radius:3px}
 .tools input{width:140px;text-transform:uppercase}

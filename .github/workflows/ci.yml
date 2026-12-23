@@ -81,6 +81,7 @@ jobs:
         # The three in the last line need Windows and skip elsewhere. Their network is a stand-in on the same computer.
         run: >-
           python -m unittest -v india_terminal.test_rustcore india_terminal.test_rust_ledger india_terminal.test_rust_limits
+          india_terminal.test_momentum india_terminal.test_radar india_terminal.test_orderbook
           india_terminal.test_rust_network india_terminal.test_rust_telegram india_terminal.test_rust_server
 
   native:

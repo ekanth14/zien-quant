@@ -95,6 +95,31 @@
     "breadth": 0.5,
     "exclude": []
   },
+  "momentum": {
+    "universe": 200,
+    "min_price": 50,
+    "min_turnover": 100000000,
+    "min_history": 252,
+    "lookback": 90,
+    "trend": 100,
+    "max_move": 0.15,
+    "holdings": 12,
+    "keep": 24,
+    "sector_cap": 3,
+    "invest": 0.95,
+    "stop": 0.25,
+    "stale_days": 5
+  },
+  "radar": {
+    "live": true,
+    "stocks": 150,
+    "least_sessions": 15,
+    "most_sessions": 40,
+    "min_stocks": 30,
+    "least_spread": 5,
+    "watch": {"move": 30, "unusual": 3, "volume": 2.5},
+    "big": {"move": 100, "unusual": 8, "volume": 6}
+  },
   "research_execution": {
     "volume_window": 20,
     "max_volume_share": 0.01,

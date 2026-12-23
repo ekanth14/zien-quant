@@ -24,9 +24,27 @@
   </section>
   <section class="panel half"><div class="ph"><span><b>HOW THEY COMPARE</b> <em>vs simply holding</em></span></div><div id="summary"></div></section>
   <section class="panel"><div class="ph"><span><b>PAPER WALLETS</b></span></div><div id="wallets"></div></section>
+  <section class="panel">
+    <div class="ph"><span><b>MOMENTUM PORTFOLIO</b> <em id="p-meta">the 12 steadiest risers among the most traded shares, reviewed monthly</em></span>
+      <form id="f-momentum" class="tools" hidden>
+        <label class="muted">Wallet ₹ <input type="number" name="budget" value="500000" min="100000" max="1000000" step="1" required style="width:110px"></label>
+        <button class="btn primary">START PORTFOLIO</button>
+      </form>
+      <button id="p-stop" class="btn danger" hidden>STOP AND SELL</button></div>
+    <div class="tiles" id="p-tiles"></div>
+    <div id="p-chart-box" hidden><svg id="p-chart" role="img" aria-label="Portfolio and NIFTY 50 since the start, both starting at 100" style="display:block;width:100%"></svg></div>
+    <p class="note" id="p-note"></p>
+    <div id="p-lots"></div>
+    <details class="how" id="p-ranking-box"><summary>Today's ranking</summary><div id="p-ranking"></div></details>
+    <details class="how"><summary>The rules, and how they did on past prices</summary>
+      <p>Each month it ranks the 200 most traded shares by how steeply and steadily they rose over 90 sessions, and holds the best 12, three of a sector at most. A share is sold when it leaves the best 24, when a week ends below its 100-session average, or 25 % under its purchase price. It has its own paper wallet, apart from the main book and the bots above, and sees its own losses only.</p>
+      <p>On NSE prices from May 2024 to December 2026, after charges, these rules made 12.2 % a year. The NIFTY 50 made 6.4 %. The worst fall was 26.7 %, against 15.8 % for the NIFTY 50, and in 2025 they lost 7.1 % while the NIFTY 50 gained 10.5 %. Shares that have left the exchange since are mostly missing from this test; with them it is 10.8 % a year. One in five portfolios picked at random from the same shares did better, so this can be luck. Past results don't tell you what comes next.</p>
+    </details>
+  </section>
 </main>
 <footer class="foot"><span class="foot-brand"><img src="/assets/z-emblem-large.png" alt="" width="18" height="14"> ZILLERS India · NSE research &amp; paper terminal</span><span>Paper money only · live orders locked · not investment advice</span></footer>
 <script src="/common.js"></script>
+<script src="/zplot.js"></script>
 <script src="/bots.js"></script>
 </body>
 </html>

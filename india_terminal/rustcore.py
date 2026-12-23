@@ -25,7 +25,7 @@ from .market import CONFIG, RUNTIME
 ROOT = Path(__file__).resolve().parents[1]
 _NAMES = {"win32": "zillers_core.dll", "darwin": "libzillers_core.dylib"}
 LIB_PATH = ROOT / "rust" / "target" / "release" / _NAMES.get(sys.platform, "libzillers_core.so")
-EXPECTED_VERSION = 5
+EXPECTED_VERSION = 6
 
 _lib = None
 _helper: Optional["_Helper"] = None
