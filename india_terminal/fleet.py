@@ -78,7 +78,8 @@ class Fleet:
     async def rotate(self,e):
         now = self.clock()
         minute = now.hour*60+now.minute
-        if not 560<=minute<=870 or self.ledger.positions():
+        # A trade in progress keeps the list it came from. After a restart there is no list yet, even with overnight positions.
+        if not 560<=minute<=870 or self.selected and self.ledger.positions():
             return
         slot = (now.date(),(minute-560)//75)
         if slot == self.last_scan:

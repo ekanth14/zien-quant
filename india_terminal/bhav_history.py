@@ -17,7 +17,9 @@ import argparse
 import csv
 import json
 import math
+import sqlite3
 import time
+from contextlib import closing
 from datetime import date, datetime, timedelta
 from io import StringIO
 from typing import Callable, Dict, List, Optional, Tuple
@@ -144,6 +146,25 @@ def backfill(symbols: List[str], sessions: int = 260, end: Optional[date] = None
               "skipped": skipped_names[:20]}
     log(result)
     return result
+
+
+def catch_up(symbols: List[str], now: datetime, fetch=None) -> Dict:
+    """Bring `symbols` up to the last close at `now`: {"day", "missing", "of"}. NSE is asked only when bars are missing."""
+    from .exchange import download
+    from .scanner import last_close_date
+    day, wanted = last_close_date(now), set(symbols)
+    archive = CandleArchive(str(RUNTIME / "candles.db"))
+
+    def missing() -> set:
+        start = int(datetime.combine(day, datetime.min.time(), IST).timestamp())
+        with closing(sqlite3.connect(archive.db_path)) as db:
+            rows = db.execute("SELECT symbol FROM candles WHERE timeframe=1440 AND ts>=? AND ts<?", (start, start + 86400))
+            return wanted - {symbol for symbol, in rows}
+    behind = missing() if day else set()
+    if behind and session(day, fetch or download) is not None:
+        backfill(sorted(behind), sessions=10, end=day, fetch=fetch, archive=archive)
+        behind = missing()
+    return {"day": day, "missing": len(behind), "of": len(wanted)}
 
 
 def main(argv=None) -> None:

@@ -1,29 +1,34 @@
 # ZILLERS India: trading-day checklist
 
-Paper trading on live NSE prices from FYERS. Live order routing stays locked, so no real money is ever traded.
+Paper trading on live NSE prices from the broker chosen on the System page. Live order routing stays locked, so no real money is ever traded.
 
 ## Before 09:00 IST
 
 1. **Laptop ready.** Plugged in, with the lid open. Sleep stops the terminal and the bot, so ZILLERS keeps the computer awake on market
    days from 08:45 to 16:00 while the paper bots run. Closing the lid still sends most laptops to sleep.
    Make sure Ollama is running (the LLM debate needs it).
-2. **Log in to Windows.** Everything starts by itself from the "ZILLERS India" shortcut in your Startup folder:
+2. **Renew the broker login.** With **Kite**, run `kite auth login` in your own terminal: Zerodha ends every session at about 06:00.
+   With FYERS, see the login window in the next step.
+3. **Start ZILLERS.** In the project folder, run:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\zillers_india_start.ps1
+   ```
+   With the optional autostart (`scripts\zillers_india_autostart_install.ps1`), this happens when you log in to Windows. It starts:
    - the terminal (http://127.0.0.1:8900);
    - the chart feed;
    - the Telegram bot.
 
-   On weekdays a **"ZILLERS India - FYERS login"** window opens when today's token has expired (it expires at 06:00
-   IST daily). Log in in the browser it opens. The System page opens too. Progress is logged in
-   `work\autostart.log`.
+   On weekdays the autostart also opens a **"ZILLERS India - FYERS login"** window when today's FYERS token has expired. You can
+   close it if you use another broker. The System page opens too. Progress is logged in `work\autostart.log`.
 
-   - **No login window?** Run `scripts\zillers_india_morning.ps1` instead.
+   - **FYERS, but no login window?** Run `scripts\zillers_india_morning.ps1` instead.
    - **Turn the autostart off:**
      ```powershell
      powershell -ExecutionPolicy Bypass -File scripts\zillers_india_autostart_install.ps1 -Remove
      ```
-3. **Start the fleet** at http://127.0.0.1:8900/system, signed in:
+4. **Start the fleet** at http://127.0.0.1:8900/system, signed in:
    1. If the fleet shows **RUNNING** in **OBSERVE**, press **STOP FLEET**. OBSERVE never takes paper trades.
-   2. Choose **PAPER**, then press **RUN CHECKS**. All 19 must pass: broker, data, exchange controls, models, the
+   2. Choose **PAPER**, then press **RUN CHECKS**. All of them should pass: broker, data, exchange controls, models, the
       C++ and OCaml engines, and the LLMs.
       You can also run them in the evening. NSE publishes the day's price report at about 16:30 and its surveillance list
       after 19:00; until then the check uses the list of the trading day before and names its date.
@@ -32,8 +37,9 @@ Paper trading on live NSE prices from FYERS. Live order routing stays locked, so
       minute, and the fleet's first rotation reuses it too, so picks appear right away.
 
 **If the fleet picks no stocks,** look at the scanner's reasons. `insufficient_history` or `stale_daily_history` on
-most stocks means the daily archive is behind: the chart feed refreshes it from NSE bhavcopies after 19:00 and before
-09:00 (no FYERS calls), or run it by hand: `work\india-venv\Scripts\python.exe -m india_terminal.bhav_history`.
+most stocks means the daily archive is behind. RUN CHECKS and the chart feed (every 15 minutes) fill it from NSE's daily files, at
+any time of day and without broker calls. The **Daily prices** check says how many stocks are up to date. By hand:
+`work\india-venv\Scripts\python.exe -m india_terminal.bhav_history`.
 
 **If the fleet finds trades but buys nothing,** look at the risk check's reasons:
 
@@ -48,7 +54,8 @@ most stocks means the daily archive is behind: the chart feed refreshes it from 
 - **The Telegram group gets alerts.** Morning picks come at 09:00, then every paper BUY and SELL, safety alerts, and
   the daily summary at 15:45.
 - **Rotation.** At 09:20 and every 75 minutes, the fleet refreshes exchange controls (surveillance, circuits, depth for
-  the 25 most liquid stocks), then picks its stocks (scanner picks plus your pinned list).
+  the 25 most liquid stocks), then picks its stocks (scanner picks plus your pinned list). While it holds positions, it keeps the
+  list it has. After a restart it has none, so it picks once even with positions from the day before.
 - **A failed cycle never stops the fleet.** A FYERS error or data gap during a poll is logged as a SystemAlert (with the
   reason) and the fleet carries on; only STOP FLEET, HALT or the session end stops it.
 - **Safety controls.** Use **HALT** (header button or `/halt` in Telegram) to stop everything; releasing a halt needs

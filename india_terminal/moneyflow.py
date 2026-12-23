@@ -222,6 +222,7 @@ def snapshot(broker, now: Optional[datetime] = None, every: int = EVERY) -> Opti
 
 
 _LAST: Dict[str, object] = {}
+DAILY_EVERY = 900                     # seconds between two looks for missing daily bars
 
 
 def maintain(broker, now: Optional[datetime] = None) -> None:
@@ -238,13 +239,13 @@ def maintain(broker, now: Optional[datetime] = None) -> None:
             ensure_history(broker, stocks=after_close)
         except Exception as exc:
             print("history:", type(exc).__name__, str(exc)[:120], flush=True)
-    # Daily bars for the whole universe from NSE bhavcopies (published in the evening; no FYERS calls), so the
-    # scanner's 200-bar history never goes stale: once after 19:00 and once before the open.
-    if (now.hour >= 19 or now.hour < 9) and _LAST.get("bhav") != (key, now.hour >= 19):
-        _LAST["bhav"] = (key, now.hour >= 19)
+    # Daily bars for the whole universe from NSE bhavcopies (published in the evening; no broker calls), so the scanner's
+    # history never goes stale, whenever ZILLERS was started. Without missing bars this is one local query.
+    if now.timestamp() - _LAST.get("bhav", 0) >= DAILY_EVERY:
+        _LAST["bhav"] = now.timestamp()
         try:
             from . import bhav_history
-            bhav_history.backfill(top_symbols(2000), sessions=10)
+            bhav_history.catch_up(top_symbols(2000), now)
         except Exception as exc:
             print("bhavcopy history:", type(exc).__name__, str(exc)[:120], flush=True)
     if _LAST.get("sectors") != key:

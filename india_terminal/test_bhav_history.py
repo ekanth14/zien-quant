@@ -91,6 +91,115 @@ class Backfill(unittest.TestCase):
         self.assertEqual(datetime.fromtimestamp(new[-1]["t"], IST).hour, 9)
 
 
+class CatchUp(Backfill):
+    """The scanner rejects every stock whose daily bars end before the last close."""
+    test_fills_missing_days_without_overwriting_existing_bars = None
+
+    def setUp(self):
+        super().setUp()
+        from . import data
+        real = data.candles
+        for target, name, value in ((H, "RUNTIME", Path(self.tmp.name)),
+                                    (data, "candles", lambda s, i, runtime=None, **kw: real(s, i, Path(self.tmp.name), **kw))):
+            p = patch.object(target, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        self.asked = []
+
+    def catch_up(self, day, clock):
+        def fetch(url):
+            self.asked.append(url)
+            return self.fetch(url)
+        now = datetime.combine(day, datetime.strptime(clock, "%H:%M").time(), IST)
+        return H.catch_up(["NEWCO", "OLDCO"], now, fetch)
+
+    def test_it_works_at_any_time_of_day(self):
+        thursday, friday = self.days[3], self.days[4]
+        self.assertEqual(self.catch_up(friday, "09:05"), {"day": thursday, "missing": 0, "of": 2})      # after 09:00, before the open
+        self.assertTrue(self.asked)
+        self.asked.clear()
+        self.assertEqual(self.catch_up(friday, "11:00")["missing"], 0)
+        self.assertEqual(self.asked, [])                                            # nothing is missing: NSE is not asked
+        self.assertEqual(self.catch_up(friday, "17:00"), {"day": friday, "missing": 0, "of": 2})
+
+    def test_a_day_that_nse_has_not_published(self):
+        self.days = self.days[:4]
+        self.catch_up(self.days[3], "17:00")
+        self.asked.clear()
+        self.assertEqual(self.catch_up(date(2026, 11, 27), "15:50")["missing"], 2)
+        self.assertEqual(len(self.asked), 1)                                        # one question, no reading of all stocks
+
+    def test_the_chart_feed_asks_whenever_it_runs(self):
+        from . import moneyflow
+        for clock in ("09:05", "12:00", "20:00"):
+            now = datetime.combine(self.days[4], datetime.strptime(clock, "%H:%M").time(), IST)
+            with self.subTest(clock=clock), patch.object(moneyflow, "_LAST", {"history": now.date().isoformat(), "stocks": now.date().isoformat(),
+                                                                              "sectors": now.date().isoformat()}), \
+                    patch.object(H, "catch_up") as asked, patch.object(moneyflow, "snapshot", return_value=1):
+                moneyflow.maintain(None, now)
+                moneyflow.maintain(None, now + timedelta(minutes=14))
+                self.assertEqual(asked.call_count, 1)
+                moneyflow.maintain(None, now + timedelta(minutes=15))
+                self.assertEqual(asked.call_count, 2)
+
+
+class StartupCheck(unittest.TestCase):
+    def test_the_daily_prices_check(self):
+        from .startup import daily_evidence
+        morning = datetime(2026, 11, 27, 9, 0, tzinfo=IST)
+        state = lambda missing, day=date(2026, 11, 26), of=2000: {"day": day, "missing": missing, "of": of}
+        self.assertEqual(daily_evidence(state(1), morning), "1999 of 2000 stocks up to 26 Nov")
+        with self.assertRaisesRegex(ValueError, "1713 of 2000 stocks lack the prices of 26 Nov"):
+            daily_evidence(state(1713), morning)
+        with self.assertRaisesRegex(ValueError, "stock list is empty"):
+            daily_evidence(state(0, of=0), morning)
+        self.assertIn("not published", daily_evidence(state(2000, morning.date()), morning.replace(hour=16)))
+
+
+class ClaimTheFleet(unittest.TestCase):
+    """Closing ZILLERS without STOP FLEET leaves the ledger marked as running. The next start must work, a second fleet must not."""
+    def test_a_leftover_running_mark(self):
+        from . import service, startup
+        from .ledger import Ledger
+        now = datetime(2026, 11, 27, 9, 0, tzinfo=IST)
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, patch.object(service, "STATE", Path(tmp)):
+            ledger = Ledger(Path(tmp) / "ledger.db")
+            ledger.control("start", now)
+            first = startup.claim(ledger, now)
+            self.assertIsNotNone(first)
+            self.assertFalse(ledger.controls()["running"])
+            ledger.control("start", now)                                            # this fleet is running now
+            self.assertIsNone(startup.claim(ledger, now))
+            self.assertTrue(ledger.controls()["running"])
+            first.close()                                                           # its process has ended
+            again = startup.claim(ledger, now)
+            self.assertIsNotNone(again)
+            self.assertFalse(ledger.controls()["running"])
+            again.close()
+
+
+class Rotation(unittest.TestCase):
+    """After a restart the fleet has no stock picks. Positions held overnight must not keep it from choosing some."""
+    def picks(self, chosen, held):
+        from . import fleet as F, service
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            class Ledger:
+                def positions(self):
+                    return held
+            bot = F.Fleet(Ledger(), None, clock=lambda: datetime(2026, 11, 27, 9, 25, tzinfo=IST))
+            bot.selected = chosen
+            rows = [{"symbol": "NEW", "tier": "TREND", "reasons": []}, {"symbol": "OLD", "tier": "TREND", "reasons": ["stale_daily_history"]}]
+            with patch.object(service, "STATE", Path(tmp)), patch.object(service, "scan", return_value={"rows": rows}), \
+                    patch.object(F, "controls_fresh", return_value=True):
+                asyncio.run(bot.rotate(None))
+            return [r["symbol"] for r in bot.selected]
+
+    def test_overnight_positions(self):
+        self.assertEqual(self.picks([], []), ["NEW"])
+        self.assertEqual(self.picks([], [{"symbol": "HELD"}]), ["NEW"])
+        self.assertEqual(self.picks([{"symbol": "KEPT"}], [{"symbol": "HELD"}]), ["KEPT"])               # the list stays during a trade
+
+
 class FleetSurvives(unittest.TestCase):
     def test_a_failed_cycle_is_logged_and_the_fleet_keeps_running(self):
         from . import fleet as F

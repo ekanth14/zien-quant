@@ -1,5 +1,6 @@
 """Run readiness checks in the isolated worker before a paper launch."""
 import asyncio
+import os
 import sys
 import time
 from datetime import datetime
@@ -20,6 +21,39 @@ def controls_evidence(snapshot,today):
         raise ValueError("Scanner reference data incomplete")
     listed = datetime.fromisoformat(snapshot.get("surveillance_date") or snapshot["session_date"]).date()
     return f"{len(rows)} instruments"+(f" · surveillance list of {listed.day} {listed:%b}, the newest from NSE" if listed!=today else "")
+
+
+def claim(ledger,now):
+    """The right to run the paper fleet: an open file to keep, or None while another fleet has it. The system frees the lock when a
+    process ends, however it ends, so a "running" mark in the ledger without a lock is a leftover and is cleared."""
+    service.STATE.mkdir(parents=True,exist_ok=True)
+    lock = (service.STATE/"fleet.lock").open("a+b")
+    try:
+        if os.name=="nt":
+            import msvcrt
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
+        else:
+            import fcntl
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    except OSError:
+        lock.close()
+        return None
+    if ledger.controls()["running"]:
+        ledger.control("stop",now)
+    return lock
+
+
+def daily_evidence(state,now):
+    """What the daily prices prove; ValueError when most stocks lack the last close, because the scanner rejects those."""
+    day,missing,of = state["day"],state["missing"],state["of"]
+    if not of:
+        raise ValueError("The stock list is empty. Rebuild it on the System page.")
+    if missing<=of*.1:
+        return f"{of-missing} of {of} stocks up to {day.day} {day:%b}"
+    if day==now.date():
+        return f"NSE has not published the prices of {day.day} {day:%b} yet; ZILLERS keeps asking"
+    raise ValueError(f"{missing} of {of} stocks lack the prices of {day.day} {day:%b}, so the bots can't choose them. Run the checks again.")
 
 
 def check_all(mode="PAPER",launch=False,broker=None,ledger=None,defer_broker=False):
@@ -47,6 +81,7 @@ def check_all(mode="PAPER",launch=False,broker=None,ledger=None,defer_broker=Fal
         service.write("startup.json",{"running":True,"checks":checks,"time":time.time(),"verdict":"Checking"})
         return status=="ok"
     now = datetime.now(IST)
+    mine = claim(ledger,now) if launch else None
     with ledger.tx() as db:
         generation = db.execute("SELECT coalesce(max(id),0) FROM events WHERE kind IN ('HALT','STOP','RELEASE')").fetchone()[0]
     check("Safety","Master halt",lambda:not ledger.controls()["halted"])
@@ -106,6 +141,10 @@ def check_all(mode="PAPER",launch=False,broker=None,ledger=None,defer_broker=Fal
         today = now.date() if session(now)["status"]=="Open" else service.scanner.last_close_date(now)
         return controls_evidence(snapshot,today)
     check("Data","Exchange controls",controls)
+    def daily():
+        from . import bhav_history,moneyflow
+        return daily_evidence(bhav_history.catch_up(moneyflow.top_symbols(2000),now),now)
+    check("Data","Daily prices",daily,False)
     check("Data","Scanner",lambda:len(service.scan()["rows"]) or None)
     check("Models","Rule desk",lambda:service.desk("BPCL","1d")["score"] is not None,False)
     check("Models","Promoted strategies",lambda:str(sum(len(v["strategies"]) for v in service.read("promoted_strategies.json",{}).values()))+" promoted",False)
@@ -161,6 +200,8 @@ def check_all(mode="PAPER",launch=False,broker=None,ledger=None,defer_broker=Fal
     failures = [c["name"] for c in checks if c["status"]=="fail"]
     if defer_broker:
         failures.append("Broker verification pending")
+    if launch and mine is None:
+        failures.append("Fleet already active")
     if launch and not failures:
         with ledger.tx() as db:
             latest = db.execute("SELECT coalesce(max(id),0) FROM events WHERE kind IN ('HALT','STOP','RELEASE')").fetchone()[0]
@@ -181,4 +222,6 @@ def check_all(mode="PAPER",launch=False,broker=None,ledger=None,defer_broker=Fal
             asyncio.run(run(broker,ledger))
         finally:
             ledger.control("stop",datetime.now(IST))
+    if mine:
+        mine.close()
     return result
