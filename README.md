@@ -268,7 +268,7 @@ flowchart LR
 ```
 
 1. Renew the FYERS login, which ends every day at 06:00 IST:
-   `work\india-venv\Scripts\python.exe scripts\connect_fyers.py`
+   `work\india-venv\Scripts\python.exe scripts\connect_fyers.py`. With Zerodha Kite, run `kite auth login` instead.
 2. Start everything: `powershell -ExecutionPolicy Bypass -File scripts\zillers_india_start.ps1`
 3. Open http://127.0.0.1:8900/system, sign in, choose **PAPER**, then **START ALL**.
 

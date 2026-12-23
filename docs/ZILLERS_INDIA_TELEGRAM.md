@@ -9,6 +9,7 @@ read-only commands. It is paper trading research, not investment advice.
 |---|---|---|
 | Trade alerts | everyone in the group | Every paper BUY (qty, price, stop, target, strategy) and SELL (net P&L after charges, exit reason) |
 | Safety alerts | everyone | Halt engaged or released, fleet started or stopped, system alerts, failed startup checks, fleet heartbeat lost for over 5 min during the session, the first paused entry of each day |
+| Login reminder | everyone | Once per trading day, from 07:00 IST: the FYERS or Kite login has ended and must be renewed. Only the broker chosen on the System page and its backup count |
 | Morning picks | everyone | 09:00 IST on NSE session days: top 5 by the ZILLERS potential ranking, plus India VIX |
 | Daily summary | everyone | 15:45 IST on session days: NAV, day P&L, trades, best and worst trade, open positions |
 | `/status` `/pnl` `/positions` `/top` `/help` | everyone | Read the terminal |

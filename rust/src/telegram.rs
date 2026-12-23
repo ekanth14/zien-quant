@@ -35,8 +35,6 @@ const HELP: &str = "<b>ZILLERS India bot</b> (paper trading research; not invest
 /top – top 10 by potential
 Admin only: /halt, /pause (no new entries), /resume
 Releasing a halt or starting the fleet needs the terminal's admin password.";
-const LOGIN_NEEDED: &str = "🔑 <b>FYERS login needed</b>: today's data token has expired. On the laptop run the morning \
-script (scripts\\zillers_india_morning.ps1) or python scripts/connect_fyers.py. The fleet picks up the new token automatically.";
 const HEARTBEAT_LOST: &str = "⚠️ <b>Fleet heartbeat lost</b> for over 5 minutes during the session. Check the terminal.";
 
 static LAST_SENT: Mutex<Option<Instant>> = Mutex::new(None);
@@ -511,7 +509,7 @@ impl<'a> Bot<'a> {
 
     // ------------------------------------------------------------------------------------ warnings
 
-    /// Failed startup checks, an expired FYERS login, and a silent fleet during the session.
+    /// Failed startup checks, a broker login that has ended, and a silent fleet during the session.
     fn health(&mut self) -> Step<usize> {
         let mut sent = 0;
         let startup = self.file("startup.json")?;
@@ -525,15 +523,13 @@ impl<'a> Bot<'a> {
             }
             self.save("verdict", verdict.clone())?;
         }
-        let (day, minute) = self.clock();
-        let today = iso(day);
-        if self.trading_day() && (7 * 60..16 * 60).contains(&minute) && !self.noted("token_note", &today) {
-            // One reminder a day: the login is renewed in a browser on the laptop. Python reads the time from .env.
-            if self.request.body["token_expiry"].as_f64().is_some_and(|t| t <= self.timer.now() + 1800.0) {
-                self.send(LOGIN_NEEDED)?;
-                self.save("token_note", today.into())?;
-                sent += 1;
-            }
+        // One reminder a day. Python (logins.py) knows which login has to be renewed, and when to say so.
+        let today = iso(self.clock().0);
+        let login = self.request.body["login"].as_str().map(str::to_owned);
+        if let Some(text) = login.filter(|_| !self.noted("token_note", &today)) {
+            self.send(&text)?;
+            self.save("token_note", today.into())?;
+            sent += 1;
         }
         let controls = self.controls()?;
         let beat = self.file("fleet.json")?["stamp"].as_f64().unwrap_or(0.0);

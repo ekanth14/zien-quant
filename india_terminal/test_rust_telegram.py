@@ -15,7 +15,7 @@ from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
-from . import rustcore, telegram_bot as T
+from . import logins, rustcore, telegram_bot as T
 from .fake_network import FakeNetwork
 from .ledger import Ledger
 from .market import IST
@@ -57,7 +57,7 @@ class Case(unittest.TestCase):
             self.book.close_now(symbol, close, now, "manual_close", "admin")
         return out
 
-    def one(self, cls, now, updates, expiry, answers, work):
+    def one(self, cls, now, updates, login, answers, work):
         """One pass of one version, on its own copy of the ledger."""
         folder = self.folder / cls.__name__
         with closing(sqlite3.connect(self.book.path)) as source, closing(sqlite3.connect(folder / "ledger.db")) as copy:
@@ -86,7 +86,7 @@ class Case(unittest.TestCase):
                 patch.object(T.service, "potential", lambda: ranking), patch.dict(T.CoreBot.OPTIONS, {"waiting": 0}):
             net.answers = answer
             bot = cls(T.http_api("fake-SECRET"), GROUP, {ME}, ledger=Ledger(folder / "ledger.db"), state_path=folder / "state.json",
-                      clock=lambda: now, sleep=lambda s: sleeps.append(s) if type(s) is int else None, token_expiry=lambda: expiry)
+                      clock=lambda: now, sleep=lambda s: sleeps.append(s) if type(s) is int else None, login=lambda now: login)
             try:
                 out = work(bot)
             except T.TelegramError as exc:
@@ -102,8 +102,8 @@ class Case(unittest.TestCase):
     def ranking(self, folder):
         return []
 
-    def step(self, now, updates=(), expiry=None, answers=(), work=lambda bot: bot.one_pass()):
-        old, new = (self.one(cls, now, list(updates), expiry, list(answers), work) for cls in (T.Bot, T.CoreBot))
+    def step(self, now, updates=(), login=None, answers=(), work=lambda bot: bot.one_pass()):
+        old, new = (self.one(cls, now, list(updates), login, list(answers), work) for cls in (T.Bot, T.CoreBot))
         if old["entries"] and "at" in old["entries"]:          # Rust's clock runs on during a pass
             self.assertLess(abs(old["entries"].pop("at") - new["entries"].pop("at")), 120)
         for key in old:
@@ -160,11 +160,11 @@ class Passes(Case):
                 self.files["fleet.json"] = {"stamp": now.timestamp() - rng.choice([10, 120, 301, 4000])}
                 self.files["startup.json"] = {"verdict": rng.choice(["Not on board · Quote", "All checks passed", None]),
                                               "running": rng.random() < .3}
-                expiry = rng.choice([None, now.timestamp() - 5, now.timestamp() + 1500, now.timestamp() + 90000])
+                login = rng.choice([None, None, *logins.TEXTS.values()])
                 with self.subTest(now=str(now)):
-                    texts += self.step(now, expiry=expiry)
+                    texts += self.step(now, login=login)
         text = "\n".join(texts)
-        for part in ("BUY ", "SELL ", "🔻", "Morning picks", "Daily summary", "System checks", "FYERS login needed", "heartbeat lost", "HALT",
+        for part in ("BUY ", "SELL ", "🔻", "Morning picks", "Daily summary", "System checks", "FYERS login needed", "Kite login needed", "heartbeat lost", "HALT",
                      "Paper fleet started", "Entry skipped"):
             self.assertIn(part, text)
 
@@ -198,7 +198,7 @@ class Passes(Case):
         with patch.object(rustcore, "call", side_effect=rustcore.CoreError("broken")), \
                 patch.object(T.service, "read", lambda n, d=None: d):
             bot = T.CoreBot(api, GROUP, {ME}, ledger=Ledger(folder / "ledger.db"), state_path=folder / "state.json", clock=lambda: now,
-                            token_expiry=lambda: None)
+                            login=lambda now: None)
             self.assertEqual(bot.one_pass(), [0, 0, 0, 0])
         self.assertEqual(asked, [("getUpdates", 8)])           # neither the command nor the morning picks again
         rustcore._failure = None

@@ -50,8 +50,8 @@ class Base(unittest.TestCase):
         self.addCleanup(patcher.stop)
         self.api = FakeAPI()
         self.bot = T.Bot(self.api, GROUP, {ME}, ledger=self.book, state_path=self.dir / "state.json",
-                         clock=lambda: self.now, sleep=lambda s: None, token_expiry=lambda: self.token_exp)
-        self.token_exp = None
+                         clock=lambda: self.now, sleep=lambda s: None, login=lambda now: self.login)
+        self.login = None
 
     def open_position(self):
         self.book.control("start", self.now)
@@ -126,15 +126,14 @@ class Alerts(Base):
 
 
 class TokenReminder(Base):
-    def test_one_reminder_per_trading_day_when_expired(self):
-        self.token_exp = self.now.timestamp() + 7200                                     # still valid
-        self.assertEqual(self.bot.health(), 0)
-        self.token_exp = self.now.timestamp() - 60                                       # expired
-        self.assertEqual(self.bot.health(), 1)
-        self.assertIn("FYERS login needed", self.api.sent[-1][1])
-        self.assertEqual(self.bot.health(), 0)                                           # once a day
-        self.now = clock("2026-11-22", "10:00")                                          # Sunday: no reminder
-        self.assertEqual(self.bot.health(), 0)
+    def test_one_reminder_per_trading_day_when_the_login_ended(self):
+        self.assertEqual(self.bot.health(), 0)                                           # the login still works
+        self.login = "Kite login needed"
+        for day, at, sent in (("2026-11-20", "06:59", 0), ("2026-11-20", "07:00", 1), ("2026-11-20", "10:00", 0),    # once a day
+                              ("2026-11-22", "10:00", 0), ("2026-11-23", "16:00", 0), ("2026-11-23", "15:59", 1)):   # not on Sunday
+            self.now = clock(day, at)
+            self.assertEqual(self.bot.health(), sent, (day, at))
+        self.assertEqual(self.api.sent[-1][1], "Kite login needed")
 
 
 class Setup(unittest.TestCase):

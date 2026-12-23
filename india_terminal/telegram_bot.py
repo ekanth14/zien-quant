@@ -25,7 +25,7 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
-from . import rustcore, service
+from . import logins, rustcore, service
 from .env_loader import load_dotenv
 from .ledger import Ledger
 from .market import CONFIG, IST, ROOT, RUNTIME, session
@@ -99,12 +99,9 @@ def config(env=None):
 
 class Bot:
     def __init__(self, api, group, admins, ledger=None, state_path=STATE, clock=lambda: datetime.now(IST), sleep=time.sleep,
-                 token_expiry=None):
+                 login=None):
         self.api, self.group, self.admins = api, group, set(admins)
-        if token_expiry is None:
-            from .broker import Fyers
-            token_expiry = Fyers.token_expiry
-        self.token_expiry = token_expiry
+        self.login = login or logins.Reminder()
         self.ledger = ledger or Ledger()
         self.state_path, self.clock, self.sleep = Path(state_path), clock, sleep
         self.state = self._load()
@@ -291,8 +288,15 @@ class Bot:
             row = db.execute("SELECT data FROM closed WHERE json_extract(data,'$.symbol')=? ORDER BY id DESC LIMIT 1", (symbol,)).fetchone()
         return json.loads(row[0]) if row else None
 
+    def login_text(self):
+        """Which broker login to renew; None when it still works, and outside 07:00 to 16:00 IST on trading days."""
+        now = self.clock()
+        if session(now.replace(hour=11, minute=0))["status"] != "Open" or not 7 <= now.hour < 16:
+            return None
+        return self.login(now.timestamp())
+
     def health(self):
-        """Failed startup checks and a silent fleet during the session."""
+        """Failed startup checks, a broker login that has ended, and a silent fleet during the session."""
         sent = 0
         startup = service.read("startup.json", {})
         verdict = startup.get("verdict")
@@ -302,19 +306,13 @@ class Bot:
                 sent += 1
             self.state["verdict"] = verdict
             self._save()
-        # FYERS token: one reminder per trading day once it has expired (renewal is a browser login on the laptop).
-        now = self.clock()
-        day = now.date().isoformat()
-        if session(now.replace(hour=11, minute=0))["status"] == "Open" and 7 <= now.hour < 16 \
-                and self.state.get("token_note") != day:
-            exp = self.token_expiry()
-            if exp is not None and exp <= now.timestamp() + 1800:
-                self.send("🔑 <b>FYERS login needed</b>: today's data token has expired. On the laptop run the morning "
-                          "script (scripts\\zillers_india_morning.ps1) or python scripts/connect_fyers.py. The fleet "
-                          "picks up the new token automatically.")
-                self.state["token_note"] = day
-                self._save()
-                sent += 1
+        day = self.clock().date().isoformat()
+        text = self.login_text() if self.state.get("token_note") != day else None       # one reminder a day
+        if text:
+            self.send(text)
+            self.state["token_note"] = day
+            self._save()
+            sent += 1
         c = self.ledger.controls()
         beat = service.read("fleet.json", {}).get("stamp") or 0
         stale = c["running"] and session(self.clock())["status"] == "Open" and time.time() - beat > HEARTBEAT_STALE
@@ -403,7 +401,7 @@ class CoreBot(Bot):
             self.state = self._load()                           # the core may have done part of the pass
             return Bot.one_pass(self)
         ledger = {"path": os.path.abspath(self.ledger.path), "risk": CONFIG["risk"], "tax": CONFIG["tax"], "fees": CONFIG["fees"]}
-        return self._ask("pass", python, ledger=ledger, token_expiry=self.token_expiry())
+        return self._ask("pass", python, ledger=ledger, login=self.login_text())
 
 
 def _write_env(updates, path=ROOT / ".env"):
