@@ -1,26 +1,34 @@
-# Security Policy
+# Security
 
-## Reporting Security Issues
+## Report a problem
 
-We take the security of Zien Quant seriously.
+Please don't put the details of a security problem in a public issue or pull request.
 
-If you discover a security vulnerability or potential threat in this repository, please **do NOT report it via public GitHub issues, pull requests, or discussions.**
+Open an [issue](https://github.com/ekanth14/zien-quant/issues) that says only that you've found one. The owner will arrange a private way
+to send the rest: what you did, what happened, and what someone could do with it.
 
-Instead, please use GitHub's **Private Vulnerability Reporting**:
-1. Navigate to the main repository page: `https://github.com/ekanth14/zien-quant`
-2. Click on the **Security** tab.
-3. Select **Report a vulnerability** under the Advisories section.
-4. Fill in the advisory form detailing:
-   - Type of issue (e.g. authentication bypass, rate limit bypass, CSRF)
-   - Step-by-step instructions to reproduce the issue
-   - Potential impact
-   - Any proposed remediation
+Only the latest version on `main` gets fixes.
 
-All reports will be acknowledged promptly and investigated.
+## How ZILLERS protects you
 
-## Security Architecture & Best Practices
+- **Only on your computer.** The terminal listens on `127.0.0.1` and refuses requests addressed to any other name. Changes are accepted
+  only from its own pages.
+- **No real orders.** It has no code that sends an order to an exchange, so nobody can trade your account through it.
+- **A password on the controls.** It's stored as a salted PBKDF2-SHA256 hash with 600,000 rounds. Five wrong tries in a minute lock it
+  for the rest of that minute, and a sign-in lasts an hour.
+- **Keys stay in `.env`.** Git ignores that file, and every change on GitHub is scanned for leaked keys.
+- **Little power for Telegram.** The bot answers in one group, and only the people you list can use `/halt`, `/pause` and `/resume`.
+  Starting the fleet or releasing a halt still needs the password on your computer.
 
-- **Zero-Cloud-Leak Guarantee**: Trade data and AI queries never leave the local deployment environment. All LLM synthesis executes exclusively against local Ollama models (`127.0.0.1:11434`).
-- **Standard Library Primitives**: Core cryptography uses Python stdlib `hashlib.pbkdf2_hmac` (SHA-256 with 600,000 iterations) and cryptographically secure random tokens from `secrets`.
-- **MFA Enforcement**: Owner configuration endpoints require time-based one-time password (TOTP) verification.
-- **CSRF & Rate Limiting**: All mutation requests (POST/PUT/DELETE) require unique anti-CSRF tokens and are bounded by IP-based sliding-window rate limiters.
+## What leaves your computer
+
+- **Your broker, NSE and Yahoo Finance** see which stocks you ask about.
+- **arXiv and GitHub** get search words when ZILLERS looks for new strategies.
+- **Telegram** gets the bot's messages, if you set it up.
+- **The AI debate stays local.** It runs in Ollama on your computer.
+
+## What it can't protect against
+
+- Anyone who can use your Windows account can read `.env` and the paper ledger.
+- Don't put the terminal on the internet with a tunnel, a proxy or port forwarding. It was built for one person on one computer.
+- If a key leaks, cancel it with your broker or Telegram first, then replace it in `.env`.

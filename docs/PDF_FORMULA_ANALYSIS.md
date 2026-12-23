@@ -1,5 +1,8 @@
 # PDF formula analysis and local model configuration
 
+> **Research note from October 2026.** It mentions pages, commands and code of the old website, which was removed in December 2026.
+> They are still in the Git history.
+
 Source: user-provided `zien_quant-1.pdf`, 33 pages, SHA-256
 `916408c9cd7d5e476be2eb8acf52dc1741364ff3b384c75b67e65b2d964ca5b3`.
 

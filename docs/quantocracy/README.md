@@ -1,5 +1,8 @@
 # Quant research delivery
 
+> **Research note from October 2026.** It mentions pages, commands and code of the old website, which was removed in December 2026.
+> They are still in the Git history.
+
 Read [coverage](RESEARCH_COVERAGE.md), [formulas and evidence](FORMULAS_AND_EVIDENCE.md) and [architecture](PAPER_TRADING_ARCHITECTURE.md).
 
 Implemented: embedded `/#research` catalogue, read-only registry/document APIs, eight disabled candidates, cash/ORB15/EMA9-VWAP offline evaluators, causal scratch replay and data coverage labels. Existing paper views are now visible in navigation. No newly activated strategies or real execution.

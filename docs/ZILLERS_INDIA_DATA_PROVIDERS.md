@@ -43,7 +43,7 @@ Put the keys in `.env` in the project root. That file is git-ignored.
 
 Limits the terminal keeps, across all its processes together: one quote call a second (up to 1,000 stocks each) and five data calls a second. Security IDs come from Dhan's public scrip master, cached daily as a small NSE map (`work/runtime/dhan_nse.json`).
 
-**FYERS:** see `docs/FYERS_CONNECTION.md`.
+**FYERS:** see the [FYERS login guide](FYERS_CONNECTION.md).
 
 ## Rules
 

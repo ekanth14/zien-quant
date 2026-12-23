@@ -215,8 +215,7 @@ work\india-venv\Scripts\python.exe scripts\build_rust.py
 **Optional:**
 
 - **AI debate:** [Ollama](https://ollama.com) with `qwen3:8b`. The fleet needs it, but the research pages don't.
-- **C++ simulations:** `scripts\build_native.py`, with the MSVC Build Tools.
-- **Second risk check:** OCaml in WSL Ubuntu, from `ocaml/risk_gate`.
+- **C++ simulations and the second risk check in OCaml:** see [how to build them](docs/NATIVE_BUILDS.md).
 
 ## Every trading day
 
@@ -274,7 +273,7 @@ GitHub runs them on Windows and Linux for every change, checks that Rust, C++ an
 | `rattle/` | The proof of the risk limits |
 | `scripts/` | FYERS login, start scripts and builds |
 | `installer/macos/` | Mac installer |
-| `docs/` | Guides: [mornings](docs/ZILLERS_INDIA_MORNING.md), [Quant page](docs/ZILLERS_INDIA_QUANT.md), [Telegram](docs/ZILLERS_INDIA_TELEGRAM.md), [data providers](docs/ZILLERS_INDIA_DATA_PROVIDERS.md), [LEAN](docs/ZILLERS_INDIA_LEAN.md), [backtest engines](docs/OPEN_SOURCE_ENGINES.md) |
+| `docs/` | Guides: [mornings](docs/ZILLERS_INDIA_MORNING.md), [Quant page](docs/ZILLERS_INDIA_QUANT.md), [Telegram](docs/ZILLERS_INDIA_TELEGRAM.md), [data providers](docs/ZILLERS_INDIA_DATA_PROVIDERS.md), [FYERS login](docs/FYERS_CONNECTION.md), [C++ and OCaml](docs/NATIVE_BUILDS.md), [LEAN](docs/ZILLERS_INDIA_LEAN.md), [backtest engines](docs/OPEN_SOURCE_ENGINES.md) |
 | `work/` | Your local environments and data, ignored by Git |
 
 ## Good to know

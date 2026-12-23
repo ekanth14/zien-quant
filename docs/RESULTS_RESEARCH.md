@@ -1,5 +1,8 @@
 # Results & Reactions
 
+> **Research note from October 2026.** It mentions pages, commands and code of the old website, which was removed in December 2026.
+> They are still in the Git history.
+
 The dashboard's **Results & reactions** navigation opens `/results.html` (also available at `/results` after restart). It lists published financial results only for symbols currently in the website's stock master database (`MS_STOCK_DB`). The installed catalogue currently contains 2,613 companies, but the code reads the actual catalogue instead of hard-coding that count. It does not create entries for companies that have not announced results, and it excludes companies outside that catalogue. Removing a company from the catalogue also hides its cached results, research and disclosures. An empty or unavailable catalogue fails closed.
 
 ## Automatic updates

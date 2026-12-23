@@ -1,5 +1,8 @@
 # Quantocracy research: formulas, evidence and NSE experiments
 
+> **Research note from October 2026.** It mentions pages, commands and code of the old website, which was removed in December 2026.
+> They are still in the Git history.
+
 Research date: **30 October 2026**. Scope: cash-equity intraday **simulation only**. This document is a research design, not a claim that these strategies work on NSE. It does not enable any strategy or change the running paper ledger. The accompanying crawl manifest is the authority for archive coverage; this document does not claim every linked paper has been read.
 
 ## 1. What the inspected research actually supports

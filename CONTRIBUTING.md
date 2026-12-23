@@ -1,50 +1,44 @@
-# Contributing to Zien Quant
+# Contributing to ZILLERS India
 
-Thank you for your interest in contributing to Zien Quant - Order Block Terminal!
+Bug reports and pull requests are welcome. For a security problem, follow [SECURITY.md](SECURITY.md) instead.
 
-## Core Principles
+## Rules that don't bend
 
-1. **Standard Library Only**: Runtime code must strictly rely on the Python 3.12+ Standard Library. Do not introduce third-party runtime dependencies (e.g. `requests`, `numpy`, `pandas`, `yfinance`).
-2. **Zero Fake or Synthetic Data**: The terminal must never fabricate, guess, or synthesize market prices or candles. When data is unavailable, report it honestly via `CLOSED` or `FEED_DOWN` states.
-3. **Strict Secret Safety**: Never commit credentials, passwords, tokens, API keys, database files (`*.db`), or personal filesystem paths. Every commit must pass `scripts/secret_scan.py`.
-4. **Preserve Visual Theme**: The dark institutional trading aesthetic, high-contrast palette, and responsive canvas river layout must be maintained across all viewport sizes.
+1. **Paper only.** Nothing in this project may send an order to an exchange or a broker.
+2. **No invented data.** When a price is missing or old, say so on the page. Never fill the gap with a guess.
+3. **No secrets.** Keys, tokens, databases and personal file paths stay out of Git. `.env` is ignored; keep it that way.
+4. **Tests never touch the real thing.** Use temporary folders and fake broker replies, never a real login or `work/runtime`.
 
-## Local Development Setup
+## Set up
 
-### Prerequisites
-- Python 3.12 or newer.
-- Git.
-- Optional: Ollama running locally with `gemma4:12b` for AI synthesis testing.
+Follow [Install](README.md#install) in the README, including the Rust core.
 
-### Quickstart
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/ekanth14/zien-quant.git
-   cd zien-quant
-   ```
+## Before you open a pull request
 
-2. Run automated setup:
-   - **Linux/macOS**:
-     ```bash
-     bash scripts/setup.sh
-     ```
-   - **Windows PowerShell**:
-     ```powershell
-     .\scripts\setup.ps1
-     ```
+Run these from the project folder. GitHub runs them too, on Windows and Linux.
 
-3. Run the automated test suite:
-   ```bash
-   python -m unittest discover -s tests
-   ```
+```powershell
+work\india-venv\Scripts\python.exe scripts\secret_scan.py --working-tree-only
+work\india-venv\Scripts\python.exe -m unittest discover -t . -s india_terminal -p "test*.py"
+work\india-venv\Scripts\python.exe -m unittest india_terminal.tests
+```
 
-4. Run the secret scanner to verify no secrets are introduced:
-   ```bash
-   python scripts/secret_scan.py --working-tree-only
-   ```
+If you changed Rust, run these in the `rust` folder as well:
 
-## Development Guidelines
+```powershell
+cargo fmt --check
+cargo clippy --release --locked -- -D warnings
+cargo test --release --locked
+```
 
-- Run `python -m compileall -q .` before submitting changes to catch any syntax issues.
-- When creating or modifying tests, place tests under `tests/` or `marketscope/tests/`. Tests should use temporary directories (`tempfile.TemporaryDirectory`) for database fixtures and never mutate real runtime databases.
-- Keep commits focused and atomic with descriptive commit messages.
+`main` accepts a pull request once both `Test & Integrity Scan` checks pass and someone else has approved it.
+
+## Changing how something works
+
+- **Python is the reference.** Rust and C++ have to give the same answers, so change the Python version too and add a test that
+  compares them. `scripts\check_rust_core.py` compares Rust with Python on your own data.
+- **The risk check exists three times:** in Python, Rust and OCaml. Change all three together.
+- **`rust/src/limits.rs` is proved with Rattle.** Any change to it needs a new proof. The [Rattle notes](rattle/README.md) have the steps.
+- **Pages** are plain JavaScript in `india_terminal/static`, with no build step. Keep them readable on a narrow window.
+
+Keep each commit to one change, and say in its message why the change was needed.

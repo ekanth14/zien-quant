@@ -1,5 +1,8 @@
 # Company chart reactions after positive financial results
 
+> **Research note from October 2026.** It mentions pages, commands and code of the old website, which was removed in December 2026.
+> They are still in the Git history.
+
 Research update: 27 October 2026, India time. This continues the requested study from **6 May 2023 onward**. The code and collection pipeline are implemented; the full requested historical dataset has **not** been obtained, so no validated market prediction accuracy is reported.
 
 ## Exact meaning of the study
