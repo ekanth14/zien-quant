@@ -71,7 +71,7 @@ class Rules(unittest.TestCase):
         self.assertGreater(len(everything), 15)
         until = at(DAYS[20], "12:00")
         early = radar.alerts({s: [r for r in rows if r[0] <= until] for s, rows in bars.items()}, RULES)[0]
-        strip = lambda rows: [{k: v for k, v in a.items() if k != "after"} for a in rows]
+        strip = lambda rows: [{k: v for k, v in a.items() if k not in ("after", "reach")} for a in rows]
         self.assertEqual(strip(early), strip([a for a in everything if a["t"] <= until]))
 
     def test_what_came_after_is_measured_against_the_market(self):
@@ -101,7 +101,7 @@ class SameInRust(unittest.TestCase):
             db.execute("CREATE TABLE candles (symbol TEXT, timeframe INTEGER, ts INTEGER, o REAL, h REAL, l REAL, c REAL, v REAL, "
                        "source TEXT, PRIMARY KEY (symbol, timeframe, ts))")
             for s, rows in bars.items():
-                db.executemany("INSERT INTO candles VALUES (?,15,?,?,?,?,?,?,'FYERS')", [(s, t, o, max(o, c), min(o, c), c, v) for t, o, c, v in rows])
+                db.executemany("INSERT INTO candles VALUES (?,15,?,?,?,?,?,?,'FYERS')", [(s, t, o, max(o, c) * 1.001, min(o, c), c, v) for t, o, c, v in rows])
         (self.home / "india" / "universe.json").write_text(json.dumps({"symbols": [{"symbol": s} for s in [*bars, "NOBARS"]]}))
 
     def scan(self, now, live=None, **rules):
@@ -127,6 +127,9 @@ class SameInRust(unittest.TestCase):
         found = self.scan(datetime(2026, 12, 1, 15, 50, tzinfo=IST))
         self.assertEqual((found["day"], found["stocks"], found["sessions"] > 3), ("2026-12-01", 36, True))
         self.assertGreater(sum(h["alerts"] for h in found["history"] if h["tier"] == "all"), 20)
+        with patch.object(radar, "LEAST", 5):
+            python = radar.python_scan(None, datetime(2026, 11, 30, 15, 50, tzinfo=IST))
+        self.assertLess(sum(h["alerts"] for h in python["history"] if h["tier"] == "big"), radar.LEAST)
         self.scan(datetime(2026, 11, 27, 11, 5, tzinfo=IST))
         self.scan(datetime(2026, 12, 1, 15, 50, tzinfo=IST), least_sessions=5, most_sessions=6, watch={"move": 5, "unusual": 1, "volume": 1})
         self.assertIsNone(self.scan(datetime(2026, 12, 1, 15, 50, tzinfo=IST), min_stocks=60)["day"])
@@ -169,8 +172,8 @@ class SameInRust(unittest.TestCase):
         saved = service.read(radar.LIVE, {})
         self.assertEqual(saved["day"], "2026-12-02")
         first, later = at(date(2026, 12, 2), "09:15"), at(date(2026, 12, 2), "10:00")
-        self.assertEqual(saved["bars"], {"Q00": [[first, 100.0, 101.0, 700.0]], "Q01": [[first, 100.0, 100.0, 500.0], [later, 100.0, 100.0, 400.0]],
-                                         "Q02": [[first, 100.0, 100.0, 500.0]]})
+        self.assertEqual(saved["bars"], {"Q00": [[first, 100.0, 101.0, 700.0, 101.0]], "Q01": [[first, 100.0, 100.0, 500.0, 100.0], [later, 100.0, 100.0, 400.0, 100.0]],
+                                         "Q02": [[first, 100.0, 100.0, 500.0, 100.0]]})
         clock[0] += timedelta(days=1)
         tick(9, 30)                                                                    # a new day starts empty
         self.assertEqual(service.read(radar.LIVE, {})["bars"], {})

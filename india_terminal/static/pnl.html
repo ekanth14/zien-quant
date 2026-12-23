@@ -18,6 +18,16 @@
   <section class="panel half"><div class="ph"><span><b>TAX ESTIMATE</b> <em>per financial year · before cess and surcharge</em></span></div><div id="tax"></div></section>
   <section class="panel"><div class="ph"><span><b>OPEN POSITIONS</b></span></div><div id="positions"></div></section>
   <section class="panel"><div class="ph"><span><b>CLOSED TRADES</b></span></div><div id="trades"></div></section>
+  <section class="panel">
+    <div class="ph"><span><b>WHAT WORKED</b> <em>closed trades of the main account and the intraday book, after charges</em></span>
+      <span class="tools"><button class="btn sm" data-csv="trades">TRADES AS CSV</button><button class="btn sm" data-csv="signals">SIGNALS AS CSV</button></span></div>
+    <form class="tools" id="w-filters"></form>
+    <div class="tiles" id="w-tiles"></div>
+    <div id="w-groups"></div>
+    <p class="note" id="w-note"></p>
+    <details class="how"><summary>If every order had filled a little worse</summary><div id="w-costs"></div></details>
+    <details class="how" id="w-refused-box"><summary>What the refused signals would have made</summary><div id="w-refused"></div></details>
+  </section>
   <section class="panel half"><div class="ph"><span><b>ATTRIBUTION</b> <em>by stock, exit reason, tier</em></span></div><div id="by"></div></section>
   <section class="panel half"><div class="ph"><span><b>META-LABEL FILTER</b> <em>THX-02 / Laya: take vs skip outcomes</em></span></div><div id="meta"></div></section>
   <section class="panel half"><div class="ph"><span><b>DECISION FUNNEL &amp; VETOES</b></span></div><div id="funnel"></div></section>

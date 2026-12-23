@@ -17,7 +17,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from india_terminal import data, india_rules, lab, momentum, moneyflow, potential, radar, rustcore, service, swing_lab, universe  # noqa: E402
+from india_terminal import data, india_rules, intraday, lab, momentum, moneyflow, peakwatch, potential, radar, rustcore, service, swing_lab, universe  # noqa: E402
 from india_terminal.quant_api import clean  # noqa: E402
 from india_terminal.market import CONFIG, INTERVALS, IST, RUNTIME  # noqa: E402
 
@@ -53,7 +53,7 @@ def timed(work):
 def compare(name, rust, python, show=8):
     (a, fast), (b, slow) = timed(rust), timed(python)
     found = list(differences(a, b))
-    size = len(b.get("rows", b.get("rules")) if isinstance(b, dict) else b)
+    size = len(b.get("rows", b.get("rules", b)) if isinstance(b, dict) else b)
     print(f"  {name:<10} {size:>7} rows   Rust {fast * 1000:7.0f} ms   Python {slow * 1000:7.0f} ms   "
           + (f"{len(found)} DIFFERENCES" if found else "identical"), flush=True)
     for line in found[:show]:
@@ -79,8 +79,14 @@ def check(moment, candles):
                    lambda: plain(clean(swing_lab.python_study(lambda done, total: None, None, None, sectors, now))))
     held = dict.fromkeys([*universe.members()[:3], "UNKNOWN"], (now - timedelta(days=30)).date().isoformat())
     bad += compare("momentum", lambda: rustcore.call("momentum", stamp, held=held, rules=CONFIG["momentum"]), lambda: momentum.python_rank(held, now))
+    bad += compare("careful", lambda: rustcore.call("momentum", stamp, held=held, rules=momentum.rules_for(True)),
+                   lambda: momentum.python_rank(held, now, True))
     alerts = lambda found: {"rows": found["alerts"], **found}
     bad += compare("radar", lambda: alerts(rustcore.call("radar", stamp, live={}, rules=CONFIG["radar"])), lambda: alerts(radar.python_scan({}, now)))
+    names, day = universe.members(), now.date().isoformat()
+    bad += compare("peaks", lambda: rustcore.call("peaks", stamp, symbols=names, day=day, early=peakwatch.EARLY, strict=peakwatch.STRICT),
+                   lambda: peakwatch.python_cards(names, day))
+    bad += check_orders(names, now)
     if candles and (RUNTIME / "candles.db").exists():
         with data.readonly(RUNTIME / "candles.db") as db:
             names = [r[0] for r in db.execute("SELECT DISTINCT symbol FROM candles ORDER BY symbol")]
@@ -90,6 +96,23 @@ def check(moment, candles):
                 bad += compare(interval, lambda: [b for s in names for b in rustcore.call("candles", stamp, symbol=s, interval=interval, limit=500)],
                                lambda: [b for s in names for b in service.records(s, interval, limit=500, db=db, now=now)])
     return bad
+
+
+def check_orders(names, now):
+    """The intraday book's orders for every share, as if its last bar had just closed and buyers were ahead, then sellers."""
+    cases = []
+    if not (RUNTIME / "candles.db").exists():
+        return 0
+    with data.readonly(RUNTIME / "candles.db") as db:
+        for symbol in names:
+            bars, daily = (service.records(symbol, interval, limit=120, db=db, now=now) for interval in ("15m", "1d"))
+            if bars and daily:
+                last = bars[-1]["c"]
+                cases += [(bars, daily[:-1], last - .05, last + .05, lean, None) for lean in (.4, -.4)]
+    rules, floor = CONFIG["intraday"], CONFIG["risk"]["stop_floor"]
+    keys = ("bars", "daily", "bid", "ask", "imbalance", "ex_date")
+    return compare("intraday", lambda: [rustcore.call("intraday_orders", **dict(zip(keys, c)), at=now.isoformat(), rules=rules, stop_floor=floor) for c in cases],
+                   lambda: [intraday.python_orders(*c, now) for c in cases])
 
 
 def plain(value):

@@ -17,7 +17,9 @@ Only the latest version on `main` gets fixes.
 - **No real orders.** It has no code that sends an order to an exchange, so nobody can trade your account through it.
   Zerodha's Kite CLI, which you can install for prices, does have such commands. ZILLERS can start only its three read-only ones.
 - **A password on the controls.** It's stored as a salted PBKDF2-SHA256 hash with 600,000 rounds. Five wrong tries in a minute lock it
-  for the rest of that minute, and a sign-in lasts an hour.
+  for the rest of that minute. A sign-in lasts an hour, or until 30 minutes after the market closes if you tick that box.
+- **Viewers can only look.** A viewing link shows the paper account and refuses every change. It works only in the browsers of your
+  computer, ends on the day you choose, and stops working at once when you remove it. Only a hash of it is stored.
 - **Keys stay in `.env`.** Git ignores that file, and every change on GitHub is scanned for leaked keys.
 - **Little power for Telegram.** The bot answers in one group, and only the people you list can use `/halt`, `/pause` and `/resume`.
   Starting the fleet or releasing a halt still needs the password on your computer.

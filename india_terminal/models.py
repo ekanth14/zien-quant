@@ -40,8 +40,8 @@ def debate(intent, model=None):
         if not selected:
             raise ValueError("No chat model")
         result = local_json(11434,"/api/chat",{"model":selected,"stream":False,"think":False,"format":"json",
-            "options":{"temperature":0,"num_predict":350},"messages":[
-                {"role":"system","content":"Review one proposed long NSE cash equity paper trade. Give independent bull and bear theses and risk summary. Reject missing evidence. Return JSON with string bull, bear, risk, verdict APPROVE or REJECT and integer conviction 0 through 10. Never propose a different trade, quantity or price."},
+            "options":{"temperature":0,"num_predict":1500},"messages":[
+                {"role":"system","content":"Review one proposed NSE cash equity paper trade. With side SHORT it sells first and buys back the same day, so it gains when the price falls; otherwise it buys first. Give independent bull and bear theses on the share price and a risk summary, each under 40 words. Reject missing evidence. Return JSON with string bull, bear, risk, verdict APPROVE or REJECT and integer conviction 0 through 10. Never propose a different trade, quantity or price."},
                 {"role":"user","content":json.dumps(intent)}]},timeout=180)
         answer = json.loads(result["message"]["content"])
         conviction = answer["conviction"]
@@ -64,7 +64,7 @@ def meta(intent, timeout=60):
         res = local_json(port,"/decide",{"state":json.dumps(intent),"questions":{
             "take":{"type":"noul","instructions":"Will this Indian equity reach its target before stop within the stated horizon?",
                     "criteria":{"true":"Target first","false":"Stop first or time expires"}},
-            "quality":{"type":"score","instructions":"Rate this proposed long setup","criteria":["very poor","poor","average","good","excellent"]}}},
+            "quality":{"type":"score","instructions":"Rate this proposed setup in its stated direction","criteria":["very poor","poor","average","good","excellent"]}}},
             token=token,timeout=timeout)
         ps,qs = [],[]
         for name in ("thx02","laya"):

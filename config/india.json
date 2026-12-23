@@ -45,6 +45,7 @@
     },
     "cas_close": "15:15",
     "cas_from": "2026-08-03",
+    "cas_to": "2026-12-06",
     "mis_cutoff": "14:45",
     "mis_flat": "15:00"
   },
@@ -73,6 +74,48 @@
     "ltcg": 0.125,
     "ltcg_exemption": 125000
   },
+  "bigplayer": {
+    "risk_fraction": 0.0025,
+    "position_cap": 0.2,
+    "open_cap": 5,
+    "loss_limit": 0.02,
+    "slippage": 0.0002,
+    "max_spread": 0.001,
+    "book_share": 0.25,
+    "window": 105,
+    "last_entry": "14:00",
+    "alerts": 5,
+    "rules": [
+      {"key": "follow_a", "name": "Follow A", "follow": true, "stop": 0.003, "target": 0.01, "minutes": 60},
+      {"key": "follow_b", "name": "Follow B", "follow": true, "stop": 0.006, "target": 0.01, "minutes": 60},
+      {"key": "reverse_a", "name": "Reverse A", "follow": false, "stop": 0.003, "target": 0.01, "minutes": 60},
+      {"key": "reverse_b", "name": "Reverse B", "follow": false, "stop": 0.006, "target": 0.01, "minutes": 60},
+      {"key": "fresh_run", "name": "Fresh run", "follow": true, "stop_ranges": 0.5, "clue": "beyond_average", "below": 0.4},
+      {"key": "fade_stretch", "name": "Fade stretch", "follow": false, "stop_ranges": 1, "minutes": 60, "only": "buying", "clue": "bar_move", "at_least": 0.7},
+      {"key": "smooth_run", "name": "Smooth run", "follow": true, "stop_ranges": 0.5, "clue": "smooth", "at_least": 0.57}
+    ]
+  },
+  "experiments": {
+    "net_reward": 1.0,
+    "open_risk": 0.015,
+    "least_room": 0.1,
+    "atr": 14,
+    "swing": 6,
+    "range": 1.2,
+    "reward": 2.0,
+    "trail_bars": 5,
+    "trail": 2.5,
+    "trail_after": 1.0,
+    "near": 0.35,
+    "raise": 0.75
+  },
+  "keep_awake": true,
+  "backup": {
+    "rest": 30,
+    "signed_out": 300,
+    "frozen": 120,
+    "disagree": 0.005
+  },
   "risk": {
     "initial_nav": 1000000,
     "risk_fraction": 0.005,
@@ -83,12 +126,14 @@
     "sector_cap": 2,
     "loss_limit": 0.02,
     "drawdown_limit": 0.1,
-    "stop_floor": 0.006
+    "stop_floor": 0.006,
+    "hold_first_day": false
   },
   "scanner": {
     "min_turnover": 250000000,
     "min_price": 50,
     "max_spread": 0.001,
+    "max_move": 0.001,
     "min_depth": 500000,
     "depth_sweep": 25,
     "vix": 20,
@@ -108,7 +153,52 @@
     "sector_cap": 3,
     "invest": 0.95,
     "stop": 0.25,
-    "stale_days": 5
+    "stale_days": 5,
+    "ranking": "slope",
+    "size": 1.0,
+    "buys_a_day": 99,
+    "max_spread": 1.0,
+    "day_loss": 1.0,
+    "drawdown": 1.0,
+    "min_coverage": 0.0,
+    "careful": {
+      "ranking": "blend",
+      "size": 0.5,
+      "buys_a_day": 4,
+      "max_spread": 0.002,
+      "day_loss": 0.03,
+      "drawdown": 0.15,
+      "min_coverage": 0.9
+    }
+  },
+  "intraday": {
+    "note": "The intraday paper book (india_terminal/intraday.py). Rules and limits are those of pull request 6 by chethanchintu.",
+    "risk_fraction": 0.005,
+    "position_cap": 1.0,
+    "max_exposure": 4.0,
+    "participation": 0.01,
+    "open_cap": 6,
+    "sector_cap": 2,
+    "daily_cap": 25,
+    "loss_limit": 0.05,
+    "drawdown_limit": 0.1,
+    "last_long": "13:00",
+    "long_reward_risk": 1.15,
+    "short_watch": 5,
+    "sector_watch": 3,
+    "debates": 3,
+    "morning": {
+      "last_bar_end": "10:45",
+      "cover_by": "11:00",
+      "sessions": 14,
+      "orb": true,
+      "orb_stop": 0.1,
+      "failed_rally": true,
+      "rally": 0.01,
+      "gap_fade": false,
+      "gap": [0.003, 0.02],
+      "failed_high": false
+    }
   },
   "radar": {
     "live": true,

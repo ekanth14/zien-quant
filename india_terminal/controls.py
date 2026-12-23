@@ -3,6 +3,7 @@ from datetime import datetime
 import math
 from statistics import correlation
 import time
+from urllib.error import HTTPError
 from . import data, exchange, rustcore, scanner, service
 from .market import CONFIG, IST, session
 
@@ -36,16 +37,26 @@ def refresh(broker,now=None,clock=lambda:datetime.now(IST)):
     latest = scanner.last_close_date(now)
     if latest is None:
         raise ValueError("Missing exchange calendar")
+    # NSE's files of the day come one after another in the evening: the price report about 16:33, the surveillance list between
+    # 19:00 and 20:00 (December 2026). Until then the files of the session before count, and only while the market is closed.
+    before = scanner.last_close_date(datetime.combine(latest,datetime.min.time(),IST))
     reports = service.read("exchange.json",{})
     if reports.get("session_date") != latest.isoformat() or not reports.get("surveillance_available"):
-        exchange.refresh(latest)
+        try:
+            exchange.refresh(latest)
+        except HTTPError as exc:
+            if trading or exc.code!=404 or before is None:
+                raise
+            if reports.get("session_date") != before.isoformat():
+                exchange.refresh(before)
         reports = service.read("exchange.json",{})
+    behind = reports["session_date"] != latest.isoformat()
     try:
         band_pct = exchange.bands(latest)
     except ValueError:
         band_pct = {}
     day = now.date() if trading else latest
-    flags,flags_day = reports["symbols"],latest
+    flags,flags_day = reports["symbols"],before if behind else latest
     if trading:
         try:
             flags,flags_day = exchange.surveillance(day)[0],day
@@ -53,6 +64,11 @@ def refresh(broker,now=None,clock=lambda:datetime.now(IST)):
             # NSE publishes the day's REG_IND file during the session (still 404 at 09:21 on 1 Dec 2026). Until then
             # the last session's flags apply; every scan tries today's file again, and the snapshot names the date.
             pass
+    elif not reports.get("surveillance_available") and before:
+        try:
+            flags,flags_day = exchange.surveillance(before)[0],before
+        except ValueError:
+            pass                                          # the flags stay unknown, and no stock qualifies
     # Restrict the market-status observation to the NSE equity normal segment.
     # FYERS / Upstox market status; Dhan / Angel One / Kite / Yahoo: NIFTY activity proxy. Only meaningful during the session:
     # after hours the cash market reports CLOSED / POSTCLOSE_CLOSED, which is the scheduled close, not a halt.
@@ -101,7 +117,7 @@ def refresh(broker,now=None,clock=lambda:datetime.now(IST)):
             continue
         # Circuit status for every stock from NSE's price band and the reference close (no broker calls):
         # during the session the band applies to the last close; after it, to the close before that.
-        prev = ref.get("price") if trading else (ref["price"]/(1+ref["change"]) if ref.get("price") and
+        prev = ref.get("price") if trading or behind else (ref["price"]/(1+ref["change"]) if ref.get("price") and
                                                  ref.get("change") is not None and ref["change"]>-1 else None)
         if prev and sym in band_pct:
             pct = band_pct[sym] if band_pct[sym] is not None else 10.0      # 'No Band' F&O stocks: 10 % dynamic band

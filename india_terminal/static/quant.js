@@ -515,7 +515,7 @@ function renderLab() {
     `<label>${esc(label)}<select name="${name}">${options.map(o => `<option${o === value ? ' selected' : ''}>${o}</option>`).join('')}</select></label>` :
     `<label>${esc(label)}<input name="${name}" value="${esc(value)}" ${typeof value === 'number' ? 'inputmode="decimal"' : 'spellcheck="false"'}></label>`;
   $('lab-body').innerHTML = (spec.fields.length ? `<form class="form" id="lab-form">${spec.fields.map(field).join('')}<label>&nbsp;<button class="btn primary sm" type="submit">CALCULATE</button></label></form>` : '') +
-    `<div id="lab-out"><p class="muted">${spec.fields.length ? 'Calculating…' : 'Loading…'}</p></div><p class="note">${esc(spec.note)}</p>`;
+    `<div id="lab-out"><p class="muted wait">${spec.fields.length ? 'Calculating…' : 'Loading…'}</p></div><p class="note">${esc(spec.note)}</p>`;
   const form = $('lab-form');
   if (form) form.addEventListener('submit', e => { e.preventDefault(); calc(); });
   calc();

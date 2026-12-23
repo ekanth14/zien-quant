@@ -107,6 +107,16 @@ class Ranking(unittest.TestCase):
         for days in (1, 30, 120, 299, 320):
             self.rank({"S20": DAYS[-60].isoformat()}, now=NOW - timedelta(days=days))
 
+    def test_the_blended_ranking(self):
+        plain, found = self.rank(), self.rank({"YOUNG": "2026-12-01"}, **RULES["careful"])
+        self.assertEqual(found["coverage"], .98)                                       # GONE has no recent prices
+        scores = [r["score"] for r in found["rows"]]
+        self.assertEqual(sorted(scores, reverse=True), scores)
+        self.assertTrue(all(0 < x <= 1.03 for x in scores))
+        self.assertNotEqual([r["symbol"] for r in plain["rows"]], [r["symbol"] for r in found["rows"]])
+        self.assertTrue(found["held"]["YOUNG"]["gap"])                                 # 200 sessions: too few for 12 months
+        self.rank(ranking="blend", universe=3)
+
     def test_nothing_to_rank(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             self.assertIsNone(self.rank({"A": "2026-12-01"}, home=Path(tmp))["as_of"])
@@ -344,6 +354,28 @@ class Wallet(unittest.TestCase):
             self.assertGreater(fills, 50)
             self.assertGreater(len({t["why"] for t in self.wallet["closed"]}), 1)
             self.assertGreaterEqual(self.wallet["cash"], 0)
+
+
+    # ------------------------------------------------------------------------------------------------- the careful version
+    def test_the_careful_version_buys_less_and_slower(self):
+        for book in self.books:
+            with patch.dict(os.environ, {"INDIA_RUST": "0"} if book is self.books[0] else {}):
+                momentum.start(book, 1_000_000.0, self.now, True)
+        self.assertEqual(self.stored(self.books[0]), self.stored(self.books[1]))
+        self.assertIn("incomplete", self.do("plan", {**ranking("2026-12-01"), "coverage": .8}))
+        names = [f"A{k}" for k in range(8)]
+        self.do("plan", ranking("2026-12-01", [(s, s, 100.0) for s in names]))
+        thin = {"A0": ([[99.0, 9000]], [[100.0, 9000]]), "A1": ([], [[100.0, 9000]])}
+        self.assertEqual(self.trade(**thin), 0)                                        # 1 % between buyers and sellers; no buyers
+        fair = {s: ([[99.95, 9000]], [[100.0, 9000]]) for s in names}
+        self.assertEqual(self.trade(**fair), 4)
+        self.assertEqual({lot["qty"] for lot in self.wallet["lots"].values()}, {395})  # half of a place
+        self.next()
+        self.trade({s: 80.0 for s in self.wallet["lots"]})                             # 3.2 % of the wallet lost since the last close
+        self.assertTrue(momentum.paused(self.wallet))
+        self.assertEqual(self.trade(**fair), 0)
+        self.trade({s: 99.0 for s in self.wallet["lots"]})
+        self.assertEqual(self.trade(**fair), 4)
 
 
 class InTheFleet(unittest.TestCase):

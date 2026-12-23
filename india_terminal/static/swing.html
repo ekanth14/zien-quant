@@ -44,24 +44,24 @@
 
   <section class="panel" id="rules-panel">
     <div class="ph"><span><b>RULE SCORECARD</b> <em>best exit per rule by excess over the equal-weight universe · click a rule for every exit</em></span></div>
-    <div id="rules" class="clickable"><p class="muted">Loading the study…</p></div>
+    <div id="rules" class="clickable"><p class="muted wait">Loading the study…</p></div>
     <details class="how"><summary>How the study is run</summary><p>Every rule is tested on every top-2,000 stock with at least 250 archived daily bars. A signal at a close is bought at the next session's open with the stop set before entry. Exits are walked session by session: a gap through the stop fills at that open, a stop inside the bar fills at the stop, a target fills at the target, and time or indicator exits fill at the close. Only one trade per stock and rule is open at a time. Every round trip pays ZILLERS' own CNC charges on a ₹1 lakh order (brokerage, STT, exchange, SEBI, stamp duty, DP and GST from config/india.json) plus 0.05% slippage a side. Excess is the trade's gross return minus the equal-weight universe's return over the same days. In-sample is the first two thirds of entry dates and out-of-sample the last third. A rule is marked WORKING when its best exit has at least 30 trades, an excess of 0.25% or more, a positive out-of-sample excess and a positive net. Moves over 35% in a day (bad prints or unadjusted splits) drop the trade. Survivorship bias: the universe is today's top 2,000. This describes the past and is not a forecast. Ported from market-lab (MIT).</p></details>
   </section>
 
   <section class="panel half" id="pf-panel">
     <div class="ph"><span><b>MODEL PORTFOLIO</b> <em id="pf-meta">the candidate system against NIFTY 50 and the equal-weight universe</em></span></div>
-    <div id="pf"><p class="muted">Loading…</p></div>
+    <div id="pf"><p class="muted wait">Loading…</p></div>
   </section>
 
   <section class="panel half" id="prof-panel">
     <div class="ph"><span><b>WHERE IT WORKED</b> <em>the candidate's own trades (market filter on), net % per trade</em></span></div>
-    <div id="prof"><p class="muted">Loading…</p></div>
+    <div id="prof"><p class="muted wait">Loading…</p></div>
   </section>
 
   <section class="panel" id="radar-panel">
     <div class="ph"><span><b>RADAR</b> <em id="radar-meta">the candidate system on the latest close</em></span>
       <span class="seg" id="radar-tabs" role="tablist"><button data-k="forming" class="on">FORMING</button><button data-k="signals">SIGNALS</button><button data-k="open">OPEN</button><button data-k="recent">RECENT EXITS</button></span></div>
-    <div id="radar" class="clickable"><p class="muted">Loading…</p></div>
+    <div id="radar" class="clickable"><p class="muted wait">Loading…</p></div>
   </section>
 
   <section class="panel" id="chart-panel">

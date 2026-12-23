@@ -9,6 +9,19 @@ from .ledger import Ledger
 from .market import CONFIG, IST, session
 
 
+def controls_evidence(snapshot,today):
+    """What the exchange controls of the session `today` prove; ValueError when they don't cover it."""
+    rows = snapshot.get("symbols",{}).values()
+    if not today or snapshot.get("session_date")!=today.isoformat() or snapshot.get("market_halt") is not False:
+        raise ValueError("Current NSE surveillance, circuit and market-halt controls required")
+    if all(row.get("surveillance") is None for row in rows):
+        raise ValueError("NSE's surveillance list is not available. Run the checks again in a few minutes.")
+    if not any(row.get("surveillance") is False and row.get("circuit_locked") is not None for row in rows) or not snapshot.get("regime"):
+        raise ValueError("Scanner reference data incomplete")
+    listed = datetime.fromisoformat(snapshot.get("surveillance_date") or snapshot["session_date"]).date()
+    return f"{len(rows)} instruments"+(f" · surveillance list of {listed.day} {listed:%b}, the newest from NSE" if listed!=today else "")
+
+
 def check_all(mode="PAPER",launch=False,broker=None,ledger=None,defer_broker=False):
     fallback = None
     if not defer_broker and broker is None:
@@ -19,6 +32,7 @@ def check_all(mode="PAPER",launch=False,broker=None,ledger=None,defer_broker=Fal
     checks = []
     def check(group,name,fn,critical=True):
         start = time.monotonic()
+        service.write("startup.json",{"running":True,"checks":checks,"now":{"group":group,"name":name},"time":time.time(),"verdict":"Checking"})
         if defer_broker and name in ("Session","Real-time data","Quote","Historical candles","Depth","Exchange controls"):
             checks.append(dict(group=group,name=name,status="skipped",detail="Broker verification deferred",latency_ms=0))
             return False
@@ -57,6 +71,17 @@ def check_all(mode="PAPER",launch=False,broker=None,ledger=None,defer_broker=Fal
         service.write("quotes.json",cached)
         return getattr(broker,"name","Broker")+" · "+datetime.fromtimestamp(q["stamp"],IST).isoformat()
     check("Data","Quote",quote)
+    second = getattr(broker,"second",None)
+    if second is not None:                                   # asked directly, so that the first provider can't answer for it
+        def backup():
+            if not second.quotes([ticker]).get(ticker):
+                raise ValueError(second.name+" has no price for RELIANCE")
+            return f"{second.name} answers when {broker.name} can't"
+        check("Data","Backup provider",backup,False)
+    elif getattr(broker,"backup_problem",None):
+        def missing():
+            raise ValueError(broker.backup_problem)
+        check("Data","Backup provider",missing,False)
     check("Data","Historical candles",lambda:len(broker.history("RELIANCE",15,10)) or None)
     def depth():
         try:
@@ -79,12 +104,7 @@ def check_all(mode="PAPER",launch=False,broker=None,ledger=None,defer_broker=Fal
             refresh(broker,now)
         snapshot = service.read("controls.json",{})
         today = now.date() if session(now)["status"]=="Open" else service.scanner.last_close_date(now)
-        if not today or snapshot.get("session_date")!=today.isoformat() or snapshot.get("market_halt") is not False:
-            raise ValueError("Current NSE surveillance, circuit and market-halt controls required")
-        if not any(row.get("surveillance") is False and row.get("circuit_locked") is not None
-                   for row in snapshot.get("symbols",{}).values()) or not snapshot.get("regime"):
-            raise ValueError("Scanner reference data incomplete")
-        return f"{len(snapshot['symbols'])} instruments"
+        return controls_evidence(snapshot,today)
     check("Data","Exchange controls",controls)
     check("Data","Scanner",lambda:len(service.scan()["rows"]) or None)
     check("Models","Rule desk",lambda:service.desk("BPCL","1d")["score"] is not None,False)

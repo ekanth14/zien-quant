@@ -21,6 +21,19 @@ account, and the main account's risk limits don't apply to it. Like everything i
   order waits if the book offers less than half of it within 0.2% of the best price. Charges are the same as in the main account.
 - **Old prices** stop it from planning: the daily prices may be at most 5 days old.
 
+### The careful version
+
+Its author, chethanchintu, later changed the rules. Tick **Careful version** when you start the portfolio to use them:
+
+- **Ranking:** half the score above, a quarter each the rise over 6 and over 12 months. Both leave out the last 21 sessions and are
+  divided by the share's volatility. A share needs 274 sessions of prices.
+- **Purchases:** half the usual amount of each share, four a day at most, and only while the best buyer and seller are within 0.2%.
+- **Pauses:** it buys nothing after losing 3% since the last close or 15% since its best one. Sales go on.
+- **Data:** it plans only when at least 90% of the usual shares have prices for each of the last five sessions.
+
+In the author's test it made 10.9% a year, against 10.5% for the usual version at the same size. They call that weak evidence. The
+tests below haven't been repeated for it: their figures are for the usual version only.
+
 The settings are under `momentum` in [`config/india.json`](../config/india.json).
 
 ## How it did on past prices

@@ -69,7 +69,7 @@ async function openSector(name, keepStock = false) {
   st.sector = name; if (!keepStock) st.symbol = null; save();
   if (st.map) paintMap();
   $('sec-title').textContent = name.toUpperCase();
-  $('sec-body').innerHTML = '<p class="muted">Loading…</p>';
+  $('sec-body').innerHTML = '<p class="muted wait">Loading…</p>';
   try { st.detail = await api('sectors/detail?name=' + encodeURIComponent(name)); paintSector(); }
   catch (e) { $('sec-body').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
@@ -111,7 +111,7 @@ $('sec-body').addEventListener('click', e => { const r = e.target.closest('tr[da
 
 // ------------------------------------------------------------------------------------------------------ a stock
 async function openStock(sym, follow = false) {
-  $('stk-body').innerHTML = '<p class="muted">Loading…</p>';
+  $('stk-body').innerHTML = '<p class="muted wait">Loading…</p>';
   try {
     const s = await api('sectors/stock?symbol=' + encodeURIComponent(sym));
     st.stock = s; st.symbol = s.symbol; save();

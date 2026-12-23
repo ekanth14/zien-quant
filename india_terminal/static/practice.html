@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Practice · ZILLERS India</title>
+<link rel="icon" href="/assets/z-app-icon.png">
+<link rel="stylesheet" href="/desk.css">
+<link rel="stylesheet" href="/india.css">
+<style>
+.practice{display:grid;grid-template-columns:minmax(210px,270px) minmax(0,1fr);gap:12px}
+#x-chart{height:clamp(300px,48vh,520px)}
+#x-alerts{max-height:clamp(300px,48vh,520px);overflow:auto}
+.alert-row{display:grid;grid-template-columns:48px 1fr auto;gap:8px;width:100%;padding:6px 8px;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--txt);font:inherit;text-align:left;cursor:pointer}
+.alert-row:hover,.alert-row.on{background:var(--panel2)}
+.clock{font-size:20px;font-variant-numeric:tabular-nums}
+@media(max-width:820px){.practice{grid-template-columns:minmax(0,1fr)}#x-alerts{max-height:180px}}
+</style>
+</head>
+<body>
+<header class="strip" id="strip"></header>
+<main class="page">
+  <section class="panel">
+    <div class="ph"><span><b>PRACTICE</b> <em>a past trading day, replayed with pretend money</em></span>
+      <span class="tools"><label class="muted">Day <select id="x-day"></select></label>
+        <b class="clock" id="x-clock">09:15</b>
+        <button class="btn" data-go="60">+1 MIN</button><button class="btn" data-go="900">+15 MIN</button>
+        <button class="btn primary" id="x-play" aria-pressed="false">PLAY</button>
+        <label class="muted">Speed <select id="x-speed"><option value="4000">slow</option><option value="1500" selected>normal</option><option value="500">fast</option></select></label>
+        <button class="btn danger" id="x-reset">START THE DAY AGAIN</button></span></div>
+    <div class="tiles" id="x-tiles"></div>
+    <p class="note" id="x-note" role="status"><span class="wait">Loading the days…</span></p>
+    <div class="practice">
+      <div><div class="sub-label">RADAR ALERTS SO FAR</div><div id="x-alerts"></div></div>
+      <div><div class="ph"><span><b id="x-symbol">—</b> <em id="x-info"></em></span>
+          <span class="tools"><input id="x-find" list="x-names" autocomplete="off" spellcheck="false" aria-label="NSE stock" placeholder="Any other stock"><datalist id="x-names"></datalist>
+            <button class="btn sm" id="x-measure" aria-pressed="false">MEASURE</button></span></div>
+        <div id="x-chart"></div>
+        <form class="tools" id="x-order">
+          <label class="muted">Shares <input type="number" name="qty" min="1" step="1" value="10" required style="width:90px"></label>
+          <button class="btn primary" value="BUY">BUY</button><button class="btn danger" value="SELL">SELL</button>
+          <span class="muted" id="x-estimate"></span></form></div>
+    </div>
+  </section>
+  <section class="panel half"><div class="ph"><span><b>POSITIONS AND ORDERS</b></span></div><div id="x-held"></div></section>
+  <section class="panel half"><div class="ph"><span><b>TODAY'S TRADES</b></span><button class="btn sm" id="x-csv">SAVE AS CSV</button></div><div id="x-trades"></div></section>
+  <section class="panel"><div class="ph"><span><b>YOUR PRACTICE DAYS</b> <em>kept in this browser only</em></span></div><div id="x-days"></div></section>
+  <section class="panel"><details class="how" open><summary>How it works</summary>
+    <p>You see only what was known at the clock's time: candles that had closed, and radar alerts whose 15-minute candle had closed. The alerts are worked out again from saved prices, by the rules of the Flow page.</p>
+    <p>An order fills at the opening price of the next candle, <span id="x-slip"></span> against you, and pays the usual intraday charges. BUY opens a position or closes a short sale. SELL closes a position, or sells short if you hold none. A position blocks its full value; there is no margin. Everything is closed at <span id="x-flat"></span>.</p>
+    <p>The saved prices have no order books, and most days are saved in 15-minute candles only. Real orders can fill worse. Practice trades never reach your paper account. The idea comes from pull request 6 by chethanchintu.</p></details></section>
+</main>
+<footer class="foot"><span class="foot-brand"><img src="/assets/z-emblem-large.png" alt="" width="18" height="14"> ZILLERS India · NSE research &amp; paper terminal</span><span>Paper money only · live orders locked · not investment advice</span></footer>
+<script src="/assets/lightweight-charts.standalone.production.js"></script>
+<script src="/common.js"></script>
+<script src="/measure.js"></script>
+<script src="/practice-engine.js"></script>
+<script src="/practice.js"></script>
+</body>
+</html>

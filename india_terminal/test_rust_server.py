@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
 
-from . import __main__ as terminal, core_server, paperbots, potential, rustcore, service
+from . import __main__ as terminal, access, core_server, paperbots, potential, rustcore, service
 from .ledger import Ledger
 from .market import CONFIG
 from .passwords import hash_password
@@ -164,12 +164,14 @@ class Routes(Case):
         service._POTENTIAL["t"].join(30)
         (self.home / "india" / "watchlist.json").write_text('{"pinned": ["TREND"], "picks": 3}')
         (self.home / "india" / "rotation.json").write_text('{"next": 4.5}')
-        for cookie in ("", self.sign_in(), "india_session=wrong", "india_session=", 'a={"b":1}; x'):
+        personal = ["/api/status", "/api/pnl", "/api/bots"]
+        for cookie in ("", self.sign_in(), "india_session=wrong", "india_session=", "india_viewer=wrong", 'a={"b":1}; x'):
             for target in OWN:
                 with self.subTest(target=target, cookie=cookie):
                     status, _ = self.same(get(target, cookie))
-                    self.assertEqual(status, 401 if target in ("/api/pnl", "/api/bots") and "token" not in cookie else 200)
-        self.assertEqual(self.asked, [])
+                    self.assertEqual(status, 401 if target in personal[1:] and "token" not in cookie else 200)
+            self.assertEqual(self.asked, personal if cookie.startswith(("india_session=", "india_viewer=")) else [])    # only Python knows viewers
+            self.asked.clear()
         for target in SHARED:
             with self.subTest(target=target):
                 self.same(get(target, self.sign_in()))
@@ -274,6 +276,66 @@ class Changes(Case):
         self.assertFalse(signed(cookie))
         self.assertEqual(talk(port, get("/api/pnl", cookie))[0], 401)
 
+    def test_viewers_see_and_change_nothing(self):
+        signed = self.sign_in()
+        for port in self.ports:
+            with self.subTest(port=port):
+                status, _, body = talk(port, post("/api/access", {"action": "invite", "name": " A  friend ", "days": 2, "browsers": 1}, signed))
+                self.assertEqual(status, 200)
+                link = json.loads(body)["link"]
+                self.assertRegex(link, r"^/invite/[\w-]{43}$")
+                self.assertNotIn(link[8:].encode(), (self.home / "access.db").read_bytes())                   # only its hash is kept
+                status, headers, _ = talk(port, get(link))
+                headers = dict(headers)
+                self.assertEqual((status, headers["Location"]), (303, "/live"))
+                self.assertRegex(headers["Set-Cookie"], r"^india_viewer=[\w-]{43}; HttpOnly; SameSite=Strict; Path=/; Max-Age=17\d{4}$")
+                cookie = headers["Set-Cookie"].split(";")[0]
+                self.assertEqual(talk(port, get(link))[0], 403)                                               # one browser only
+                self.assertEqual(talk(port, get(link, cookie))[0], 303)                                       # the same browser again
+                for request in (get("/api/pnl", cookie), get("/api/bots", cookie), get("/api/intraday", cookie), get("/api/bigplayer", cookie), get("/api/momentum", cookie),
+                                get("/api/pnl/review", cookie)):
+                    self.assertEqual(self.same(request)[0], 200)
+                _, doc = self.same(get("/api/status", cookie))
+                self.assertEqual((doc["authenticated"], doc["viewer"]), (False, "A friend"))
+                for target, sent in (("/api/control", {"action": "halt"}), ("/api/access", {"action": "invite", "name": "x"}), ("/api/providers", {"choice": "YAHOO"}),
+                                     ("/api/live/position", {"symbol": "ACME"}), ("/api/access", {"action": "remove", "id": 1})):
+                    self.assertEqual(self.same(post(target, sent, cookie))[0], 401)
+                self.assertEqual(self.same(get("/api/access", cookie))[0], 401)
+                self.assertFalse(self.book.controls()["halted"])
+                shown = [r for r in self.same(get("/api/access", signed))[1]["links"] if r["name"] == "A friend"]
+                self.assertEqual([(r["name"], r["used"], r["browsers"]) for r in shown], [("A friend", 1, 1)])
+                self.assertEqual(talk(port, post("/api/access", {"action": "remove", "id": shown[0]["id"]}, signed))[0], 200)
+                self.assertEqual(self.same(get("/api/pnl", cookie))[0], 401)
+                self.assertIsNone(self.same(get("/api/status", cookie))[1]["viewer"])
+                self.assertEqual(self.same(get(link))[0], 403)
+        for link in ("/invite/", "/invite/x", "/invite/" + "a" * 43, "/invite/../desk.js", "/invite/%00"):
+            self.assertIn(self.both(get(link))[1][0], (403, 404), link)
+
+    def test_a_viewer_can_leave(self):
+        store = access.Access(self.home / "access.db")
+        cookie = "india_viewer=" + store.accept(store.invite("Bo"))[0]
+        self.assertEqual(talk(self.ports[1], get("/api/pnl", cookie))[0], 200)
+        status, headers, _ = talk(self.ports[1], post("/api/logout", {}, cookie))
+        self.assertEqual((status, dict(headers)["Set-Cookie"].split(";")[0]), (200, "india_viewer="))
+        self.assertEqual(talk(self.ports[1], get("/api/pnl", cookie))[0], 401)
+
+    def test_a_sign_in_for_the_day_survives_a_restart(self):
+        port = self.ports[1]
+        with mock.patch.object(terminal, "lasts_until", lambda now, today: now.timestamp() + (20000 if today else 3600)):
+            cookies = []
+            for sent, age in (({}, 3600), ({"today": "yes"}, 3600), ({"today": True}, 20000)):
+                _, headers, _ = talk(port, post("/api/login", {"password": PASSWORD, **sent}))
+                self.assertIn(f"Max-Age={age}", dict(headers)["Set-Cookie"])
+                cookies.append(dict(headers)["Set-Cookie"].split(";")[0])
+        self.assertLessEqual(max(terminal.SESSIONS.values()), time.monotonic() + 3600)                        # looked up again every hour
+        self.assertNotIn(cookies[2].split("=")[1].encode(), (self.home / "access.db").read_bytes())
+        terminal.SESSIONS.clear()                                                                            # a restart
+        self.core.share()
+        self.assertEqual([talk(port, get("/api/pnl", c))[0] for c in cookies], [401, 401, 200])
+        self.assertTrue(self.same(get("/api/status", cookies[2]))[1]["authenticated"])
+        self.assertEqual(talk(port, post("/api/logout", {}, cookies[2]))[0], 200)
+        self.assertEqual(talk(port, get("/api/pnl", cookies[2]))[0], 401)
+
     def test_a_sign_in_ends(self):
         cookie = self.sign_in(left=.4)
         self.assertEqual(talk(self.ports[1], get("/api/pnl", cookie))[0], 200)
@@ -309,6 +371,18 @@ class Running(Case):
             self.assertEqual(self.same(get("/api/live/controls"))[0], 422)
         finally:
             path.unlink()
+
+    def test_the_fleets_last_sign_of_life(self):
+        path = service.STATE / "fleet.json"
+        before = path.read_bytes() if path.exists() else None
+        try:
+            service.write("fleet.json", {"stamp": 1798024549.6461413})
+            self.assertEqual(self.same(get("/api/status"))[1]["beat"], 1798024549.6461413)
+            path.unlink()
+            self.assertIsNone(self.same(get("/api/status"))[1]["beat"])
+        finally:
+            if before is not None:
+                path.write_bytes(before)
 
     def test_a_new_calendar_arrives(self):
         with mock.patch.dict(CONFIG, calendar={**CONFIG["calendar"], "years": [1999]}):

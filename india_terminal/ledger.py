@@ -165,7 +165,9 @@ class Ledger:
             if not lower < bar["c"] < upper:
                 self.breakers(db,now)
                 return
-            if bar["o"] <= p["stop"]:
+            if p.get("due"):                               # its stop was touched on the first day, when it was kept
+                price,reason = bar["c"],p["due"]
+            elif bar["o"] <= p["stop"]:
                 price,reason = bar["o"],"gap_stop"
             elif bar["o"] >= p["target"]:
                 price,reason = bar["o"],"gap_target"
@@ -178,6 +180,12 @@ class Ledger:
             elif now >= datetime.fromisoformat(p["expires"]):
                 price,reason = bar["c"],"time"
             else:
+                self.breakers(db,now)
+                return
+            if CONFIG["risk"]["hold_first_day"] and p["product"]=="CNC" and p["opened"][:10]==now.date().isoformat():
+                if reason in ("stop","gap_stop"):
+                    p["due"] = "stop"
+                    db.execute("UPDATE positions SET data=? WHERE symbol=?",(json.dumps(p),symbol))
                 self.breakers(db,now)
                 return
             if bids is not None:

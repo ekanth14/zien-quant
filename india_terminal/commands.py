@@ -5,7 +5,8 @@ claims a command once (PENDING -> RUNNING, so a slow command is never executed t
 the paper ledger's own checks, and writes the outcome back. Unclaimed commands expire after 2 minutes so
 a stale click never fires later.
 
-Kinds: MANUAL_BUY {symbol, inr, stop_pct, target_pct, product}, CLOSE {symbol}.
+Kinds: MANUAL_BUY {symbol, inr, stop_pct, target_pct, product}, CLOSE {symbol},
+INTRADAY {symbol, side, inr, stop_pct, target_pct} for the intraday book.
 """
 from __future__ import annotations
 
@@ -16,7 +17,7 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-KINDS = {"MANUAL_BUY", "CLOSE"}
+KINDS = {"MANUAL_BUY", "CLOSE", "INTRADAY"}
 
 
 def _path() -> Path:

@@ -242,6 +242,10 @@ impl Moment {
         Self { local: self.local + days * DAY, ..self }
     }
 
+    pub fn plus_minutes(self, minutes: i64) -> Self {
+        Self { local: self.local + minutes * 60 * SECOND, ..self }
+    }
+
     /// The same local date at a minute after midnight.
     pub fn at_minute(self, minute: i64) -> Self {
         Self { local: self.day() * DAY + minute * 60 * SECOND, ..self }

@@ -8,7 +8,7 @@ panel.innerHTML = `<div class="ph"><span><b>LEAN CROSS-CHECK</b> <em>same signal
   <span class="tools"><input id="lean-symbol" list="symbols" value="RELIANCE" spellcheck="false" aria-label="NSE stock" style="width:120px">
   <select id="lean-strategy" aria-label="Strategy"><option value="">run the Lab (1d) first…</option></select>
   <button id="lean-run" class="btn primary">RUN IN LEAN</button></span></div>
-  <div class="tiles" id="lean-top"><span class="muted">loading…</span></div>
+  <div class="tiles" id="lean-top"><span class="muted wait">loading…</span></div>
   <p class="note" id="lean-note"></p>
   <div id="lean-pairs"></div>
   <details class="how"><summary>How the cross-check works</summary><p>The ZILLERS Lab decides when to buy (one strategy on one stock, daily bars, CNC, ₹1 lakh per trade) and each trade's ATR stop, target and 5-session limit. QuantConnect LEAN, the open-source engine behind QuantConnect, then executes exactly those entries on the same NSE bars with its own order handling: market-on-open entries, stop-market and limit exits and its own portfolio accounting. Both engines use the NSE delivery charge schedule (STT both sides, stamp duty, DP charge, GST); LEAN's built-in Zerodha fee model, which uses intraday rates, is shown for reference. Expected differences: ZILLERS adds volume-based slippage on every fill (LEAN fills at the exact open or stop price), and LEAN's NSE calendar skips special Saturday sessions (Budget Day, mock sessions). Large unexplained gaps mean an assumption needs checking. LEAN runs in WSL because Windows Smart App Control blocks unsigned, locally built engine files.</p></details>`;

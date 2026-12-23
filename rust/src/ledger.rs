@@ -13,7 +13,7 @@ use crate::listing::Row;
 use crate::money::{Fees, Product, Side};
 use crate::orderbook::{Levels, SLIP, levels, sale, walk};
 use crate::python::{Moment, Num, dumps, truthy};
-use crate::{Error, Request, Result, momentum, report, wallets};
+use crate::{Error, Request, Result, bigplayer, intraday, momentum, report, wallets};
 
 /// Why a call changed nothing.
 pub enum Stop {
@@ -315,6 +315,8 @@ impl<'a> Book<'a> {
         let square_off = || self.minute() >= self.calendar.mis_flat;
         let exit = if !(lower < close.f() && close.f() < upper) {
             None // locked at a circuit limit: nobody to sell to
+        } else if truthy(p.get("due")) {
+            Some((close, "stop")) // it was touched on the first day, when the shares were kept
         } else if open.f() <= stop.f() {
             Some((open, "gap_stop"))
         } else if open.f() >= target.f() {
@@ -330,6 +332,13 @@ impl<'a> Book<'a> {
         } else {
             None
         };
+        let first_day = text(&p, "opened")?.get(..10) == Some(self.today().as_str());
+        let kept = first_day && text(&p, "product")? == "CNC" && truthy(self.risk.get("hold_first_day"));
+        if kept && exit.is_some_and(|(_, reason)| reason == "stop" || reason == "gap_stop") {
+            p.insert("due".into(), "stop".into());
+            self.update(symbol, &p)?;
+        }
+        let exit = exit.filter(|_| !kept);
         let exit = match (exit, bids) {
             (Some((_, reason)), Some(bids)) => sale(bids, shares(&p)?).map(|price| (Num::Float(price), reason)),
             (exit, _) => exit,
@@ -592,10 +601,25 @@ fn run(book: &Book, body: &Row) -> Step<(Value, bool)> {
         "control" => book.control(text(body, "action")?, get(body, "mode")?, get(body, "generation")?.as_i64())?.into(),
         "create_bot" => wallets::create(book, body)?.into(),
         "advance_bot" => wallets::advance(book, get(body, "id")?, num(body, "price")?, num(body, "stamp")?)?.into(),
-        "momentum_start" => momentum::start(book, num(body, "budget")?.f())?.into(),
+        "momentum_start" => momentum::start(book, num(body, "budget")?.f(), truthy(body.get("careful")))?.into(),
         "momentum_stop" => momentum::stop(book)?.into(),
         "momentum_plan" => momentum::plan(book, body)?.into(),
         "momentum_trade" => momentum::trade(book, body)?.into(),
+        "intraday_start" => intraday::start(book, num(body, "budget")?.f(), truthy(body.get("shorts")))?.into(),
+        "intraday_switch" => intraday::switch(book, text(body, "switch")?, truthy(body.get("on")))?.into(),
+        "intraday_close" => intraday::close(book, symbol()?)?.into(),
+        "intraday_trade" => intraday::trade(book, body)?.into(),
+        "intraday_enter" => intraday::enter(book, body)?,
+        "intraday_check" => return Ok((intraday::enter(book, body)?, false)),
+        "intraday_propose" => {
+            let answer = intraday::enter(book, body)?;
+            let refused = answer["result"] != "APPROVED";
+            return Ok((answer, refused));
+        }
+        "bigplayer_start" => bigplayer::start(book, num(body, "budget")?.f(), object(get(body, "rules")?)?)?.into(),
+        "bigplayer_stop" => bigplayer::stop(book)?.into(),
+        "bigplayer_alert" => bigplayer::alert(book, body)?,
+        "bigplayer_trade" => bigplayer::trade(book, body)?.into(),
         other => return Err(Error(format!("Unknown ledger operation {other}")).into()),
     };
     Ok((done, true))
@@ -608,13 +632,15 @@ pub fn call(request: &Request) -> Result<String> {
         Connection::open_with_flags(text(body, "path")?, OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
     db.busy_timeout(Duration::from_secs(8))?;
     let op = text(body, "op")?;
-    if ["controls", "positions", "report", "bots", "momentum"].contains(&op) {
+    if ["controls", "positions", "report", "bots", "momentum", "intraday", "bigplayer"].contains(&op) {
         let tx = db.transaction()?; // one view of the ledger; does not keep the fleet from writing
         let value = match op {
             "controls" => json!(controls(&tx)?).to_string(),
             "positions" => json!(positions(&tx)?).to_string(),
             "bots" => json!(wallets::snapshot(&tx)?).to_string(),
             "momentum" => json!(momentum::wallet(&tx)?).to_string(),
+            "intraday" => json!(intraday::wallet(&tx)?).to_string(),
+            "bigplayer" => json!(bigplayer::wallet(&tx)?).to_string(),
             _ => report::report(&tx, num(object(get(body, "risk")?)?, "initial_nav")?, get(body, "tax")?)?,
         };
         return Ok(format!("{{\"value\":{value}}}"));

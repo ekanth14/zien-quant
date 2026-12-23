@@ -164,6 +164,33 @@ async function loadMarket() {
   } catch (e) { $('m-meta').textContent = e.message; $('m-river').replaceChildren(); }
 }
 
+// ------------------------------------------------------------------------------------------ peak watch and large deals
+const PEAK = {rising: ['Still rising', 'up'], called: ['Top likely', 'dn'], confirmed: ['Top confirmed', 'dn'], held: ['Fell half-way back', 'dn'],
+              'back at the start': ['Back at the start', 'muted'], 'session over': ['Session over', 'muted']};
+function drawPeaks(peaks, clock) {
+  const call = (c, name) => !c ? '' : `${name} ${clock(c.t)} at ${num(c.price, 2)}${c.outcome === 'held' ? ', right' : c.outcome ? ', wrong: new high' : ''}`;
+  $('p-table').innerHTML = Z.table(['Stock', 'State', '#Rise', 'Top', '#Now', '#Given back', 'Calls', 'Buy-back zone', '#Such calls right before'], peaks.map(p => {
+    const [word, cls] = PEAK[p.state] || [p.state, ''], used = p.strict ? p.past.strict : p.past.early, zone = p.dip && p.dip.to < p.price;
+    return `<tr><td>${Z.stockLink(p.symbol)}</td><td class="${p.paused ? 'muted' : cls}">${word}${p.paused ? `, quiet since ${clock(p.paused - 3600)}` : ''}</td>` +
+      `<td class="num up">+${Z.pct(p.top / p.base - 1)}</td><td>${num(p.top, 2)} at ${clock(p.top_t)}</td><td class="num">${num(p.price, 2)}</td><td class="num">${Math.round(p.back * 100)} %</td>` +
+      `<td>${[call(p.early, 'Early'), call(p.strict, 'Strict')].filter(Boolean).join('<br>') || 'none yet'}</td>` +
+      `<td>${!p.dip ? '—' : `${num(p.dip.to, 2)} to ${num(p.dip.from, 2)}${zone && p.price <= p.dip.from ? ' <b>(inside)</b>' : ''}`}</td>` +
+      `<td class="num">${Math.round(used.held * 100)} % of ${num(used.calls)}</td></tr>`; }),
+    'No share with a buying alert has risen 3 % within an hour today. Prices are collected while the paper bots run.', true);
+}
+
+async function loadDeals() {
+  try {
+    const d = await api('flow/deals');
+    $('d-meta').textContent = d.day ? `${istDay(Date.parse(d.day + 'T12:00:00+05:30') / 1000)} · ${d.rows.length} deals${d.problem ? ' · NSE could not be reached at the last try' : ''}`
+      : d.problem ? 'NSE could not be reached; ZILLERS tries again later' : 'not read yet';
+    $('d-table').innerHTML = Z.table(['Stock', 'Client', 'Did', '#Shares', '#Price', '#Value', 'Kind'], d.rows.map(r =>
+      `<tr><td>${Z.stockLink(r.symbol)}</td><td>${esc(r.client)}</td><td class="${r.side === 'bought' ? 'up' : 'dn'}">${r.side}${r.both ? ' <span class="muted">(both sides)</span>' : ''}</td>` +
+      `<td class="num">${num(r.shares)}</td><td class="num">${num(r.price, 2)}</td><td class="num">₹${num(r.value / 1e7, 2)} Cr</td><td>${r.kind}</td></tr>`),
+      'NSE publishes these in the evening.', true);
+  } catch (e) { $('d-meta').textContent = e.message; }
+}
+
 // ------------------------------------------------------------------------------------------ radar
 async function loadRadar() {
   try {
@@ -171,9 +198,13 @@ async function loadRadar() {
     const word = a => `<span class="${a.side === 'buying' ? 'up' : 'dn'}">${{big: 'Big ' + a.side, all: 'All ' + a.side}[a.tier] || a.side[0].toUpperCase() + a.side.slice(1)}</span>`;
     const clock = t => new Date(t * 1000).toLocaleTimeString('en-IN', {timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false});
     $('r-meta').textContent = d.day ? `${istDay(Date.parse(d.day + 'T12:00:00+05:30') / 1000)} · ${d.stocks} shares watched · ${d.alerts.length} alert${d.alerts.length === 1 ? '' : 's'}` : 'waiting for 15-minute prices';
-    $('r-alerts').innerHTML = Z.table(['Bar from', 'Stock', 'What', '#Price', '#Against the market', '#Volume'], d.alerts.map(a =>
+    const signed = v => (v >= 0 ? '+' : '') + Z.pct(v), whole = v => Math.round(v * 100) + ' %';
+    const further = a => { const f = a.further; return !f ? '<td class="num">—</td>' : `<td class="num" title="${esc(`From ${f.count} earlier big buying alerts, scaled by this bar's own rise. ` +
+      `The highest price in the next hour: ${signed(f.middle)} in the middle case, above ${signed(f.top)} in one of ten. ${whole(f.one)} reached +1 %, ${whole(f.two)} reached +2 %.` +
+      (f.again ? ' This share already had a big buying alert today.' : ''))}">${signed(f.low)} to ${signed(f.high)}</td>`; };
+    $('r-alerts').innerHTML = Z.table(['Bar from', 'Stock', 'What', '#Price', '#Against the market', '#Volume', '#High of the next hour'], d.alerts.map(a =>
       `<tr><td>${clock(a.t)}</td><td>${Z.stockLink(a.symbol)}</td><td>${word(a)}</td><td class="num">${num(a.price, 2)}</td>` +
-      `<td class="num ${Z.cls(a.move)}">${of100(a.move)}</td><td class="num">${num(a.volume, 1)}× usual</td></tr>`),
+      `<td class="num ${Z.cls(a.move)}">${of100(a.move)}</td><td class="num">${num(a.volume, 1)}× usual</td>${further(a)}</tr>`),
       d.day ? 'Nothing unusual in the latest session.' : 'The radar needs 15 sessions of 15-minute prices for at least 30 shares.', true);
     const median = (h, m) => { const x = h.after.find(a => a.minutes === m); return `<td class="num">${of100(x && x.median)}</td>`; };
     const rose = d.history.flatMap(h => h.after.map(a => a.rose)).filter(v => v != null), share = v => Math.round(v * 100);
@@ -181,9 +212,11 @@ async function loadRadar() {
       `<tr><td>${word(h)}</td><td class="num">${num(h.alerts)}</td>${[15, 30, 60].map(m => median(h, m)).join('')}</tr>`)) +
       `<p class="note">The middle move against the market over the last ${d.sessions} sessions, before costs.` + (!rose.length ? '' : ` The share did better than the market after ` +
       `${share(Math.min(...rose))} to ${share(Math.max(...rose))} % of these alerts. Near 50 % means that an alert doesn't say where the price goes next: it is a reason to look, not to buy.`) + '</p>';
+    drawPeaks(d.peaks, clock);
     const w = d.rules.watch, b = d.rules.big;
     $('r-rules').textContent = `Every 15-minute bar is compared with the middle move of all watched shares and with the same share's earlier sessions. An alert needs a move of at least ${w.move / 100} % ` +
-      `against the market, ${w.unusual} times the usual size, on ${w.volume} times the usual volume. "Big" needs ${b.move / 100} %, ${b.unusual} times and ${b.volume} times. NSE doesn't publish who trades, so this shows that something happened, not who did it.`;
+      `against the market, ${w.unusual} times the usual size, on ${w.volume} times the usual volume. "Big" needs ${b.move / 100} %, ${b.unusual} times and ${b.volume} times. NSE doesn't publish who trades, so this shows that something happened, not who did it. ` +
+      'The high of the next hour comes from what followed earlier alerts. On past prices it was a little too low: it expected 40 % of the shares to gain another 1 %, and 51 % did.';
   } catch (e) { $('r-meta').textContent = e.message; }
 }
 
@@ -192,7 +225,7 @@ $('symbol').addEventListener('change', loadStock);
 ['by', 'm-interval', 'bars'].forEach(id => $(id).addEventListener('change', loadMarket));
 api('markets').then(m => { $('symbols').innerHTML = m.rows.filter(r => r.universe_rank).sort((a, b) => a.universe_rank - b.universe_rank)
   .map(r => `<option value="${esc(r.symbol)}">${esc(r.name)}</option>`).join(''); }).catch(() => {});
-loadStock(); loadMarket(); loadRadar();
+loadStock(); loadMarket(); loadRadar(); loadDeals();
 // Refresh during the NSE session (every 30 s; paused while the tab is hidden).
 setInterval(() => { if (!document.hidden && Z.status && Z.status.session && Z.status.session.status === 'Open') { loadStock(); loadMarket(); loadRadar(); } }, 30000);
 })();

@@ -4,7 +4,7 @@
 'use strict';
 const Z = (() => {
   const $ = id => document.getElementById(id);
-  const PAGES = [['/', 'DESK'], ['/live', 'LIVE'], ['/markets', 'MARKETS'], ['/sectors', 'SECTORS'], ['/scanner', 'SCANNER'], ['/flow', 'FLOW'], ['/quant', 'QUANT'], ['/lab', 'LAB'],
+  const PAGES = [['/', 'DESK'], ['/practice', 'PRACTICE'], ['/live', 'LIVE'], ['/markets', 'MARKETS'], ['/sectors', 'SECTORS'], ['/scanner', 'SCANNER'], ['/flow', 'FLOW'], ['/quant', 'QUANT'], ['/lab', 'LAB'],
                  ['/swing', 'SWING'], ['/bots', 'BOTS'], ['/pnl', 'P&L'], ['/system', 'SYSTEM']];
   const path = location.pathname.replace(/\/$/, '') || '/';
   const state = {status: null, compact: true, listeners: []};
@@ -34,6 +34,16 @@ const Z = (() => {
     return `<div class="tbl-wrap${scroll ? ' scroll' : ''}"><table class="tbl"><thead><tr>` + head.map(h => {
       const n = h.startsWith('#'); return `<th class="${n ? 'num' : ''}">${esc(n ? h.slice(1) : h)}</th>`;
     }).join('') + '</tr></thead><tbody>' + rows.join('') + '</tbody></table></div>';
+  }
+
+  // A text that starts like a formula gets an apostrophe, so that a spreadsheet shows it and does not run it.
+  const cell = v => v == null ? '' : typeof v === 'number' ? v : `"${String(v).replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`;
+  function saveCsv(name, rows) {
+    if (!rows.length) return toast('Nothing to save yet', false);
+    const keys = Object.keys(rows[0]), text = [keys.join(','), ...rows.map(x => keys.map(k => cell(x[k])).join(','))].join('\r\n');
+    const link = Object.assign(document.createElement('a'), {href: URL.createObjectURL(new Blob(['\ufeff' + text], {type: 'text/csv'})), download: `zillers-${name}.csv`});
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
 
   // ---------------------------------------------------------------- API
@@ -113,7 +123,9 @@ const Z = (() => {
       $('chips').innerHTML =
         `<span class="chip" title="${esc(st.fallback_reason || st.label || 'Run system checks to verify the data provider')}">` +
         `<b class="${st.realtime ? 'up' : ''}">${esc(prov)}</b></span>` +
-        `<span class="chip">${esc(s.mode)} <b>${s.running ? 'RUNNING' : 'STOPPED'}</b></span>`;
+        (s.viewer ? `<span class="chip" title="You can look at everything. Changing anything needs the administrator.">VIEWING AS <b>${esc(s.viewer)}</b></span>` : '') +
+        (s.running && !(Date.now() / 1000 - s.beat < 300) ? `<span class="chip" title="The paper bots are switched on, but have given no sign of life for five minutes. ` +
+          `Press START ALL on the System page.">${esc(s.mode)} <b class="dn">NOT RUNNING</b></span>` : `<span class="chip">${esc(s.mode)} <b>${s.running ? 'RUNNING' : 'STOPPED'}</b></span>`);
       const g = $('gov');
       g.textContent = s.halted ? 'HALTED' : 'HALT RELEASED';
       g.className = 'gov ' + (s.halted ? 'halt' : 'ok');
@@ -132,6 +144,7 @@ const Z = (() => {
     document.body.insertAdjacentHTML('beforeend',
       `<dialog id="dlg-login"><form method="dialog" id="f-login"><h3>Administrator sign-in</h3>` +
       `<label>Password <input type="password" id="li-pass" autocomplete="current-password" required></label>` +
+      `<label><input type="checkbox" id="li-today"> Keep me signed in until 30 minutes after today's close</label>` +
       `<p class="muted" style="font-size:11px">First use? Create the local administrator with <code>python -m india_terminal setup</code>.</p>` +
       `<p class="err" id="li-err"></p><div class="row"><button type="button" class="btn" id="li-cancel">Cancel</button>` +
       `<button class="btn primary">Sign in</button></div></form></dialog>`);
@@ -139,7 +152,7 @@ const Z = (() => {
     $('f-login').addEventListener('submit', async e => {
       e.preventDefault();
       try {
-        await api('login', {password: $('li-pass').value});
+        await api('login', {password: $('li-pass').value, today: $('li-today').checked});
         $('li-pass').value = ''; $('dlg-login').close();
         await refresh(); state.listeners.forEach(fn => fn('auth'));
       } catch (err) { $('li-err').textContent = err.message; }
@@ -147,8 +160,9 @@ const Z = (() => {
   }
   function signIn() { $('li-err').textContent = ''; $('dlg-login').showModal(); }
   const signedIn = () => !!(state.status && state.status.authenticated);
+  const maySee = () => signedIn() || !!(state.status && state.status.viewer);        // viewers read, only the administrator changes
   const on = fn => state.listeners.push(fn);
 
-  return {$, path, num, pct, share, money, when, esc, cls, stockLink, kv, table, api, toast, header, signIn, signedIn, on, refresh,
+  return {$, path, num, pct, share, money, when, esc, cls, stockLink, kv, table, api, toast, saveCsv, header, signIn, signedIn, maySee, on, refresh,
           get status() { return state.status; }, get provider() { return state.provider; }};
 })();

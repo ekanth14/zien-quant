@@ -25,9 +25,42 @@
   <section class="panel half"><div class="ph"><span><b>HOW THEY COMPARE</b> <em>vs simply holding</em></span></div><div id="summary"></div></section>
   <section class="panel"><div class="ph"><span><b>PAPER WALLETS</b></span></div><div id="wallets"></div></section>
   <section class="panel">
+    <div class="ph"><span><b>INTRADAY BOOK</b> <em>buys first or sells short first, with margin, and is flat by 15:00</em></span>
+      <form id="f-intraday" class="tools" hidden>
+        <label class="muted">Wallet ₹ <input type="number" name="budget" value="200000" min="50000" max="1000000" step="1" required style="width:110px"></label>
+        <label class="muted"><input type="checkbox" name="shorts" checked> Sell short too</label>
+        <button class="btn primary">START BOOK</button>
+      </form>
+      <span class="tools" id="i-switches" hidden><button class="btn" data-switch="shorts"></button><button class="btn" data-switch="guard"></button>
+        <button class="btn" id="i-mirror" aria-pressed="false">SHOW IT REVERSED</button>
+        <button class="btn danger" data-switch="stop">STOP AND CLOSE</button></span></div>
+    <div class="tiles" id="i-tiles"></div>
+    <p class="note" id="i-note"></p>
+    <div id="i-held"></div><div id="i-by"></div><div id="i-closed"></div>
+    <details class="how"><summary>The rules</summary><div id="i-rules"></div></details>
+  </section>
+  <section class="panel">
+    <div class="ph"><span><b>BIG PLAYER BOT</b> <em>seven rules on the radar's strongest alerts, each with its own paper money</em></span>
+      <form id="f-bigplayer" class="tools" hidden>
+        <label class="muted">₹ for each rule <input type="number" name="budget" value="200000" min="50000" max="1000000" step="1" required style="width:110px"></label>
+        <button class="btn primary">START ALL SEVEN</button>
+      </form>
+      <button id="b-stop" class="btn danger" hidden>STOP AND CLOSE</button></div>
+    <p class="note" id="b-note"></p>
+    <div id="b-rules"></div>
+    <p class="note" id="b-study"></p>
+    <div id="b-held"></div><div id="b-alerts"></div><div id="b-closed"></div>
+    <details class="how"><summary>How it trades</summary>
+      <p>When a quarter hour ends with a strong alert on the Flow page, each rule decides on its own, at the same prices. It follows the alert or goes against it, and may sell short first. It never borrows and never asks the AI.</p>
+      <p>Each trade risks 0.25 % of the rule's money, charges and spread included, and is worth 20 % of it at most. A rule holds five shares at most, stops for the day after a loss of 2 %, opens nothing after 14:00 and closes everything at 15:00.</p>
+      <p>It trades only shares that Zerodha allows intraday, with buyers and sellers within 0.1 % of each other. It takes a quarter of the visible orders at most and pays 0.02 % extra on every fill except at a target. The rules come from pull request 6 by chethanchintu.</p>
+    </details>
+  </section>
+  <section class="panel">
     <div class="ph"><span><b>MOMENTUM PORTFOLIO</b> <em id="p-meta">the 12 steadiest risers among the most traded shares, reviewed monthly</em></span>
       <form id="f-momentum" class="tools" hidden>
         <label class="muted">Wallet ₹ <input type="number" name="budget" value="500000" min="100000" max="1000000" step="1" required style="width:110px"></label>
+        <label class="muted"><input type="checkbox" name="careful"> Careful version</label>
         <button class="btn primary">START PORTFOLIO</button>
       </form>
       <button id="p-stop" class="btn danger" hidden>STOP AND SELL</button></div>
@@ -37,6 +70,7 @@
     <div id="p-lots"></div>
     <details class="how" id="p-ranking-box"><summary>Today's ranking</summary><div id="p-ranking"></div></details>
     <details class="how"><summary>The rules, and how they did on past prices</summary>
+      <p id="p-careful"></p>
       <p>Each month it ranks the 200 most traded shares by how steeply and steadily they rose over 90 sessions, and holds the best 12, three of a sector at most. A share is sold when it leaves the best 24, when a week ends below its 100-session average, or 25 % under its purchase price. It has its own paper wallet, apart from the main book and the bots above, and sees its own losses only.</p>
       <p>On NSE prices from January 2019 to April 2023, after charges, these rules made 21.6 % a year. The NIFTY 50 made 12.4 %. Those years had no part in choosing the rules. From May 2024 to December 2026 they made 10.8 % a year, against 6.4 %. The worst fall was 35 %, in the crash of 2020, and in 2025 they lost 14 % while the NIFTY 50 gained 10.5 %. A few big winners made most of the gain, so luck can't be ruled out. Past results don't tell you what comes next.</p>
     </details>

@@ -20,6 +20,7 @@ function chart(id) {
 }
 function reset(id) { const ch = chart(id); ch.series.forEach(s => ch.c.removeSeries(s)); ch.series = []; return ch; }
 
+let ruler = null, shown = null;
 let synced = false, syncing = false;
 function syncPanes() {   // keep the four panes scrolled together (subscribed once, guarded against ping-pong)
   if (synced) return;
@@ -41,6 +42,8 @@ function draw(d, keep = false) {
   const candles = p.c.addCandlestickSeries({upColor: '#2ee6a6', downColor: '#ff5d7d', borderVisible: false, wickUpColor: '#2ee6a6', wickDownColor: '#ff5d7d'});
   candles.setData(bars.map(b => ({time: T(b), open: b.o, high: b.h, low: b.l, close: b.c})));
   p.series.push(candles);
+  shown = {chart: p.c, series: candles, times: bars.map(b => b.t)};
+  if (!ruler) { ruler = Z.measure($('price'), $('measure'), () => shown); p.c.timeScale().subscribeVisibleLogicalRangeChange(() => ruler.draw()); }
   for (const [k, color] of [['ema20', '#ffc56b'], ['ema50', '#6aa8ff'], ['ema200', '#b18cff'], ['vwap', '#4fe3ff']]) {
     const s = p.c.addLineSeries({color, lineWidth: k === 'vwap' ? 1 : 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false});
     s.setData(bars.filter(b => b[k] != null).map(b => ({time: T(b), value: b[k]})));
@@ -64,6 +67,7 @@ function draw(d, keep = false) {
   sl.setData(bars.filter(b => b.signal != null).map(b => ({time: T(b), value: b.signal})));
   m.series.push(mh, ml, sl);
   syncPanes();
+  if (!keep) ruler.clear();
   p.c.timeScale().setVisibleLogicalRange(kept || {from: Math.max(0, bars.length - 160), to: bars.length + 2});
   const lb = bars.at(-1);
   $('rsi-v').textContent = lb.rsi == null ? '' : num(lb.rsi, 1);
@@ -144,7 +148,7 @@ async function tradingView() {
   const selected = tvKey = symbol;
   tvBars = [];
   tvSeries.setData([]);
-  $('tv-info').textContent = 'Loading history…';
+  $('tv-info').innerHTML = '<span class="wait">Loading history…</span>';
   try {
     const data = await api('daily-history?symbol='+encodeURIComponent(selected));
     if (tvKey!==selected) return;

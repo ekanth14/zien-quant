@@ -12,7 +12,7 @@ use crate::{Error, Result};
 
 const DAILY: i64 = 1440;
 const WEEKLY: i64 = 10_080;
-const FINAL: i64 = 15 * 60 + 35; // a daily bar counts from 15:35
+const FINAL: i64 = 15 * 60 + 45; // a daily bar counts from 15:45, after the closing auction
 
 #[derive(Clone)]
 pub struct Bar {

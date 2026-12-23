@@ -48,6 +48,15 @@ Limits the terminal keeps, across all its processes together: one quote call a s
 
 **Zerodha Kite:** see the [Zerodha Kite login guide](KITE_CONNECTION.md).
 
+## A backup provider
+
+If a second real-time provider is set up, you can choose it as the backup on the System page. It answers when the first one fails, leaves
+out a stock, or stops moving for two minutes during market hours. After a failure the first provider gets a rest of 30 seconds, or five
+minutes if its login has ended.
+
+Before every purchase ZILLERS compares both prices and doesn't buy if they differ by more than 0.5%. Yahoo can't be the backup, because its
+prices may be late.
+
 ## Rules
 
 - **Paper only:** the paper fleet starts only on a **real-time** provider. Yahoo can feed charts, the scanner, the Lab and backfills, but the start-up check "Real-time data" fails with Yahoo, so the fleet never paper-trades on prices that may be delayed.

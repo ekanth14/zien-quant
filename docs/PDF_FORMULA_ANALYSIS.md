@@ -51,11 +51,12 @@ existing setup/risk engine remains a separate calculation.
 
 Ranking uses fixed five-minute bars regardless of the selected chart interval.
 The published daily comparison window is 09:15-15:15 IST for every stock. This
-is an application policy that compares the common continuous-trading period,
-excluding auction-period bars and their expected empty intervals. NSE confirms
-that continuous trading for CAS securities currently ends at 15:15, while
-non-CAS securities continue to 15:30. The narrower common window also keeps
-those two universes comparable; it is not an official closing-price ranking.
+is an application policy that compares the same period on every day, excluding
+auction-period bars and their expected empty intervals. Until 4 December 2026,
+continuous trading ended at 15:15 for securities in NSE's closing auction and
+at 15:30 for the others. Since 7 December 2026 it ends at 15:30 for all. The
+window stays at 15:15 so that days before and after the change remain
+comparable; it is not an official closing-price ranking.
 See [NSE's CAS session description](https://www.nseindia.com/static/products-services/closing-auction-session).
 The engine supports an explicit calculation-window parameter; production
 ranking always requests 15:15. Missing bars within that window still invalidate

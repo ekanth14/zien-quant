@@ -7,7 +7,7 @@ const panel = $('discovery-panel');
 panel.innerHTML = `<div class="ph"><span><b>STRATEGY DISCOVERY</b> <em>internet research → local LLM → safe rule → Lab gate · every 3 days</em></span>
   <span class="tools"><label class="muted" style="white-space:nowrap"><input type="checkbox" id="disc-auto" style="width:16px"> AUTO EVERY 3 DAYS</label>
   <button id="disc-run" class="btn primary">RUN DISCOVERY NOW</button></span></div>
-  <div class="tiles" id="disc-top"><span class="muted">loading…</span></div>
+  <div class="tiles" id="disc-top"><span class="muted wait">loading…</span></div>
   <p class="note" id="disc-last"></p>
   <pre class="note" id="disc-prog" style="max-height:110px;overflow:auto;white-space:pre-wrap;margin:6px 0"></pre>
   <div class="tools" style="justify-content:space-between;margin-top:6px"><span class="muted" id="disc-count"></span>

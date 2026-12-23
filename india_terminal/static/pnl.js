@@ -1,16 +1,17 @@
 /* ZILLERS India P&L: the paper account, equity curve, periods, positions, trades, attribution, funnel, fills. */
 (() => {
 'use strict';
-const {$, num, pct, money, when, esc, cls, stockLink, kv, table, api} = Z;
+const {$, num, pct, share, money, when, esc, cls, stockLink, kv, table, api} = Z;
 Z.header('P&L');
 let r = null, chart = null, series = null;
 
 function paint() {
   if (!r) return;
+  if (w) review();
   const tax = Object.values(r.tax_years || {}).reduce((a, v) => a + (v.estimate || 0), 0);
   const unreal = r.net - r.realised;
   $('tiles').innerHTML = [['NAV', money(r.nav)], ['NET P&L', money(r.net), cls(r.net)], ['REALISED', money(r.realised), cls(r.realised)],
-    ['UNREALISED', money(unreal), cls(unreal)], ['CASH', money(r.cash)], ['CHARGES PAID', money(r.charges)], ['WIN RATE', pct(r.win_rate, 0)],
+    ['UNREALISED', money(unreal), cls(unreal)], ['CASH', money(r.cash)], ['CHARGES PAID', money(r.charges)], ['WIN RATE', share(r.win_rate, 0)],
     ['BREAK-EVEN WIN RATE', pct(r.break_even, 0)], ['TAX ESTIMATE', money(tax)]]
     .map(([k, v, c = '']) => `<div><span>${esc(k)}</span><b class="${c}">${esc(v)}</b></div>`).join('');
   const el = $('equity');
@@ -60,12 +61,66 @@ function paint() {
     `<td class="muted">${esc(Object.entries(f.charges).filter(([k]) => k !== 'total').map(([k, v]) => `${k} ${money(v)}`).join(' · '))}</td></tr>`), 'No fills yet.', true);
 }
 
+// ------------------------------------------------------------------ what worked
+const NAMES = {book: 'Account', strategy: 'Rule', side: 'Side', product: 'Product', held: 'Held', ended: 'Ended by', reward: 'Planned gain per ₹1 of risk', day: 'Day'};
+const SAY = {LONG: 'bought first', SHORT: 'sold short first', MIS: 'intraday (MIS)', CNC: 'delivery (CNC)'};
+const say = v => SAY[v] || String(v).replace(/_/g, ' ');
+let w = null, group = 'strategy';
+const chosen = () => Object.fromEntries([...new FormData($('w-filters'))].filter(([k, v]) => v && k !== 'group'));
+function filters() {
+  const now = chosen(), pick = (name, list) => `<label class="muted">${NAMES[name]} <select name="${name}"><option value="">all</option>` +
+    list.map(v => `<option value="${esc(v)}"${now[name] === v ? ' selected' : ''}>${esc(say(v))}</option>`).join('') + '</select></label>';
+  $('w-filters').innerHTML = `<label class="muted">Sort into groups by <select name="group">${Object.entries(NAMES).map(([k, v]) => `<option value="${k}"${k === group ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>` +
+    ['book', 'strategy', 'side', 'held'].map(k => pick(k, w.options[k])).join('') +
+    `<label class="muted">From <input type="date" name="from" value="${esc(now.from || '')}"></label><label class="muted">To <input type="date" name="to" value="${esc(now.to || '')}"></label>`;
+}
+function review() {
+  const t = w.total, tile = (k, v, c = '') => `<div><span>${k}</span><b class="${c}">${v}</b></div>`;
+  $('w-tiles').innerHTML = !t.trades ? '' : tile('TRADES', `${t.trades} of ${w.of}`) + tile('WON', Z.share(t.won / t.trades, 0)) + tile('BEFORE CHARGES', money(t.gross), cls(t.gross)) + tile('CHARGES', money(t.charges)) +
+    tile('AFTER CHARGES', money(t.net), cls(t.net)) + tile('AVERAGE TRADE', money(t.average), cls(t.average)) + tile('USUAL LENGTH', t.minutes < 600 ? `${t.minutes} min` : `${num(t.minutes / 1440, 1)} days`);
+  $('w-groups').innerHTML = table([NAMES[group], '#Trades', '#Days', '#Won', '#Before charges', '#Charges', '#After charges', '#Average', 'Enough to judge?'], w.by[group].map(g =>
+    `<tr><td>${esc(say(g.value))}</td><td class="num">${g.trades}</td><td class="num">${g.days}</td><td class="num">${Z.share(g.won / g.trades, 0)}</td><td class="num ${cls(g.gross)}">${money(g.gross)}</td><td class="num">${money(g.charges)}</td>` +
+    `<td class="num ${cls(g.net)}">${money(g.net)}</td><td class="num ${cls(g.average)}">${money(g.average)}</td><td class="muted">${g.enough ? 'yes' : 'not yet'}</td></tr>`), w.of ? 'No trade fits these filters.' : 'No closed trades yet.', true);
+  $('w-note').textContent = `A group needs ${w.enough[0]} trades on ${w.enough[1]} days before its average means much. ` +
+    `Largest fall of the main account: ${Z.share(w.falls.day_to_day.share)} from one day's close to a later one, ${Z.share(w.falls.closed_trades.share)} counting closed trades only.`;
+  $('w-costs').innerHTML = table(['Every purchase and sale worse by', '#After charges'], w.costs.worse.map(([x, net]) => `<tr><td>${num(x * 100, 2)} %</td><td class="num ${cls(net)}">${money(net)}</td></tr>`)) +
+    `<p class="note">${w.costs.nothing_left == null ? 'These trades made no profit that worse prices could take away.' : `Nothing is left once each purchase and sale is ${num(w.costs.nothing_left * 100, 2)} % worse.`} Share counts and charges stay as they were.</p>`;
+}
+const REFUSED = {SECTOR_CAP: 'two of its sector are held, or its sector is unknown', ALREADY_LONG: 'held already', CORRELATION: 'moves too much like a share you hold',
+  SESSION: 'too late in the day', MARKET_CONTROLS: 'price moved, spread too wide or not safe to trade', DEBATE: 'the AI said no', META_LABEL_SKIP: 'the second model said no',
+  OPEN_CAP: 'four positions are open', DAILY_CAP: 'eight trades that day', INACTIVE: 'fleet stopped', LOSS_COOLDOWN: 'lost on it less than an hour before',
+  REWARD_AFTER_CHARGES: 'experiment: too little gain after charges', OPEN_RISK: 'experiment: too much at risk already'};
+async function loadRefused() {
+  try {
+    const {refused: f} = await api('pnl/signals'), result = g => `<td class="num">${g.signals}</td><td class="num">${g.ended}</td><td class="num">${g.ended ? Z.share(g.won / g.ended, 0) : '—'}</td>` +
+      `<td class="num ${g.ended ? cls(g.average) : ''}">${pct(g.average)}</td></tr>`;
+    $('w-refused').innerHTML = table(['Refused because', '#Signals', '#Ended', '#Won', '#Average after charges'], [...f.by.map(g => `<tr><td>${esc(REFUSED[g.why] || say(g.why.toLowerCase()))}</td>${result(g)}`),
+      ...(f.all.signals ? [`<tr><td><b>All refused signals</b></td>${result(f.all)}`] : [])], 'No refused signal of the main account can be judged yet.') +
+      '<p class="note">Each one is followed on 15-minute prices as if it had been bought as planned, with its stop and target. A signal with two reasons counts under both. A minus sign means that the refusal saved money.</p>';
+  } catch (e) { $('w-refused').innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+}
+$('w-refused-box').addEventListener('toggle', e => { if (e.target.open) loadRefused(); });
+async function loadReview() {
+  try { w = await api('pnl/review?' + new URLSearchParams(chosen())); filters(); review(); }
+  catch (e) { $('w-note').textContent = e.message; }
+}
+$('w-filters').addEventListener('change', e => { if (e.target.name === 'group') { group = e.target.value; review(); } else loadReview(); });
+$('w-filters').addEventListener('submit', e => e.preventDefault());
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-csv]');
+  if (!b) return;
+  try {
+    const rows = b.dataset.csv === 'trades' ? (await api('pnl/review?' + new URLSearchParams(chosen()))).trades : (await api('pnl/signals')).rows;
+    Z.saveCsv(`${b.dataset.csv}-${new Date().toISOString().slice(0, 10)}`, rows);
+  } catch (err) { Z.toast(err.message, false); }
+});
+
 async function load() {
   await Z.refresh();
-  if (!Z.signedIn()) { $('tiles').innerHTML = '<p class="muted">Sign in to view your paper account.</p>'; return; }
-  try { r = await api('pnl'); paint(); } catch (e) { $('tiles').innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+  if (!Z.maySee()) { $('tiles').innerHTML = '<p class="muted">Sign in to view your paper account.</p>'; return; }
+  try { r = await api('pnl'); paint(); loadReview(); } catch (e) { $('tiles').innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
 }
 Z.on(k => { if (k === 'units') paint(); else load(); });
 load();
-setInterval(() => { if (!document.hidden && Z.signedIn()) load(); }, 30000);
+setInterval(() => { if (!document.hidden && Z.maySee()) load(); }, 30000);
 })();

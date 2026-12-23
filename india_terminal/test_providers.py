@@ -5,6 +5,7 @@ Run: python -m unittest india_terminal.test_providers
 import json
 import os
 import tempfile
+import time
 import unittest
 from datetime import datetime
 from pathlib import Path
@@ -124,6 +125,7 @@ class TestAngel(Base):
                 return {"status": True, "data": [["2026-11-19T00:00:00+05:30", 1, 2, 0.5, 1.5, 10]]}
             return ANGEL_QUOTE
         with patch.dict(os.environ, FAKE_ENV), patch("india_terminal.providers.angel.http_json", side_effect=fake):
+            began = time.time()
             a = Angel(runtime=self.runtime)
             q = a.quotes(["NSE:RELIANCE-EQ"])["NSE:RELIANCE-EQ"]
             d = a.depth("NSE:RELIANCE-EQ")
@@ -135,7 +137,8 @@ class TestAngel(Base):
         self.assertEqual((d["lower"], d["upper"], d["bid"], d["ask"]), (1260.0, 1540.0, 1400.4, 1400.6))
         self.assertEqual(len(h), 1)
         login = calls[0]
-        self.assertEqual(login[2]["totp"], totp(FAKE_ENV["ANGEL_TOTP_SECRET"]))
+        secret = FAKE_ENV["ANGEL_TOTP_SECRET"]
+        self.assertIn(login[2]["totp"], (totp(secret, at=began), totp(secret)))         # the code may change every 30 seconds
         self.assertEqual(calls[1][1]["Authorization"], "Bearer jwt-SECRET-3")
         with patch.dict(os.environ, FAKE_ENV), patch("india_terminal.providers.angel.http_json",
                                                      return_value={"status": False, "message": "Invalid totp"}):

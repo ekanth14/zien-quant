@@ -179,7 +179,7 @@ async function setChart(sym, rule, exit) {
   if (rule) p.set('rule', rule);
   if (exit) p.set('exit', exit);
   history.replaceState(null, '', '/swing?' + p);
-  $('c-trades').innerHTML = '<p class="muted">Loading…</p>';
+  $('c-trades').innerHTML = '<p class="muted wait">Loading…</p>';
   try {
     st.chart = await api('swing/trades?' + p);
     paintChart();

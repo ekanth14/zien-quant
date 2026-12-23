@@ -20,7 +20,7 @@ from . import lab, rustcore
 from .market import IST, ROOT, session
 
 OPEN = "2026-12-01T10:30"
-MOMENTS = [OPEN, "2026-12-01T15:34:59", "2026-12-01T15:35", "2026-12-05T12:00"]
+MOMENTS = [OPEN, "2026-12-01T15:44:59", "2026-12-01T15:45", "2026-12-05T12:00"]
 
 
 def stamp(day, hour=9, minute=15):

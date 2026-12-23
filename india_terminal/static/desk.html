@@ -45,6 +45,7 @@
       <span class="tools">
         <input id="symbol" list="symbols" spellcheck="false" autocomplete="off" aria-label="NSE stock" placeholder="Search 2,000 NSE stocks"><datalist id="symbols"></datalist>
         <span class="seg" id="intervals"></span>
+        <button class="btn sm" id="measure" aria-pressed="false" title="Or drag on the chart with the right mouse button">MEASURE</button>
       </span></div>
     <div class="tiles" id="quote"></div>
     <div class="legend-i"><span><i style="background:#ffc56b"></i>EMA 20</span><span><i style="background:#6aa8ff"></i>EMA 50</span>
@@ -76,7 +77,7 @@
     <details class="how"><summary>How the structure is read</summary><p>Swings are fractal pivots: a high above the k bars on each side (k = 2 on 5-minute bars, 3 otherwise), known only k bars later. Each is labelled HH / LH or HL / LL against the previous swing of its kind. A close through the last confirmed swing high or low is a break of structure (BOS) with the trend, or a change of character (CHoCH) against it. An order block is the last opposite-colour candle before a break: it is tested when price trades back into it and broken when a close goes through it. A fair-value gap is a three-candle imbalance at least 0.1 ATR wide, filled once price trades through all of it. Liquidity levels are the previous session's high, low and close, its central pivot range, last week's high and low, and the first 15 minutes' range intraday. A sweep (×) trades through a level and closes back inside. Zones cluster swing prices within half an ATR. All of it is read from archived closed bars. It is a description, not a signal. Ported from market-lab (MIT).</p></details>
   </section>
   <section class="panel" id="note-panel"><div class="ph"><span><b>RESEARCH NOTE</b> <em id="note-meta">results · valuation vs peers · price context · rule-based score</em></span></div>
-    <div id="note-body"><p class="muted">Loading…</p></div>
+    <div id="note-body"><p class="muted wait">Loading…</p></div>
     <details class="how"><summary>How the note is scored</summary><p>Each part counts only when its data exists, and the total is scaled to the parts available. Growth (25) uses the latest quarter's revenue and profit year on year. Profitability (20) uses the four-quarter net margin. Valuation (20) compares the trailing P/E with the median of sector peers that have filings, or uses the P/E itself when there are no peers; a loss scores 0. Momentum (20) uses the 3-month return against NIFTY 50, the distance from the 52-week high, and whether the close is above the 200-day average. Stability (15) uses 3-month volatility and the worst drawdown in a year. Results come from NSE XBRL filings in fundamentals.db (consolidated preferred), with EPS restated for later splits and bonuses. The sector-driver line is general background, not a forecast. Research only, not investment advice. Ported from market-lab (MIT).</p></details>
   </section>
   <section class="panel"><div class="ph"><span><b>FLEET AGENTS</b> <em>paper fleet heartbeat</em></span><a href="/system" class="muted">system →</a></div><div id="agents"></div></section>
@@ -84,6 +85,7 @@
 <footer class="foot"><span class="foot-brand"><img src="/assets/z-emblem-large.png" alt="" width="18" height="14"> ZILLERS India · NSE research &amp; paper terminal</span><span>Paper money only · live orders locked · not investment advice</span></footer>
 <script src="/assets/lightweight-charts.standalone.production.js"></script>
 <script src="/common.js"></script>
+<script src="/measure.js"></script>
 <script src="/desk.js"></script>
 <script src="/zplot.js"></script>
 <script src="/desk-port.js"></script>

@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 
 use crate::bars::{Archive, Bar, actions_for, readonly};
-use crate::clock::{day_of, iso, parse_day};
+use crate::clock::{day_of, iso, ist, parse_day};
 use crate::ledger::{Book, Step, active, controls, get, num, object, parse, refuse, shares, text};
 use crate::listing::{Row, instruments, state};
 use crate::money::{Product, Side};
@@ -61,6 +61,35 @@ fn steadiness(closes: &[f64]) -> f64 {
     if rough > 0.0 { (slope * YEAR).exp_m1() * (slope * slope * wide / rough) } else { 0.0 }
 }
 
+/// What the blended ranking needs: closes, the latest sessions it leaves out, and its two spans.
+const BLEND: (usize, usize, [usize; 2]) = (274, 21, [126, 252]);
+
+/// Ranks by 50 % the score, 25 % the 6-month and 25 % the 12-month rise for its volatility.
+fn blend<'a>(ranked: &[(f64, &'a str, &[f64])]) -> Vec<(f64, &'a str)> {
+    let (_, skip, spans) = BLEND;
+    let rises = |closes: &[f64]| {
+        let logs: Vec<f64> = closes[..closes.len() - skip].iter().map(|c| c.ln()).collect();
+        let moves: Vec<f64> = logs.windows(2).map(|w| w[1] - w[0]).collect();
+        let (n, end) = (moves.len() as f64, logs.len() - 1);
+        let mean = py_sum(moves.iter().copied()) / n;
+        let variance = py_sum(moves.iter().map(|x| (x - mean) * (x - mean))) / (n - 1.0);
+        let rough = (variance.sqrt() * 252f64.sqrt()).max(0.08);
+        spans.map(|span| (logs[end] - logs[end - span]) / rough)
+    };
+    let found: Vec<[f64; 2]> = ranked.iter().map(|(_, _, closes)| rises(closes)).collect();
+    let columns: [Vec<f64>; 3] =
+        [ranked.iter().map(|r| r.0).collect(), found.iter().map(|x| x[0]).collect(), found.iter().map(|x| x[1]).collect()];
+    let share = |k: usize, i: usize| {
+        let (x, all) = (columns[k][i], &columns[k]);
+        let below = all.iter().filter(|y| **y < x).count() + all.iter().filter(|y| **y <= x).count();
+        (below + 1) as f64 / (2 * all.len()) as f64
+    };
+    let score = |i: usize| 0.5 * share(0, i) + 0.25 * share(1, i) + 0.25 * share(2, i);
+    let mut out: Vec<(f64, &str)> = ranked.iter().enumerate().map(|(i, r)| (score(i), r.1)).collect();
+    out.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(b.1)));
+    out
+}
+
 /// One stock on the ranking's sessions. NaN where it has no price.
 struct Stock {
     closes: Vec<f64>,
@@ -95,8 +124,7 @@ pub fn rank(request: &Request) -> Result<Value> {
     let universe = state(&request.runtime, "universe.json")?;
     let listed = universe.get("symbols").and_then(Value::as_array).into_iter().flatten();
     let members: Vec<&str> = listed.filter_map(|r| r["symbol"].as_str()).collect();
-    let mut out =
-        json!({"as_of": null, "nifty": null, "members": members.len(), "liquid": 0, "ranked": 0, "rows": [], "held": {}});
+    let mut out = json!({"as_of": null, "nifty": null, "members": members.len(), "liquid": 0, "ranked": 0, "coverage": 0.0, "rows": [], "held": {}});
     let path = request.candles();
     if !path.exists() {
         return Ok(out);
@@ -123,6 +151,8 @@ pub fn rank(request: &Request) -> Result<Value> {
     let typical = median(&nifty.iter().map(|b| there(&b)).collect::<Vec<_>>());
     let days: Vec<(i64, f64)> = nifty.iter().filter(|b| there(b) >= typical / 2.0).map(|b| (day_of(b.t), b.c)).collect();
     let Some(&(last, index)) = days.last() else { return Ok(out) };
+    let whole = nifty.iter().rev().take(5).map(|b| there(&b) / typical).fold(1.0, f64::min);
+    let coverage = if typical > 0.0 { whole } else { 0.0 };
     let place: HashMap<i64, usize> = days.iter().enumerate().map(|(i, (day, _))| (*day, i)).collect();
     let stocks: HashMap<&str, Stock> = names
         .iter()
@@ -167,6 +197,12 @@ pub fn rank(request: &Request) -> Result<Value> {
             ranked.push((steadiness(closes), symbol));
         }
     }
+    let blended = text(rules.0, "ranking")? == "blend";
+    let span = if blended { BLEND.0 } else { lookback };
+    if blended {
+        let whole = ranked.iter().filter_map(|(score, s)| Some((*score, *s, stocks[s].window(span)?)));
+        ranked = blend(&whole.collect::<Vec<_>>());
+    }
     best_first(&mut ranked);
     let position: HashMap<&str, usize> = ranked.iter().enumerate().map(|(i, (_, s))| (*s, i + 1)).collect();
     let rows: Vec<Value> = ranked
@@ -182,7 +218,7 @@ pub fn rank(request: &Request) -> Result<Value> {
         let (stock, i) = (&stocks[symbol.as_str()], names.iter().position(|s| s == symbol).unwrap_or_default());
         let was = known[i].iter().find(|(d, ..)| *d == day).map(|(_, close, _)| *close);
         let row = json!({"was": was, "close": stock.last(), "rank": position.get(symbol.as_str()), "below": stock.below(trend),
-                         "gap": stock.window(lookback).is_none()});
+                         "gap": stock.window(span).is_none()});
         held.insert(symbol.clone(), row);
     }
     let found = [
@@ -190,6 +226,7 @@ pub fn rank(request: &Request) -> Result<Value> {
         ("nifty", index.into()),
         ("liquid", liquid.len().into()),
         ("ranked", ranked.len().into()),
+        ("coverage", coverage.into()),
         ("rows", rows.into()),
         ("held", held.into()),
     ];
@@ -206,7 +243,10 @@ pub fn wallet(db: &Connection) -> Result<Option<Row>> {
         return Ok(None);
     }
     let found: Option<String> = db.query_row("SELECT data FROM momentum", [], |r| r.get(0)).optional()?;
-    found.map(|data| parse(&data)).transpose()
+    let Some(data) = found else { return Ok(None) };
+    let mut wallet: Row = object(&json!({"careful": false}))?.clone(); // older wallets do not say
+    wallet.extend(parse(&data)?);
+    Ok(Some(wallet))
 }
 
 fn write(book: &Book, wallet: Row) -> Result<()> {
@@ -240,7 +280,26 @@ fn worth(wallet: &Row, price: &str) -> Result<f64> {
     Ok(f(wallet, "cash")? + py_sum(each))
 }
 
-pub fn start(book: &Book, budget: f64) -> Step<()> {
+/// The rules of this wallet: the careful version changes some.
+fn rules_of(w: &Row, body: &Row) -> Result<Row> {
+    let mut rules = object(get(body, "rules")?)?.clone();
+    if truthy(w.get("careful")) {
+        let careful = object(get(&rules, "careful")?)?.clone();
+        rules.extend(careful);
+    }
+    Ok(rules)
+}
+
+/// Whether it lost too much today, or since its best close, to buy more.
+fn paused(w: &Row, rules: &Rules) -> Result<bool> {
+    let (budget, now) = (f(w, "budget")?, worth(w, "mark")?);
+    let days = get(w, "days")?.as_array().into_iter().flatten();
+    let closes: Vec<f64> = std::iter::once(budget).chain(days.filter_map(|d| d[1].as_f64())).collect();
+    let (last, best) = (closes[closes.len() - 1], closes.iter().copied().fold(f64::MIN, f64::max));
+    Ok(now < last * (1.0 - rules.f("day_loss")?) || now < best * (1.0 - rules.f("drawdown")?))
+}
+
+pub fn start(book: &Book, budget: f64, careful: bool) -> Step<()> {
     let most = book.start()?.f();
     if !(100_000.0..=most).contains(&budget) {
         return refuse(format!("The wallet needs between Rs 1,00,000 and Rs {most:.0}"));
@@ -249,10 +308,10 @@ pub fn start(book: &Book, budget: f64) -> Step<()> {
         return refuse("The momentum portfolio is already running");
     }
     book.db.execute_batch(TABLE)?;
-    let fresh = json!({"budget": budget, "cash": budget, "started": book.now.iso(), "stopped": false, "planned": "", "month": "",
+    let fresh = json!({"careful": careful, "budget": budget, "cash": budget, "started": book.now.iso(), "stopped": false, "planned": "", "month": "",
                        "week": "", "as_of": null, "lots": {}, "sells": {}, "buys": [], "fills": [], "closed": [], "days": []});
     write(book, object(&fresh)?.clone())?;
-    Ok(book.event("MomentumStart", "", &json!({ "budget": budget }))?)
+    Ok(book.event("MomentumStart", "", &json!({"budget": budget, "careful": careful}))?)
 }
 
 pub fn stop(book: &Book) -> Step<()> {
@@ -290,6 +349,10 @@ pub fn plan(book: &Book, body: &Row) -> Step<bool> {
     let mut w = needed(book)?;
     if text(&w, "planned")? == today {
         return Ok(false);
+    }
+    let least = f(&rules_of(&w, body)?, "min_coverage")?;
+    if ranking.get("coverage").and_then(Value::as_f64).unwrap_or(1.0) < least {
+        return refuse("The daily prices of the last sessions are incomplete: refresh them first");
     }
     let (review, checked) = (text(&w, "month")? != &today[..7], text(&w, "week")? != week);
     let (keep, stop) = (rules.n("keep")? as u64, rules.f("stop")?);
@@ -381,13 +444,14 @@ pub fn plan(book: &Book, body: &Row) -> Step<bool> {
 
 /// Fills queued orders from the visible order books and marks the holdings. The answer is the number of fills.
 pub fn trade(book: &Book, body: &Row) -> Step<i64> {
-    let rules = Rules(object(get(body, "rules")?)?);
     let (quotes, books) = (object(get(body, "quotes")?)?, object(get(body, "books")?)?);
     let (today, moment) = (book.today(), book.now.unix());
     let mut w = needed(book)?;
     if !active(&controls(book.db)?) || !book.market_open() {
         return Ok(0);
     }
+    let rules = rules_of(&w, body)?;
+    let rules = Rules(&rules);
     let side = |symbol: &str, side: &str| levels(books.get(symbol).and_then(|b| b.get(side)));
     let mut filled = 0;
     for (symbol, lot) in part(&mut w, "lots")?.iter_mut() {
@@ -426,8 +490,17 @@ pub fn trade(book: &Book, body: &Row) -> Step<i64> {
         filled += 1;
         book.event("MomentumFill", &symbol, &json!({"side": "SELL", "price": price, "qty": sold, "why": why}))?;
     }
+    let bought_today = |w: &Row| -> Result<usize> {
+        let fills = get(w, "fills")?.as_array().into_iter().flatten();
+        let today = |f: &&Value| f[1] == "BUY" && f[0].as_f64().is_some_and(|t| ist(t).0 == book.now.day());
+        Ok(fills.filter(today).count())
+    };
     for order in list(&mut w, "buys")?.clone() {
-        let (cash, place) = (f(&w, "cash")?, worth(&w, "mark")? * rules.f("invest")? / rules.f("holdings")?);
+        if paused(&w, &rules)? || bought_today(&w)? >= rules.n("buys_a_day")? {
+            break;
+        }
+        let place = worth(&w, "mark")? * rules.f("invest")? / rules.f("holdings")? * rules.f("size")?;
+        let cash = f(&w, "cash")?;
         if truthy(w.get("sells")) && cash < place {
             break; // the sales pay for the purchases
         }
@@ -436,6 +509,11 @@ pub fn trade(book: &Book, body: &Row) -> Step<i64> {
         let asks = side(symbol, "asks")?;
         let Some(&(best, _)) = asks.first() else { continue };
         if !usual(best / f(wish, "close")?) {
+            continue;
+        }
+        let most = rules.f("max_spread")?;
+        let wide = |bid: f64| (best - bid) / ((best + bid) / 2.0) > most;
+        if most < 1.0 && side(symbol, "bids")?.first().is_none_or(|(bid, _)| wide(*bid)) {
             continue;
         }
         let wanted = (cash.min(place) / best).floor() as i64;

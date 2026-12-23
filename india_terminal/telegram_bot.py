@@ -38,7 +38,7 @@ PICKS_AT = (9, 0)           # IST, session days
 HEARTBEAT_STALE = 300       # seconds without a fleet heartbeat while running in session
 TRADE_KINDS = ("Fill", "PositionClosed")
 SAFETY_KINDS = {"HALT": "🛑 HALT engaged", "RELEASE": "✅ Halt released", "START": "▶️ Paper fleet started",
-                "STOP": "⏹ Paper fleet stopped", "SystemAlert": "⚠️ System alert", "EntryPaused": "⏸ Entry skipped (paused)"}
+                "STOP": "⏹ Paper fleet stopped", "SystemAlert": "⚠️ System alert", "Recovered": "🕒 Closed late, at the price of its square-off", "EntryPaused": "⏸ Entry skipped (paused)"}
 
 
 def esc(v):

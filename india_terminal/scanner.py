@@ -31,7 +31,7 @@ def flow(bars):
 
 def last_close_date(now):
     day = now.astimezone(IST)
-    if day.strftime("%H:%M") < "15:35":
+    if day.strftime("%H:%M") < "15:45":
         day -= timedelta(days=1)
     for _ in range(15):
         if session(day)["open"]:

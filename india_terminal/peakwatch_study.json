@@ -1,0 +1,68 @@
+{
+ "from": "2025-12-19",
+ "to": "2026-12-08",
+ "stocks": 292,
+ "n": 2008,
+ "held_share": 0.583,
+ "groups": {
+  "fast/afternoon": {
+   "n": 39,
+   "held_share": 0.692
+  },
+  "fast/morning": {
+   "n": 445,
+   "held_share": 0.672
+  },
+  "slow/afternoon": {
+   "n": 130,
+   "held_share": 0.454
+  },
+  "slow/midday": {
+   "n": 467,
+   "held_share": 0.484
+  },
+  "slow/morning": {
+   "n": 82,
+   "held_share": 0.512
+  },
+  "steady/afternoon": {
+   "n": 89,
+   "held_share": 0.685
+  },
+  "steady/midday": {
+   "n": 145,
+   "held_share": 0.621
+  },
+  "steady/morning": {
+   "n": 583,
+   "held_share": 0.588
+  }
+ },
+ "confirmed": {
+  "n": 670,
+  "held_share": 0.793,
+  "groups": {
+   "fast/morning": {
+    "n": 303,
+    "held_share": 0.782
+   },
+   "slow/midday": {
+    "n": 48,
+    "held_share": 0.812
+   },
+   "steady/midday": {
+    "n": 30,
+    "held_share": 0.933
+   },
+   "steady/morning": {
+    "n": 255,
+    "held_share": 0.776
+   }
+  }
+ },
+ "dip": {
+  "n": 2008,
+  "avg_bp": 11.5,
+  "win_share": 0.493
+ }
+}

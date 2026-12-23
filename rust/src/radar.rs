@@ -13,9 +13,10 @@ const BAR: i64 = 900;
 const LOAD: i64 = 1750;
 const SLOTS: std::ops::RangeInclusive<i64> = 9 * 60 + 15..=15 * 60 + 15;
 const AFTER: [usize; 3] = [1, 2, 4];
+const LEAST: usize = 100;
 
-/// (time, open, close, volume)
-type Price = (i64, f64, f64, f64);
+/// (time, open, close, volume, high)
+type Price = (i64, f64, f64, f64, f64);
 
 struct Tier {
     name: &'static str,
@@ -41,6 +42,9 @@ struct Alert<'a> {
     unusual: f64,
     volume: f64,
     after: [Option<f64>; 3],
+    lift: f64,
+    reach: Option<f64>,
+    further: Value,
 }
 
 fn slot(t: i64) -> i64 {
@@ -56,7 +60,7 @@ fn points(from: f64, to: f64) -> f64 {
 fn alerts<'a>(symbol: &'a str, rows: &[Price], market: &HashMap<i64, f64>, rules: &Rules) -> Vec<Alert<'a>> {
     let mut before: HashMap<i64, Vec<(f64, f64)>> = HashMap::new();
     let mut found = Vec::new();
-    for (i, &(t, open, close, volume)) in rows.iter().enumerate() {
+    for (i, &(t, open, close, volume, high)) in rows.iter().enumerate() {
         let Some(whole) = market.get(&t) else { continue };
         let change = points(open, close) - whole;
         let earlier = before.entry(slot(t)).or_default();
@@ -75,12 +79,40 @@ fn alerts<'a>(symbol: &'a str, rows: &[Price], market: &HashMap<i64, f64>, rules
                     let moves = rows[i + 1..=i + k].iter().map(|r| market.get(&r.0).copied().unwrap_or(0.0));
                     Some(points(close, later.2) - py_sum(moves))
                 });
-                found.push(Alert { symbol, t, up, tier: tier.name, price: close, change, unusual, volume: times, after });
+                let highest = || rows[i + 1..=i + AFTER[2]].iter().map(|r| r.4).fold(f64::MIN, f64::max);
+                let (lift, reach) = (high / open - 1.0, after[2].map(|_| highest() / close - 1.0));
+                let (tier, price, further) = (tier.name, close, Value::Null);
+                found.push(Alert { symbol, t, up, tier, price, change, unusual, volume: times, after, lift, reach, further });
             }
         }
         earlier.push((change, volume));
     }
     found
+}
+
+/// How far the price may still go within the hour after today's big buying alerts, from the reach of earlier ones measured against
+/// their own rise.
+fn estimate(found: &mut [&mut Alert], today: i64) {
+    let mut seen = BTreeSet::new();
+    let first = found.iter().filter(|a| a.up && a.tier == "big" && seen.insert((a.symbol, day_of(a.t))));
+    let earlier = first.filter(|a| day_of(a.t) < today && a.lift > 0.0);
+    let mut ratios: Vec<f64> = earlier.filter_map(|a| Some(a.reach? / a.lift)).collect();
+    ratios.sort_by(f64::total_cmp);
+    let share = |least: f64| ratios.iter().filter(|r| **r >= least).count() as f64 / ratios.len() as f64;
+    let point = |p: f64| {
+        let at = p * (ratios.len() - 1) as f64;
+        let low = at as usize;
+        ratios[low] + (at - low as f64) * (ratios[(low + 1).min(ratios.len() - 1)] - ratios[low])
+    };
+    let mut again = BTreeSet::new();
+    for a in found.iter_mut().filter(|a| a.up && a.tier == "big" && day_of(a.t) == today) {
+        if ratios.len() >= LEAST && a.lift > 0.0 && slot(a.t) <= 14 * 60 + 15 {
+            a.further = json!({"count": ratios.len(), "low": a.lift * point(0.25), "middle": a.lift * point(0.5),
+                               "high": a.lift * point(0.75), "top": a.lift * point(0.9), "one": share(0.01 / a.lift),
+                               "two": share(0.02 / a.lift), "again": again.contains(a.symbol)});
+        }
+        again.insert(a.symbol);
+    }
 }
 
 fn outcome(past: &[&Alert], up: bool, tier: &str) -> Value {
@@ -106,10 +138,13 @@ fn prices(request: &Request, live: &Row, members: &[&str]) -> Result<Vec<Vec<Pri
     parallel(members, open, |archive, symbol| {
         let bars = archive.candles(symbol, "15m", &actions_for(&actions, symbol)?, LOAD)?;
         let kept = bars.iter().filter(|b| SLOTS.contains(&slot(b.t)) && b.v > 0.0);
-        let mut rows: Vec<Price> = kept.map(|b| (b.t, b.o, b.c, b.v)).collect();
+        let mut rows: Vec<Price> = kept.map(|b| (b.t, b.o, b.c, b.v, b.h)).collect();
         let archived = rows.len();
         for bar in live.get(*symbol).filter(|_| archived > 0).and_then(Value::as_array).into_iter().flatten() {
-            let read = || Some((bar[0].as_i64()?, bar[1].as_f64()?, bar[2].as_f64()?, bar[3].as_f64()?));
+            let read = || {
+                let (open, close) = (bar[1].as_f64()?, bar[2].as_f64()?);
+                Some((bar[0].as_i64()?, open, close, bar[3].as_f64()?, bar[4].as_f64().unwrap_or(open.max(close))))
+            };
             let bar = read().ok_or_else(|| Error("Unreadable live bar".into()))?;
             if rows[..archived].binary_search_by_key(&bar.0, |r| r.0).is_err() {
                 rows.push(bar);
@@ -144,16 +179,19 @@ pub fn scan(request: &Request) -> Result<Value> {
     let bars = prices(request, object(&request.body["live"])?, &members)?;
 
     let mut moves: HashMap<i64, Vec<f64>> = HashMap::new();
-    for &(t, open, close, _) in bars.iter().flatten() {
+    for &(t, open, close, ..) in bars.iter().flatten() {
         moves.entry(t).or_default().push(points(open, close));
     }
     let least = f("min_stocks")? as usize;
     let market: HashMap<i64, f64> = moves.iter().filter(|(_, m)| m.len() >= least).map(|(t, m)| (*t, median(m))).collect();
     let stocks: Vec<(&str, Vec<Price>)> = members.into_iter().zip(bars).filter(|(_, rows)| !rows.is_empty()).collect();
-    let found = parallel(&stocks, || Ok(()), |(), (symbol, rows)| Ok(alerts(symbol, rows, &market, &rules)))?;
+    let mut found = parallel(&stocks, || Ok(()), |(), (symbol, rows)| Ok(alerts(symbol, rows, &market, &rules)))?;
 
     let newest = market.keys().max().copied();
     let today = newest.map(day_of);
+    if let Some(today) = today {
+        estimate(&mut found.iter_mut().flatten().collect::<Vec<_>>(), today);
+    }
     let (mut shown, mut past): (Vec<&Alert>, Vec<&Alert>) = (Vec::new(), Vec::new());
     for alert in found.iter().flatten() {
         if Some(day_of(alert.t)) == today { shown.push(alert) } else { past.push(alert) }
@@ -163,7 +201,8 @@ pub fn scan(request: &Request) -> Result<Value> {
         .iter()
         .map(|a| {
             json!({"symbol": a.symbol, "t": a.t, "day": iso(day_of(a.t)), "side": if a.up { "buying" } else { "selling" },
-                   "tier": a.tier, "price": a.price, "move": a.change, "unusual": a.unusual, "volume": a.volume, "after": a.after})
+                   "tier": a.tier, "price": a.price, "move": a.change, "unusual": a.unusual, "volume": a.volume, "after": a.after,
+                   "lift": a.lift, "reach": a.reach, "further": a.further})
         })
         .collect();
     let days: BTreeSet<i64> = past.iter().map(|a| day_of(a.t)).collect();

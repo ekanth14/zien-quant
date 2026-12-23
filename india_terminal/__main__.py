@@ -19,12 +19,13 @@ import threading
 import time
 from urllib.parse import parse_qs,urlsplit
 from .passwords import hash_password, verify_password
-from . import paperbots, portfolio_replay, service
+from . import keep_awake, paperbots, portfolio_replay, service
+from .access import HOUR, Access, lasts_until
 from .ledger import Ledger
 from .market import CHART_ONLY, CONFIG, INTERVALS, IST, ROOT, next_session_event, session
 
 # ZILLERS India pages (same layout and theme as ZILLERS crypto); each page is its own HTML file.
-PAGES = {"/":"desk.html","/live":"live.html","/markets":"markets.html","/scanner":"scanner.html","/lab":"lab.html",
+PAGES = {"/":"desk.html","/practice":"practice.html","/live":"live.html","/markets":"markets.html","/scanner":"scanner.html","/lab":"lab.html",
          "/bots":"bots.html","/system":"system.html","/pnl":"pnl.html","/flow":"flow.html",
          "/quant":"quant.html","/sectors":"sectors.html","/swing":"swing.html"}
 STATIC_TYPES = {".css":"text/css",".js":"text/javascript",".png":"image/png",".txt":"text/plain",".svg":"image/svg+xml"}
@@ -53,8 +54,8 @@ def setup():
 def reset_admin(ledger=None, ask=input, secret=getpass):
     """Forgotten password: replace the administrator password from this computer's terminal only (no web route).
     Requires typing RESET, then a new password twice. The old hash is overwritten in place, so the terminal never
-    has a window without an administrator. Sign-ins already open in a running terminal stay valid until they expire
-    (at most an hour) or the terminal is restarted."""
+    has a window without an administrator. Sign-ins kept for the day end now; others in a running terminal stay valid
+    until they expire (at most an hour) or the terminal is restarted."""
     ledger = ledger or Ledger()
     with ledger.tx() as db:
         if not db.execute("SELECT id FROM admins WHERE id=1").fetchone():
@@ -68,9 +69,14 @@ def reset_admin(ledger=None, ask=input, secret=getpass):
     with ledger.tx() as db:
         db.execute("UPDATE admins SET hash=? WHERE id=1",(hash_password(password),))
         ledger.event(db,datetime.now(IST),"AdminPasswordReset","",{"via":"local command"})
+    access().forget()
     with MUTEX:
         ATTEMPTS.clear()
     print("Administrator password replaced. Restart the terminal to end sign-ins that are already open.")
+
+
+def access():
+    return Access(service.RUNTIME/"access.db")
 
 
 UNIVERSE_WORKER = None
@@ -112,6 +118,9 @@ def universe_scheduler(every=900):
                         except (OSError,ValueError):
                             pass  # Preserve the last validated schedule if publication is pending.
                     checked = now.date()
+                from . import deals, margins
+                deals.refresh(now)
+                margins.refresh()
                 last = service.scanner.last_close_date(now)
                 built = service.read("universe.json",{}).get("as_of")
                 if last and now.hour>=18 and (not built or built<last.isoformat()):
@@ -188,8 +197,35 @@ class Handler(BaseHTTPRequestHandler):
 
     def signed(self):
         token = self.cookie("india_session")
+        if not token:
+            return False
         with MUTEX:
-            return bool(token and SESSIONS.get(token,0)>time.monotonic())
+            if SESSIONS.get(token,0)>time.monotonic():
+                return True
+        left = access().kept(token)          # a sign-in kept for the day; looked up every hour, so a new password ends it
+        if left:
+            with MUTEX:
+                SESSIONS[token] = time.monotonic()+min(left,HOUR)
+        return left>0
+
+    def viewer(self):
+        """The name on this browser's viewing link, or None."""
+        token = self.cookie("india_viewer")
+        return access().viewer(token) if token else None
+
+    def may_see(self):
+        """The administrator and invited viewers may read the paper account. Only the administrator may change anything."""
+        return self.signed() or self.viewer() is not None
+
+    def open_link(self,token):
+        if self.viewer() is None:
+            found = access().accept(token) if re.fullmatch(r"[A-Za-z0-9_-]{43}",token) else None
+            if not found:
+                page = ("<!doctype html><meta charset=utf-8><title>ZILLERS India</title><p>This link has ended, was removed, or is already open "
+                        "in as many browsers as it allows. Ask the administrator for a new one.</p>")
+                return self.send(403,page.encode(),"text/html; charset=utf-8")
+            return self.send(303,b"",cookie=f"india_viewer={found[0]}; {self.cookie_flags()}; Max-Age={found[1]}",location="/live")
+        return self.send(303,b"",location="/live")
 
     @staticmethod
     def password_locked():
@@ -218,6 +254,8 @@ class Handler(BaseHTTPRequestHandler):
         path = url.path.rstrip("/") or "/"
         if path in PAGES:
             return self.send(200,(ASSETS/PAGES[path]).read_bytes(),"text/html; charset=utf-8")
+        if path.startswith("/invite/"):
+            return self.open_link(path[len("/invite/"):])
         if not path.startswith("/api/"):
             target = (ASSETS/path.lstrip("/")).resolve()
             # Only real files inside static/, with a known type: no traversal, no directory listing.
@@ -238,7 +276,8 @@ class Handler(BaseHTTPRequestHandler):
                 ctrl = ledger.controls()
                 now = datetime.now(IST)
                 response = {"mode":ctrl["mode"],"running":bool(ctrl["running"]),"halted":bool(ctrl["halted"]),
-                            "reason":ctrl["reason"],"session":session(now),"next_event":next_session_event(now),"authenticated":self.signed()}
+                            "reason":ctrl["reason"],"beat":service.read("fleet.json",{}).get("stamp"),"session":session(now),"next_event":next_session_event(now),"authenticated":self.signed()}
+                response["viewer"] = None if response["authenticated"] else self.viewer()
             elif path=="/api/desk":
                 response = {**service.desk(symbol,interval),"fleet":service.read("fleet.json",{})}
             elif path=="/api/daily-history":
@@ -275,7 +314,8 @@ class Handler(BaseHTTPRequestHandler):
                     startup = {**startup,"running":False,"verdict":"Worker interrupted. Run checks again."}
                 response = {"startup":startup,"fleet":service.read("fleet.json",{}),"calendar":CONFIG["calendar"],
                             "sources":CONFIG["sources"],"live":"Locked","model_mode":"Shadow unless worker enforcement is enabled",
-                            "device":{"system":platform.system(),"python":platform.python_version(),"cpus":os.cpu_count()},
+                            "device":{"system":platform.system(),"python":platform.python_version(),"cpus":os.cpu_count(),
+                                      "awake":keep_awake.STATE["awake"],"keeps_awake":bool(CONFIG.get("keep_awake",True))},
                             "risk":CONFIG["risk"],"last_quote":max((q["stamp"] for q in service.read("quotes.json",{}).values()),default=None)}
             elif path=="/api/live/controls":
                 ctrl = ledger.controls()
@@ -313,9 +353,18 @@ class Handler(BaseHTTPRequestHandler):
             elif path=="/api/flow/river":
                 from . import orderflow
                 response = orderflow.stock_river(symbol,interval,int(args.get("limit","300")))
+            elif path=="/api/practice":
+                from . import practice
+                response = practice.overview()
+            elif path=="/api/practice/replay":
+                from . import practice
+                response = practice.replay(args["day"],args["until"],args.get("symbols","").upper().split(","))
             elif path=="/api/flow/radar":
                 from . import radar
                 response = radar.view()
+            elif path=="/api/flow/deals":
+                from . import deals
+                response = deals.view()
             elif path=="/api/flow/market":
                 from . import orderflow
                 if args.get("by","sector") not in ("sector","stock"):
@@ -351,8 +400,9 @@ class Handler(BaseHTTPRequestHandler):
             elif path=="/api/candles":
                 response = service.candles(symbol,interval,int(args.get("limit","600")))
             elif path=="/api/live":
-                positions = ledger.positions() if self.signed() else []
-                response = {**service.live(positions),"signed_in":self.signed(),"session":session(datetime.now(IST))}
+                seen = self.may_see()
+                positions = ledger.positions() if seen else []
+                response = {**service.live(positions),"signed_in":seen,"session":session(datetime.now(IST))}
             elif path=="/api/universe":
                 doc = service.read("universe.json",{})
                 limit = min(2000,max(0,int(args.get("limit","100"))))
@@ -364,20 +414,49 @@ class Handler(BaseHTTPRequestHandler):
             elif path=="/api/providers":
                 from . import providers
                 response = {"choice":providers.choice(),"choices":[{"key":k,"label":providers.LABELS.get(k,"Automatic")} for k in providers.CHOICES],
+                            "backup":providers.backup_choice(),
+                            "backups":[{"key":k,"label":providers.LABELS.get(k,"No backup")} for k in providers.BACKUPS],
                             "status":service.read("provider_status.json",{})}
             elif path.startswith("/api/quant/"):
                 from . import quant_api                  # money flow, research-note strategies, formula tools
-                response = quant_api.get(path[len("/api/quant/"):],args,ledger if self.signed() else None)
+                response = quant_api.get(path[len("/api/quant/"):],args,ledger if self.may_see() else None)
             elif path.split("/")[2] in ("sectors","swing","structure","note"):
                 from . import ported_api                 # features ported from market-lab (docs/MARKET_LAB_PORT.md)
                 response = ported_api.get(path[len("/api/"):],args,symbol,interval)
             elif path=="/api/momentum":
-                if not self.signed():
+                if not self.may_see():
                     return self.send(401,{"error":"Sign in to view your paper account"})
                 from . import momentum
                 response = momentum.view(ledger)
-            elif path in ("/api/pnl","/api/bots"):
+            elif path=="/api/intraday":
+                if not self.may_see():
+                    return self.send(401,{"error":"Sign in to view your paper account"})
+                from . import intraday
+                response = intraday.view(ledger)
+            elif path=="/api/bigplayer":
+                if not self.may_see():
+                    return self.send(401,{"error":"Sign in to view your paper account"})
+                from . import bigplayer
+                response = bigplayer.view(ledger)
+            elif path=="/api/experiments":
+                from . import experiments
+                response = experiments.view()
+            elif path=="/api/access":
                 if not self.signed():
+                    return self.send(401,{"error":"Administrator sign-in required"})
+                response = {"links":access().links()}
+            elif path in ("/api/pnl/review","/api/pnl/signals"):
+                if not self.may_see():
+                    return self.send(401,{"error":"Sign in to view your paper account"})
+                from . import review
+                if path=="/api/pnl/review":
+                    response = review.review(ledger,args)
+                else:
+                    rows = [{**{k:v for k,v in s.items() if k!="plan"},**{k:(s.get("plan") or {}).get(k) for k in ("entry","stop","target")}}
+                            for s in review.signals(ledger)]
+                    response = {"rows":rows,"refused":review.refused(ledger,datetime.now(IST))}
+            elif path in ("/api/pnl","/api/bots"):
+                if not self.may_see():
                     return self.send(401,{"error":"Sign in to view your paper account"})
                 response = ledger.report() if path=="/api/pnl" else {"rows":paperbots.snapshot(ledger)}
             else:
@@ -412,14 +491,32 @@ class Handler(BaseHTTPRequestHandler):
                 with MUTEX:
                     for k in [k for k,v in SESSIONS.items() if v<=time.monotonic()]:
                         del SESSIONS[k]
-                    SESSIONS[token] = time.monotonic()+3600
-                return self.send(200,{"ok":True},cookie=f"india_session={token}; {self.cookie_flags()}; Max-Age=3600")
+                    today = body.get("today") is True
+                    ends = lasts_until(now,today)
+                    left = round(ends-now.timestamp())
+                    SESSIONS[token] = time.monotonic()+min(left,HOUR)
+                if today:
+                    access().keep(token,ends)
+                return self.send(200,{"ok":True},cookie=f"india_session={token}; {self.cookie_flags()}; Max-Age={left}")
             if not self.signed():
+                if path=="/api/logout" and self.viewer():
+                    access().leave(self.cookie("india_viewer"))
+                    return self.send(200,{"ok":True},cookie=f"india_viewer=; {self.cookie_flags()}; Max-Age=0")
                 return self.send(401,{"error":"Administrator sign-in required"})
             if path=="/api/logout":
+                token = self.cookie("india_session")
                 with MUTEX:
-                    SESSIONS.pop(self.cookie("india_session") or "",None)
+                    SESSIONS.pop(token,None)
+                access().forget(token)
                 return self.send(200,{"ok":True},cookie=f"india_session=; {self.cookie_flags()}; Max-Age=0")
+            if path=="/api/access":
+                if body.get("action")=="invite":
+                    link = access().invite(body.get("name"),body.get("days",30),body.get("browsers",2))
+                    return self.send(200,{"ok":True,"link":"/invite/"+link})
+                if body.get("action")!="remove":
+                    raise ValueError("Unknown action")
+                access().remove(body.get("id"))
+                return self.send(200,{"ok":True})
             if path=="/api/control":
                 action = body.get("action")
                 if action=="release" and not self.password_ok(body.get("password")):
@@ -447,11 +544,14 @@ class Handler(BaseHTTPRequestHandler):
                     product = body.get("product","CNC")
                     if sym not in listed:
                         raise ValueError(f"{sym or 'symbol'} is not a listed NSE EQ stock")
-                    if not (1000<=inr<=1e7 and .005<=stop<=.2 and .002<=target<=1 and product in ("CNC","MIS")):
-                        raise ValueError("Amount Rs 1,000 - 1 crore, stop 0.5-20 %, target 0.2-100 %, product CNC or MIS")
+                    if not (1000<=inr<=1e7 and .005<=stop<=.2 and .002<=target<=1 and product in ("CNC","MIS","LONG","SHORT")):
+                        raise ValueError("Amount Rs 1,000 - 1 crore, stop 0.5-20 %, target 0.2-100 %, product CNC, MIS or the intraday book")
                     if ctrl["halted"] or not ctrl["running"]:
                         return self.send(409,{"error":"Start the paper fleet first (and release any halt): it places the order"})
                     from .commands import CommandQueue
+                    if product in ("LONG","SHORT"):
+                        cid = CommandQueue().submit("INTRADAY",{"symbol":sym,"side":product,"inr":inr,"stop_pct":stop,"target_pct":target},"admin")
+                        return self.send(202,{"ok":True,"command_id":cid})
                     cid = CommandQueue().submit("MANUAL_BUY",{"symbol":sym,"inr":inr,"stop_pct":stop,"target_pct":target,"product":product},"admin")
                     return self.send(202,{"ok":True,"command_id":cid})
                 if path=="/api/live/position":
@@ -517,14 +617,38 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(202,{"ok":True,"note":"Universe refresh started (NSE reports, then bar backfill)"})
             elif path=="/api/providers":
                 from . import providers
-                doc = providers.set_choice(body.get("choice",""),"admin")
+                doc = providers.set_choice(body.get("choice",""),"admin",body.get("backup"))
                 return self.send(200,{"ok":True,**doc,"note":"Used from the next check, sync or fleet start"})
             elif path=="/api/momentum":
                 from . import momentum
                 if body.get("action")=="start":
-                    momentum.start(ledger,float(body["budget"]),now)
+                    momentum.start(ledger,float(body["budget"]),now,body.get("careful") is True)
                 elif body.get("action")=="stop":
                     momentum.stop(ledger,now)
+                else:
+                    raise ValueError("Unknown action")
+            elif path=="/api/intraday":
+                from . import intraday
+                action = body.get("action")
+                if action=="start":
+                    intraday.start(ledger,float(body["budget"]),body.get("shorts") is True,now)
+                elif action=="close":
+                    intraday.close(ledger,str(body.get("symbol","")),now)
+                elif action in ("shorts","guard","resume","stop"):
+                    intraday.switch(ledger,action,body.get("on") is True,now)
+                else:
+                    raise ValueError("Unknown action")
+            elif path=="/api/experiments":
+                from . import experiments
+                experiments.switch(body.get("name"),body.get("on"))
+                with ledger.tx() as db:
+                    ledger.event(db,now,"Experiment",detail={"name":body["name"],"on":body["on"]})
+            elif path=="/api/bigplayer":
+                from . import bigplayer
+                if body.get("action")=="start":
+                    bigplayer.start(ledger,float(body["budget"]),now)
+                elif body.get("action")=="stop":
+                    bigplayer.stop(ledger,now)
                 else:
                     raise ValueError("Unknown action")
             elif path=="/api/bots":
@@ -641,6 +765,7 @@ def main():
         except OSError as exc:
             raise SystemExit(f"Port {args.port} is used by another program or not allowed. Close that program, or choose another "
                              f"port: python -m india_terminal --port {args.port+1}") from exc
+        keep_awake.start(lambda:ledger.controls()["running"])
         with server:
             print(f"India stock terminal http://127.0.0.1:{server.server_port}",flush=True)
             server.serve_forever()

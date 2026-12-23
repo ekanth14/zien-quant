@@ -102,7 +102,9 @@ pub struct Calendar {
     pub holidays: HashSet<i64>,
     special: HashMap<i64, Hours>,
     regular: Hours,
-    cas_from: i64,
+    /// Between these days the continuous market of closing-auction shares ended early. Since 7 December 2026 it ends at 15:30 for
+    /// all of them, and the auction follows until 15:40.
+    cas: std::ops::RangeInclusive<i64>,
     cas_close: i64,
     /// Last minute for opening an intraday position, and the minute from which it is closed.
     pub mis_cutoff: i64,
@@ -123,7 +125,7 @@ impl Calendar {
                 .map(|(d, h)| Ok((parse_day(d)?, Hours::parse(h)?)))
                 .collect::<Result<_>>()?,
             regular: Hours::parse(&cfg["regular"])?,
-            cas_from: parse_day(&text(&cfg["cas_from"])?)?,
+            cas: parse_day(&text(&cfg["cas_from"])?)?..=parse_day(&text(&cfg["cas_to"])?)?,
             cas_close: minutes(&cfg["cas_close"])?,
             mis_cutoff: minutes(&cfg["mis_cutoff"])?,
             mis_flat: minutes(&cfg["mis_flat"])?,
@@ -147,7 +149,7 @@ impl Calendar {
     pub fn session(&self, ts: f64) -> Session {
         let (day, secs) = ist(ts);
         let (trades, mut hours) = (self.trades(day), self.hours(day));
-        if day >= self.cas_from {
+        if self.cas.contains(&day) {
             hours.end = hours.end.min(self.cas_close); // the earlier continuous-market close
         }
         let minute = (secs / 60.0) as i64;
@@ -185,7 +187,7 @@ impl Calendar {
     /// The newest session whose daily bar is final.
     pub fn last_close_date(&self, now: f64) -> Option<i64> {
         let (today, secs) = ist(now);
-        let first = if secs < (15 * 60 + 35) as f64 * 60.0 { today - 1 } else { today };
+        let first = if secs < (15 * 60 + 45) as f64 * 60.0 { today - 1 } else { today };
         (0..15).map(|back| first - back).find(|day| self.session(at(*day, 0) as f64).trades)
     }
 
@@ -201,6 +203,7 @@ pub fn sample() -> Calendar {
     Calendar::parse(&serde_json::json!({
         "years": [2026], "holidays": ["2026-12-25"], "regular": ["09:00", "09:15", "15:30"],
         "special": {"2026-11-08": ["14:05", "14:20", "15:30"]}, "cas_close": "15:15", "cas_from": "2026-08-03",
+        "cas_to": "2026-12-06",
         "mis_cutoff": "14:45", "mis_flat": "15:00"
     }))
     .unwrap()
@@ -228,6 +231,7 @@ mod tests {
     fn sessions() {
         assert!(open("2026-12-01", 9, 15) && !open("2026-12-01", 9, 14));
         assert!(open("2026-12-01", 15, 14) && !open("2026-12-01", 15, 15)); // closing auction from August
+        assert!(open("2026-12-07", 15, 29) && !open("2026-12-07", 15, 30)); // the auction moved behind the close
         assert!(open("2026-07-31", 15, 29) && !open("2026-07-31", 15, 30));
         assert!(!open("2026-12-25", 11, 0) && !open("2026-12-05", 11, 0)); // holiday, Saturday
         assert!(open("2026-11-08", 14, 20) && !open("2026-11-08", 11, 0)); // Sunday special session
@@ -249,8 +253,8 @@ mod tests {
     fn last_close() {
         let cal = sample();
         let last = |day: &str, h: i64, m: i64| cal.last_close_date(at(parse_day(day).unwrap(), h * 60 + m) as f64).map(iso);
-        assert_eq!(last("2026-12-01", 15, 35).as_deref(), Some("2026-12-01"));
-        assert_eq!(last("2026-12-01", 15, 34).as_deref(), Some("2026-11-30"));
+        assert_eq!(last("2026-12-01", 15, 45).as_deref(), Some("2026-12-01"));
+        assert_eq!(last("2026-12-01", 15, 44).as_deref(), Some("2026-11-30"));
         assert_eq!(last("2026-12-27", 12, 0).as_deref(), Some("2026-12-24")); // weekend after a Friday holiday
         assert_eq!(last("2025-06-02", 12, 0), None);
     }

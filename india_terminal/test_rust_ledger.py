@@ -438,5 +438,32 @@ class FleetRules(unittest.TestCase):
         self.assertGreater(known, 3)
 
 
+class FirstDay(unittest.TestCase):
+    """The option to keep delivery shares on the day they were bought. It is off unless the configuration says otherwise."""
+    def test_a_stop_on_the_first_day_sells_on_the_next(self):
+        day = datetime(2026, 12, 2, 10, 0, tzinfo=IST)
+        proposal = {"symbol": "A", "entry": 100.0, "stop": 98.0, "target": 106.0, "product": "CNC", "tier": "TREND", "strategy": "x",
+                    "confidence": 1.0, "expires": (day + timedelta(days=9)).isoformat(), "features": {}, "bar_time": 1}
+        facts = {"fresh": True, "exclusions": [], "halted": False, "lower": 90, "upper": 110, "sector": "IT", "adv": 1e9, "multiplier": 1.0,
+                 "max_correlation": 0.}
+        for keep in (False, True):
+            results = []
+            for rust in ("0", "1"):
+                with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, patch.dict(os.environ, {"INDIA_RUST": rust}), \
+                        patch.dict(CONFIG, risk={**CONFIG["risk"], "hold_first_day": keep}):
+                    book = Ledger(Path(tmp) / "t.db")
+                    book.control("start", day)
+                    self.assertEqual(book.entry(proposal, {"verdict": "APPROVE", "conviction": 9}, facts, day), "APPROVED")
+                    held = []
+                    for later, price in ((timedelta(minutes=5), 97.0), (timedelta(minutes=6), 107.0), (timedelta(days=1), 101.0)):
+                        now = day + later
+                        book.quote("A", {"t": now.timestamp(), **dict.fromkeys("ohlc", price)}, now, lower=90, upper=110)
+                        held.append(len(book.positions()))
+                    trade = book.report()["trades"][0]
+                    results.append((held, trade["reason"], trade["exit"]))
+            self.assertEqual(*results)
+            self.assertEqual(results[0], ([1, 1, 0], "stop", 101.0) if keep else ([0, 0, 0], "gap_stop", 97.0))
+
+
 if __name__ == "__main__":
     unittest.main()

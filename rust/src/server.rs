@@ -116,6 +116,11 @@ impl Http {
     fn header(&self, name: &str) -> Option<&str> {
         self.headers.iter().find(|(key, _)| key.eq_ignore_ascii_case(name)).map(|(_, value)| value.as_str())
     }
+
+    fn cookies(&self) -> impl Iterator<Item = (&str, &str)> {
+        let sent = self.headers.iter().filter(|(key, _)| key.eq_ignore_ascii_case("Cookie"));
+        sent.flat_map(|(_, value)| value.split(';')).filter_map(|pair| pair.trim().split_once('='))
+    }
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -289,10 +294,22 @@ impl Shared {
             let body = std::fs::read(self.assets.join(page)).ok()?;
             return Some(Reply { mime: "text/html; charset=utf-8".into(), body, ..Reply::json(200, String::new()) });
         }
+        if path.starts_with("/invite/") {
+            return None;
+        }
         if !path.starts_with("/api/") {
             return Some(self.asset(path).unwrap_or_else(|| Reply::error(404, "Not found")));
         }
-        self.data(path, query, self.signed(http)).ok().flatten()
+        let signed = self.signed(http);
+        // Viewers, and sign-ins kept from before a restart, are known to Python only.
+        let known = |name| http.cookies().any(|(key, _)| key == name);
+        if !signed
+            && ["/api/status", "/api/pnl", "/api/bots"].contains(&path)
+            && (known("india_viewer") || known("india_session"))
+        {
+            return None;
+        }
+        self.data(path, query, signed).ok().flatten()
     }
 
     /// Only real files inside static/, with a known type.
@@ -315,11 +332,8 @@ impl Shared {
 
     fn signed(&self, http: &Http) -> bool {
         let live = lock(&self.live);
-        let cookies = http.headers.iter().filter(|(key, _)| key.eq_ignore_ascii_case("Cookie"));
-        cookies.flat_map(|(_, value)| value.split(';')).any(|pair| {
-            let token = pair.trim().strip_prefix("india_session=");
-            token.and_then(|t| live.sessions.get(t)).is_some_and(|end| *end > Instant::now())
-        })
+        http.cookies()
+            .any(|(key, token)| key == "india_session" && live.sessions.get(token).is_some_and(|end| *end > Instant::now()))
     }
 
     fn request(&self, more: Value) -> Request {
@@ -367,7 +381,8 @@ impl Shared {
                     let (c, request) = (self.controls()?, self.request(Value::Null));
                     let (now, calendar) = (request.now, &request.calendar);
                     json!({"mode": c["mode"], "running": flag(&c, "running"), "halted": flag(&c, "halted"), "reason": c["reason"],
-                           "session": calendar.describe(now), "next_event": calendar.next_event(now), "authenticated": signed})
+                           "beat": self.file("fleet.json")?.get("stamp"), "session": calendar.describe(now),
+                           "next_event": calendar.next_event(now), "authenticated": signed, "viewer": null})
                     .to_string()
                 }
                 "/api/live/controls" => {

@@ -14,6 +14,7 @@ use std::thread;
 use std::time::Duration;
 
 mod bars;
+mod bigplayer;
 mod brokers;
 mod budget;
 mod clock;
@@ -22,6 +23,7 @@ mod execution;
 mod fleet;
 mod gate;
 mod indicators;
+mod intraday;
 mod lab;
 mod ledger;
 mod limits;
@@ -30,6 +32,7 @@ mod momentum;
 mod money;
 mod net;
 mod orderbook;
+mod peakwatch;
 mod potential;
 mod python;
 mod radar;
@@ -49,7 +52,7 @@ mod validation;
 mod wallets;
 
 /// Raised with every change to a request or a response. `rustcore.py` refuses any other version.
-const VERSION: c_int = 6;
+const VERSION: c_int = 7;
 
 #[derive(Debug)]
 pub struct Error(String);
@@ -150,6 +153,7 @@ fn answer(text: &str) -> Result<String> {
         Some("potential") => potential::rank(&request),
         Some("momentum") => momentum::rank(&request),
         Some("radar") => radar::scan(&request),
+        Some("peaks") => peakwatch::cards(&request),
         Some("signals") => lab::signals(&request),
         Some("lab") => lab::run(&request),
         Some("swing") => swing::study(&request),
@@ -159,6 +163,7 @@ fn answer(text: &str) -> Result<String> {
         Some("server") => server::call(&request),
         Some("budget") => budget::call(&request),
         Some("fleet_signal") => fleet::signal(&request),
+        Some("intraday_orders") => intraday::orders(&request),
         Some("proposal") => fleet::proposal(&request),
         Some("correlation") => fleet::correlation(&request),
         other => Err(Error(format!("Unknown function {other:?}"))),

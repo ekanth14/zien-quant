@@ -46,7 +46,7 @@
     <div class="legend"><span><i style="background:var(--green)"></i>beating NIFTY</span><span><i style="background:var(--red)"></i>behind NIFTY</span>
       <span><i style="background:var(--amber)"></i>NIFTY 50's move</span><span>rank change against 5 sessions ago (the previous session for TODAY) · trail = weekly rank by 1-month move</span></div>
     <div class="chips2" id="climbers"></div>
-    <div class="smap" id="map"><p class="muted">Loading the sector map…</p></div>
+    <div class="smap" id="map"><p class="muted wait">Loading the sector map…</p></div>
     <details class="how"><summary>How the map is built</summary><p>Each board sector (the same sector map as Quant's money flow, from NSE index files) is an equal-weight index of its top-2,000 members: every session the mean of their daily returns, leaving out moves over 35% (bad prints or unadjusted splits). TODAY uses the worker's broker quotes where they are newer than a stock's last daily bar, else that bar. NIFTY 50 comes from its archived daily bars; when that archive ends a session early, the worker's last money-flow snapshot of the session stands in. Week, month and 3-month moves use closed daily bars only. Nothing on this page calls a data feed. Research only, not investment advice.</p></details>
   </section>
 

@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 import numpy as np
-from . import actions, data, decision, exchange, indicator_catalog, lab, models, paperbots, scanner, service, validation
+from . import actions, data, decision, exchange, indicator_catalog, lab, models, moneyflow, paperbots, scanner, service, validation
 from .consolidation import consolidate
 from .portfolio_replay import run as replay_portfolio
 from .research_execution import affordable_buy, market_fill, volume_reference
@@ -38,6 +38,7 @@ class IndiaTests(unittest.TestCase):
             self.assertEqual(session(clock(day,at))["status"],result)
         self.assertEqual(session(clock(at="15:20"),cas=False)["status"],"Open")
         self.assertEqual(session(clock(at="15:20"),cas=True)["status"],"Closed")
+        self.assertEqual([session(clock("2026-12-07",at))["status"] for at in ("15:15","15:29","15:30")],["Open","Open","Closed"])
         self.assertFalse(session(clock(at="14:45"))["mis_entry"])
         self.assertTrue(session(clock(at="15:00"))["square_off"])
 
@@ -324,6 +325,58 @@ class PaperTests(unittest.TestCase):
         nxt=clock("2026-11-27")
         paperbots.advance(self.book,key,101,nxt.timestamp(),nxt)
         self.assertEqual(paperbots.snapshot(self.book)[0]["fills"],1)
+
+    def test_a_small_price_move_during_the_debate_does_not_stop_a_trade(self):
+        for later,bought in ((100.,True),(100.08,True),(99.92,True),(100.2,False),(99.8,False)):
+            with self.subTest(price_after_the_debate=later):
+                report = self.replay([100.,later])
+                self.assertEqual(bool(report["positions"]),bought,report["vetoes"])
+                if not bought:
+                    self.assertEqual(report["vetoes"],{"MARKET_CONTROLS":1})
+                    continue
+                p = report["positions"][0]
+                self.assertEqual(p["entry"],later)         # bought at the new price, not the one that was debated
+                plan = self.replay([later,later])["positions"][0]
+                for k in ("stop","target"):                # and with the bracket that belongs to it
+                    self.assertAlmostEqual(p[k],plan[k],places=6)
+
+    def test_a_missing_sector_comes_from_the_nse_lists(self):
+        lists = {"ACME":"PSU Bank","OTHER":"Others"}
+        for own,listed,expected in (("General","ACME","Financials"),(None,"ACME","Financials"),("Energy","ACME","Energy"),
+                                    ("General","OTHER",None),("General","UNLISTED",None)):
+            with self.subTest(own=own,listed=listed),patch.object(moneyflow,"sector_map",return_value=lists):
+                self.assertEqual(moneyflow.risk_sector(listed,own),expected)
+        for name in set(moneyflow.INDUSTRY.values())|{"Bank","PSU Bank","Defence","Insurance","Cap mkts","New-age"}:
+            self.assertEqual(name in moneyflow.RISK_SECTOR,name!="Others",name)
+        with patch.object(moneyflow,"sector_map",return_value=lists):
+            self.assertEqual(self.replay([100.,100.],sector="General")["positions"][0]["sector"],"Financials")
+        with patch.object(moneyflow,"sector_map",return_value={}):
+            self.assertEqual(self.replay([100.,100.],sector="General")["vetoes"],{"SECTOR_CAP":1})
+
+    def replay(self,asks,sector="Energy"):
+        """One poll of a new paper fleet; `asks` are the best selling prices before and after the debate."""
+        bars = history(80)
+        for i,b in enumerate(bars):
+            px = 90+i*.1
+            b.update(c=px,h=px+.15,l=px-.2,o=px-.1,t=self.now.timestamp()-(80-i)*900)
+        asks,ticker,now = list(asks),"NSE:ACME-EQ",self.now
+        class Replay:
+            def quotes(inner,tickers): return {ticker:{"price":100.,"stamp":now.timestamp()}}
+            def depth(inner,symbol):
+                ask = asks.pop(0) if len(asks)>1 else asks[0]
+                return dict(ask=ask,bid=ask-.01,lower=90,upper=110,spread=.0001,depth=2e6,imbalance=.3)
+            def history(inner,*args): return bars
+            def halted(inner): return False
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            book = Ledger(Path(folder)/"ledger.db")
+            book.control("start",now,mode="PAPER")
+            f = Fleet(book,Replay(),judge=lambda _:self.debate,clock=lambda:now)
+            f.selected = [{"symbol":"ACME","sector":sector,"log_turnover":math.log(1e9),"tier":"SHORT_TERM","reasons":[]}]
+            snap = {"session_date":now.date().isoformat(),"market_halt":False,
+                    "symbols":{"ACME":{"surveillance":False,"circuit_locked":False}}}
+            with patch.object(service,"read",side_effect=lambda name,default:snap if name=="controls.json" else default):
+                asyncio.run(f.bus.send(Event("Poll","",{})))
+            return book.report()
 
     def test_fleet_replay(self):
         bars=history(80)

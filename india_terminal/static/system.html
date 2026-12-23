@@ -12,7 +12,7 @@
 <header class="strip" id="strip"></header>
 <main class="page">
   <section class="panel">
-    <div class="ph"><span><b>START ALL</b> <em id="verdict">checks every data feed, safety system and model, then launches the paper fleet</em></span>
+    <div class="ph"><span><b>START ALL</b> <em id="verdict" role="status">checks every data feed, safety system and model, then launches the paper fleet</em></span>
       <span class="tools"><select id="mode" aria-label="Mode"><option value="PAPER">PAPER</option><option value="OBSERVE">OBSERVE</option></select>
         <button class="btn" data-action="check">RUN CHECKS</button><button class="btn primary" data-action="start">START ALL</button>
         <button class="btn" data-action="stop">STOP FLEET</button><button class="btn danger" data-action="release">RELEASE HALT</button></span></div>
@@ -24,6 +24,14 @@
   <section class="panel half"><div class="ph"><span><b>FLEET HEALTH</b> <em>agents and heartbeat</em></span></div><div id="agents"></div></section>
   <section class="panel half"><div class="ph"><span><b>ACCOUNT PROTECTIONS</b> <em>risk limits (config/india.json)</em></span></div><div id="risk"></div></section>
   <section class="panel half"><div class="ph"><span><b>AI SYSTEMS</b> <em>local LLM debate · THX-02 / Laya veto</em></span></div><div id="ai"></div></section>
+  <section class="panel half"><div class="ph"><span><b>VIEWERS</b> <em>may look at the paper account, can't change anything</em></span></div>
+    <form class="tools" id="v-form" hidden><label class="muted">For <input name="who" maxlength="40" required style="text-transform:none"></label>
+      <label class="muted">Days <input name="days" type="number" min="1" max="365" value="30" required style="width:70px"></label>
+      <label class="muted">Browsers <input name="browsers" type="number" min="1" max="5" value="2" required style="width:60px"></label><button class="btn">MAKE LINK</button></form>
+    <div id="v-new" hidden><p class="note">Copy the link now, it is shown only once. It works in the browsers of this computer.</p>
+      <div class="tools"><input id="v-url" readonly aria-label="New viewing link" style="flex:1;width:auto;text-transform:none"><button class="btn sm" id="v-copy">COPY</button></div></div>
+    <div id="v-links"></div></section>
+  <section class="panel"><div class="ph"><span><b>EXPERIMENTS</b> <em>changes to the main paper account that nobody has shown to help</em></span></div><div id="experiments"></div></section>
   <section class="panel half"><div class="ph"><span><b>DEVICE &amp; CALENDAR</b></span></div><div id="device"></div></section>
 </main>
 <footer class="foot"><span class="foot-brand"><img src="/assets/z-emblem-large.png" alt="" width="18" height="14"> ZILLERS India · NSE research &amp; paper terminal</span><span>Paper money only · live orders locked · not investment advice</span></footer>

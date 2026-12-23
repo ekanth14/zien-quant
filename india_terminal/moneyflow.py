@@ -51,6 +51,15 @@ MASTER = {"Technology": "IT", "Financials": "NBFC", "Healthcare": "Pharma", "Ene
           "Infrastructure": "Infra", "Chemicals": "Chem", "FMCG": "FMCG", "Automobile": "Auto",
           "Metals & Mining": "Metal", "Capital Goods": "Cap goods", "Retail & Consumer": "Consumer",
           "Telecom": "Telecom", "Manufacturing": "Others", "General": "Others"}
+# The board's sectors in the stock master's coarser names, which the paper fleet's two-per-sector limit counts: a bank,
+# an insurer and a broker are all "Financials" there. "Others" is no sector, so it has no entry.
+RISK_SECTOR = {"IT": "Technology", "Pharma": "Healthcare", "Auto": "Automobile", "FMCG": "FMCG",
+               "Oil & gas": "Energy & Utilities", "Power": "Energy & Utilities", "Metal": "Metals & Mining",
+               "Cap goods": "Capital Goods", "Defence": "Capital Goods", "Cement": "Infrastructure",
+               "Infra": "Infrastructure", "Realty": "Realty", "Consumer": "Retail & Consumer",
+               "New-age": "Retail & Consumer", "Telecom": "Telecom", "Logistics": "Logistics", "Chem": "Chemicals",
+               "Textiles": "Textiles", "Media": "Media", "NBFC": "Financials", "Bank": "Financials",
+               "PSU Bank": "Financials", "Insurance": "Financials", "Cap mkts": "Financials"}
 # Financial and thematic splits NSE's Industry column lumps together (well-known listed names).
 INSURANCE = {"LICI", "SBILIFE", "HDFCLIFE", "ICICIPRULI", "ICICIGI", "GICRE", "NIACL", "STARHEALTH", "MFSL", "GODIGIT",
              "NIVABUPA"}
@@ -132,6 +141,11 @@ def sector_map() -> Dict[str, str]:
         return mapping
     master = {r["symbol"]: r.get("sector") for r in data.instruments()}
     return {s: classify(s, None, {}, m) for s, m in master.items()}
+
+
+def risk_sector(symbol: str, own: Optional[str]) -> Optional[str]:
+    """The sector the paper fleet's limit counts: the stock master's own, else NSE's lists; None when neither knows."""
+    return own if own not in (None, "", "General") else RISK_SECTOR.get(sector_map().get(symbol, ""))
 
 
 # ----------------------------------------------------------------------------------------------------- snapshots

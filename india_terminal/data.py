@@ -56,7 +56,7 @@ def closed_records(db, symbol, tf, now, limit):
         bar = dict(r)
         stamp = datetime.fromtimestamp(bar["t"], IST)
         if tf >= 1440:
-            end = stamp.replace(hour=15, minute=35, second=0, microsecond=0)
+            end = stamp.replace(hour=15, minute=45, second=0, microsecond=0)
         else:
             end = stamp + timedelta(minutes=tf)
         if end > now or not all(math.isfinite(bar[k]) for k in ("o","h","l","c","v")):
@@ -96,7 +96,7 @@ def candles(symbol, interval, runtime=RUNTIME, *, now=None, actions=(), limit=40
             weeks[day-timedelta(days=day.weekday())].append(bar)
         return [{"t":g[0]["t"], "o":g[0]["o"], "h":max(b["h"] for b in g), "l":min(b["l"] for b in g),
                  "c":g[-1]["c"], "v":sum(b["v"] for b in g), "source":g[-1]["source"],"closed":True}
-                for week,g in weeks.items() if now >= datetime.combine(week+timedelta(days=4), datetime.min.time(), IST).replace(hour=15,minute=35)]
+                for week,g in weeks.items() if now >= datetime.combine(week+timedelta(days=4), datetime.min.time(), IST).replace(hour=15,minute=45)]
     return valid
 
 

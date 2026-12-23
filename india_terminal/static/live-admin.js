@@ -11,12 +11,12 @@ panel.innerHTML = `<div class="ph"><span><b>ADMIN CONTROLS</b> <em>paper only ·
   <span class="tools"><button class="btn primary" id="btn-manual">+ MANUAL TRADE</button><button class="btn" id="btn-stocks">STOCKS</button>
   <button class="btn" id="btn-pause">PAUSE BOT ENTRIES</button><span class="chip" id="ctl-state">…</span></span></div>
   <div id="positions-ctl"></div>
-  <details class="how"><summary>What these controls do</summary><p><b>Manual trade</b> buys through the running paper fleet at the live ask, with your stop and target. It skips the AI debate, because you decided, but must pass every ledger limit: NSE session, exchange controls (surveillance, circuit band, spread, depth), open-position, sector and daily caps, cooldowns, and a target worth at least 3× the round-trip charges. Your amount can only make the order smaller than the risk caps allow. <b>Close</b> sells at the live bid. <b>Edit</b> moves the stop and target (stop &lt; last price &lt; target). <b>Pause</b> stops new bot entries while exits keep working. <b>Stocks</b> pins stocks the bot always watches, plus N scanner picks.</p></details>`;
+  <details class="how"><summary>What these controls do</summary><p><b>Manual trade</b> buys through the running paper fleet at the live ask, with your stop and target. It skips the AI debate, because you decided, but must pass every ledger limit: NSE session, exchange controls (surveillance, circuit band, spread, depth), open-position, sector and daily caps, cooldowns, and a target worth at least 3× the round-trip charges. Your amount can only make the order smaller than the risk caps allow. The two <b>Intraday book</b> choices use that book's own money and limits; close them on the Bots page. <b>Close</b> sells at the live bid. <b>Edit</b> moves the stop and target (stop &lt; last price &lt; target). <b>Pause</b> stops new bot entries while exits keep working. <b>Stocks</b> pins stocks the bot always watches, plus N scanner picks.</p></details>`;
 document.body.insertAdjacentHTML('beforeend', `
 <dialog id="dlg-manual"><form method="dialog" id="f-manual"><h3>Manual paper trade <em>long only</em></h3>
   <label>Stock <input id="mt-sym" list="mt-syms" required autocomplete="off" placeholder="e.g. RELIANCE"></label><datalist id="mt-syms"></datalist>
   <label>Amount (₹) <input id="mt-inr" type="number" min="1000" max="10000000" step="any" value="50000" required></label>
-  <label>Product <select id="mt-prod"><option value="CNC">CNC (delivery)</option><option value="MIS">MIS (intraday, flat by 15:15)</option></select></label>
+  <label>Product <select id="mt-prod"><option value="CNC">CNC (delivery)</option><option value="MIS">MIS (intraday, flat by 15:00)</option><option value="LONG">Intraday book: buy first</option><option value="SHORT">Intraday book: sell short first</option></select></label>
   <label>Stop-loss % <input id="mt-stop" type="number" min="0.5" max="20" step="0.1" value="2" required></label>
   <label>Take-profit % <input id="mt-target" type="number" min="0.2" max="100" step="0.1" value="4" required></label>
   <p class="err" id="mt-err"></p><div class="row"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Continue</button></div></form></dialog>
@@ -66,8 +66,9 @@ $('f-manual').addEventListener('submit', e => {
   const body = {symbol: $('mt-sym').value.trim().toUpperCase(), inr: +$('mt-inr').value, product: $('mt-prod').value,
                 stop_pct: +$('mt-stop').value, target_pct: +$('mt-target').value};
   $('dlg-manual').close();
-  confirmWith(`Paper BUY up to ${money(body.inr)} of ${body.symbol} (${body.product}), stop −${body.stop_pct}%, target +${body.target_pct}%`, async pw => {
-    const r = await api('live/manual', {...body, password: pw}); track(r.command_id, `Buy ${body.symbol}`);
+  const short = body.product === 'SHORT', where = body.product.length > 3 ? 'intraday book' : body.product;
+  confirmWith(`Paper ${short ? 'SHORT SALE' : 'BUY'} of up to ${money(body.inr)} of ${body.symbol} (${where}), stop ${short ? '+' : '−'}${body.stop_pct}%, target ${short ? '−' : '+'}${body.target_pct}%`, async pw => {
+    const r = await api('live/manual', {...body, password: pw}); track(r.command_id, `${short ? 'Short' : 'Buy'} ${body.symbol}`);
   });
 });
 $('btn-stocks').addEventListener('click', () => {

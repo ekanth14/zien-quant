@@ -64,8 +64,9 @@ def session(now, cas=None, config=None):
         status = "Calendar unavailable"
     elif times or (now.weekday() < 5 and day not in cfg["holidays"]):
         pre, start, end = times or cfg["regular"]
-        # With unknown CAS membership use the earlier continuous-market cutoff.
-        if cas is not False and day >= cfg["cas_from"]:
+        # Until 4 December 2026 shares with a closing auction stopped at 15:15; without knowing which, the earlier time counts.
+        # Since 7 December every share trades until 15:30, and the auction follows until 15:40.
+        if cas is not False and cfg["cas_from"] <= day <= cfg["cas_to"]:
             end = min(end, cfg["cas_close"])
         minute = now.strftime("%H:%M")
         if pre <= minute < start:

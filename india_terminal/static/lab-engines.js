@@ -18,7 +18,7 @@ panel.innerHTML = `<div class="ph"><span><b>OPEN-SOURCE ENGINES</b> <em>VectorBT
   <input id="eng-symbol" list="symbols" value="RELIANCE" spellcheck="false" aria-label="NSE stock" style="width:120px">
   <button id="eng-run" class="btn primary">RUN ENGINE</button></span></div>
   <div class="tools" id="eng-params" style="flex-wrap:wrap;gap:8px;margin:6px 0"></div>
-  <div class="tiles" id="eng-top"><span class="muted">loading…</span></div>
+  <div class="tiles" id="eng-top"><span class="muted wait">loading…</span></div>
   <p class="note" id="eng-note"></p>
   <div id="eng-body"></div>
   <details class="how"><summary>How these engines are used</summary><p>Each library runs in its own Python environment (their numpy, pandas and TensorFlow versions conflict with each other and with ZILLERS), as a separate process that gets only the archived NSE bars and the NSE delivery charge rate, never broker or bot keys. <b>VectorBT</b> tests every fast/slow EMA pair at once, picks the best on the first 70% of bars and scores it on the last 30%. <b>NautilusTrader</b> replays the bars through its event-driven engine with its own order fills and accounting. <b>TensorTrade + Stable-Baselines3</b> trains a PPO agent on the first 70% and trades the last 30% unseen. <b>HftBacktest</b> runs the Avellaneda-Stoikov market maker (the KalshiMarketMaker model) with queue and latency simulation, which needs Level-2 tick files in work/hft-data/&lt;SYMBOL&gt;/. All decisions are made on a closed bar and filled on the next. Paper research only: past results do not predict future returns.</p></details>`;

@@ -13,7 +13,7 @@ import math
 from statistics import median
 import time
 
-from . import data, rustcore, service, universe
+from . import data, peakwatch, rustcore, service, universe
 from .market import CONFIG, IST
 
 BAR = 900
@@ -21,6 +21,7 @@ LOAD = 1750                                                  # 15-minute bars a 
 FIRST,LAST = 9*60+15,15*60+15                                # minutes after midnight at which a bar may start
 AFTER = (1,2,4)                                              # bars after an alert: 15, 30 and 60 minutes
 LIVE = "radar_live.json"
+LEAST = 100                                                  # past alerts behind a further-rise estimate
 _CACHE = {"key":None,"value":None}
 
 
@@ -29,18 +30,24 @@ def _clock(t):
     return at.date().isoformat(),at.hour*60+at.minute
 
 
+def _high(row):
+    return row[4] if len(row)>4 else max(row[1],row[2])
+
+
 def alerts(bars, rules):
     """(alerts, market moves): every bar that stands out, judged by earlier sessions only. `bars` maps stocks to (t, open, close,
-    volume) in time order."""
+    volume, high) in time order; without a high, the higher of open and close counts.
+
+    `lift` is the bar's own rise from open to high, `reach` how far above its close the price got in the hour after it."""
     moves = defaultdict(list)
     for rows in bars.values():
-        for t,o,c,_ in rows:
+        for t,o,c,*_ in rows:
             moves[t].append(1e4*math.log(c/o))
     market = {t:median(m) for t,m in moves.items() if len(m)>=rules["min_stocks"]}
     found = []
     for symbol,rows in bars.items():
         before = defaultdict(list)
-        for i,(t,o,c,v) in enumerate(rows):
+        for i,(t,o,c,v,*_) in enumerate(rows):
             if t not in market:
                 continue
             day,slot = _clock(t)
@@ -61,8 +68,37 @@ def alerts(bars, rules):
                     same = j<len(rows) and rows[j][0]-t==k*BAR and _clock(rows[j][0])[0]==day
                     after.append(1e4*math.log(rows[j][2]/c)-sum(market.get(r[0],0.0) for r in rows[i+1:j+1]) if same else None)
                 found.append({"symbol":symbol,"t":t,"day":day,"side":"buying" if sign>0 else "selling","tier":tier,"price":c,
-                              "move":move,"unusual":sign*unusual,"volume":volume,"after":after})
+                              "move":move,"unusual":sign*unusual,"volume":volume,"after":after,"lift":_high(rows[i])/o-1,
+                              "reach":None if after[-1] is None else max(_high(r) for r in rows[i+1:i+1+AFTER[-1]])/c-1})
     return found,market
+
+
+def _further(found, today):
+    """Adds to today's big buying alerts how far the price may still go within the hour: the reach of earlier ones (the first of a day
+    for each stock), measured against their own rise. Only while that hour lies before the close."""
+    seen,ratios,again = set(),[],set()
+    for a in found:
+        if a["side"]=="buying" and a["tier"]=="big" and (a["symbol"],a["day"]) not in seen:
+            seen.add((a["symbol"],a["day"]))
+            if a["day"]<today and a["reach"] is not None and a["lift"]>0:
+                ratios.append(a["reach"]/a["lift"])
+    ratios.sort()
+
+    def share(at_least):
+        return sum(r>=at_least for r in ratios)/len(ratios)
+
+    def point(p):
+        at = p*(len(ratios)-1)
+        low = int(at)
+        return ratios[low]+(at-low)*(ratios[min(low+1,len(ratios)-1)]-ratios[low])
+
+    for a in found:
+        a["further"] = None
+        if a["day"]==today and a["side"]=="buying" and a["tier"]=="big":
+            if len(ratios)>=LEAST and a["lift"]>0 and _clock(a["t"])[1]<=14*60+15:
+                a["further"] = {"count":len(ratios),**{k:a["lift"]*point(p) for k,p in (("low",.25),("middle",.5),("high",.75),("top",.9))},
+                                "one":share(.01/a["lift"]),"two":share(.02/a["lift"]),"again":a["symbol"] in again}
+            again.add(a["symbol"])
 
 
 def python_scan(live=None, now=None):
@@ -71,16 +107,17 @@ def python_scan(live=None, now=None):
     if path.exists():
         with data.readonly(path) as db:
             for symbol in universe.members():
-                rows = {b["t"]:(b["t"],b["o"],b["c"],b["v"]) for b in service.records(symbol,"15m",limit=LOAD,db=db,now=now)
+                rows = {b["t"]:(b["t"],b["o"],b["c"],b["v"],b["h"]) for b in service.records(symbol,"15m",limit=LOAD,db=db,now=now)
                         if FIRST<=_clock(b["t"])[1]<=LAST and b["v"]>0}
                 if rows:
-                    for t,o,c,v in live.get(symbol,[]):
-                        rows.setdefault(t,(t,o,c,v))
+                    for bar in live.get(symbol,[]):
+                        rows.setdefault(bar[0],tuple(bar))
                     bars[symbol] = [rows[t] for t in sorted(rows)]
     found,market = alerts(bars,rules)
     newest = max(market,default=None)
     today = _clock(newest)[0] if newest else None
     past = [a for a in found if a["day"]<today] if today else []
+    _further(found,today)
 
     def outcome(side, tier):
         group = [a for a in past if a["side"]==side and tier in (a["tier"],"all")]
@@ -107,8 +144,26 @@ def view():
     key = (str(path),path.stat().st_mtime if path.exists() else 0,service.read(LIVE,{}).get("last"),time.time()//60)
     if _CACHE["key"]!=key:
         live = service.read(LIVE,{})
-        _CACHE.update(key=key,value={**scan(live.get("bars")),"rules":CONFIG["radar"],"live":live.get("day")})
+        found = scan(live.get("bars"))
+        found["peaks"] = peaks(found)
+        _CACHE.update(key=key,value={**found,"rules":CONFIG["radar"],"live":live.get("day")})
     return _CACHE["value"]
+
+
+def peaks(found):
+    """The peak watch of every share with a buying alert that day, the newest spike first."""
+    bought = list(dict.fromkeys(a["symbol"] for a in found["alerts"] if a["side"]=="buying"))
+    if not bought:
+        return []
+    spikes = peakwatch.cards(bought,found["day"])
+    return sorted(({"symbol":s,**card,"past":peakwatch.past(card)} for s,card in spikes.items()),key=lambda c:-c["start"])
+
+
+def watched(now):
+    """The shares the radar can judge: the most traded ones with 15-minute prices of the last days."""
+    with data.readonly(data.RUNTIME / "candles.db") as db:
+        known = {r[0] for r in db.execute("SELECT DISTINCT symbol FROM candles WHERE timeframe=15 AND ts>?",(now.timestamp()-15*86400,))}
+    return [s for s in universe.members() if s in known][:CONFIG["radar"]["stocks"]]
 
 
 class Watch:
@@ -126,9 +181,7 @@ class Watch:
         quarter = self.quarter = int(now.timestamp()//BAR*BAR)
         day,slot = _clock(quarter)
         if day!=self.day:
-            with data.readonly(data.RUNTIME / "candles.db") as db:
-                known = {r[0] for r in db.execute("SELECT DISTINCT symbol FROM candles WHERE timeframe=15 AND ts>?",(quarter-15*86400,))}
-            self.day,self.names,self.last = day,[s for s in universe.members() if s in known][:CONFIG["radar"]["stocks"]],{}
+            self.day,self.names,self.last = day,watched(now),{}
         batch,quotes = int(getattr(broker,"quote_batch",50) or 50),{}
         tickers = [f"NSE:{s}-EQ" for s in self.names]
         for i in range(0,len(tickers),batch):
@@ -138,9 +191,10 @@ class Watch:
         kept = service.read(LIVE,{})
         bars = kept.get("bars",{}) if kept.get("day")==day else {}
         if slot>FIRST:
+            tops = peakwatch.highest(quarter-BAR,quarter)
             for s,(price,volume) in seen.items():
                 at,opened,before = self.last.get(s,(None,None,None))
                 if at==quarter-BAR and volume>before:
-                    bars.setdefault(s,[]).append([at,opened,price,float(volume-before)])
+                    bars.setdefault(s,[]).append([at,opened,price,float(volume-before),max(opened,price,tops.get(s,0.0))])
         self.last = {s:(quarter,price,volume if slot>FIRST else 0) for s,(price,volume) in seen.items()}
         service.write(LIVE,{"day":day,"last":quarter,"bars":bars})

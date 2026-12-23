@@ -152,15 +152,29 @@ flowchart TD
 
 The bar is high on purpose. In the picture above, none of the 57 strategies passed.
 
-### Two more tools
+### Side experiments
 
-- **Momentum portfolio** (Bots page): holds the 12 steadiest risers among the 200 most traded shares, in its own paper wallet that you
-  start and stop. On prices from 2019 to April 2023, which had no part in choosing its rules, it made 21.6% a year against 12.4% for
+Each has its own paper money and its own limits, and stays off until you start it on the Bots page.
+
+- **Momentum portfolio** (Bots page): holds the 12 steadiest risers among the 200 most traded shares. On prices from 2019 to April 2023, which had no part in choosing its rules, it made 21.6% a year against 12.4% for
   the NIFTY 50. From May 2024 on it was 10.8% against 6.4%. It fell 35% in 2020, lost 14% in 2025, and it can still be luck. [The rules and the full test](docs/MOMENTUM.md).
-- **Unusual buying and selling** (Flow page): 15-minute bars in which a share moved far more than the market, on far more volume than
-  usual. It also shows what followed earlier alerts. So far that is close to a coin toss, so it never places a trade.
+- **Intraday book:** short trades in both directions, closed the same day. On past prices every one of its rules lost money after charges.
+  [The rules and the test](docs/INTRADAY.md).
+- **Big Player Bot:** seven rules that follow or bet against the Flow page's strongest alerts. The four plain ones clearly lost money on
+  past prices, two did slightly better than nothing but within chance, and one is untested. [The rules and the test](docs/BIG_PLAYER_BOT.md).
 
-Both come from ideas by [chethanchintu](https://github.com/chethanchintu).
+The main account also has [five switches](docs/EXPERIMENTS.md) for different stops, targets and limits. All are off, and none of the
+four that could be tested made its rules profitable.
+
+### Tools that never trade
+
+- **Unusual buying and selling** (Flow page): 15-minute bars in which a share moved far more than the market, on far more volume than
+  usual. It also shows what followed earlier alerts. So far that is close to a coin toss.
+- **Peak watch** and **large deals** (Flow page): sharp rises that may have reached their top, and the bulk and block deals NSE publishes.
+- **What worked** (P&L page): which rules, sides and holding times made or lost money, and what the refused signals would have made.
+- **Practice** (Practice page): replay a past day with pretend money, without seeing what comes next. [How it works](docs/PRACTICE.md).
+
+These come from ideas by [chethanchintu](https://github.com/chethanchintu).
 
 ## The risk limits
 
@@ -286,7 +300,7 @@ GitHub runs them on Windows and Linux for every change, checks that Rust, C++ an
 | `rattle/` | The proof of the risk limits |
 | `scripts/` | FYERS login, start scripts and builds |
 | `installer/macos/` | Mac installer |
-| `docs/` | Guides: [mornings](docs/ZILLERS_INDIA_MORNING.md), [Quant page](docs/ZILLERS_INDIA_QUANT.md), [Telegram](docs/ZILLERS_INDIA_TELEGRAM.md), [momentum portfolio](docs/MOMENTUM.md), [data providers](docs/ZILLERS_INDIA_DATA_PROVIDERS.md), [FYERS login](docs/FYERS_CONNECTION.md), [Zerodha Kite login](docs/KITE_CONNECTION.md), [C++ and OCaml](docs/NATIVE_BUILDS.md), [LEAN](docs/ZILLERS_INDIA_LEAN.md), [backtest engines](docs/OPEN_SOURCE_ENGINES.md) |
+| `docs/` | Guides: [mornings](docs/ZILLERS_INDIA_MORNING.md), [Quant page](docs/ZILLERS_INDIA_QUANT.md), [Telegram](docs/ZILLERS_INDIA_TELEGRAM.md), [momentum portfolio](docs/MOMENTUM.md), [intraday book](docs/INTRADAY.md), [Big Player Bot](docs/BIG_PLAYER_BOT.md), [experiments](docs/EXPERIMENTS.md), [practice](docs/PRACTICE.md), [data providers](docs/ZILLERS_INDIA_DATA_PROVIDERS.md), [FYERS login](docs/FYERS_CONNECTION.md), [Zerodha Kite login](docs/KITE_CONNECTION.md), [C++ and OCaml](docs/NATIVE_BUILDS.md), [LEAN](docs/ZILLERS_INDIA_LEAN.md), [backtest engines](docs/OPEN_SOURCE_ENGINES.md) |
 | `work/` | Your local environments and data, ignored by Git |
 
 ## Good to know

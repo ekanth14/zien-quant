@@ -5,7 +5,7 @@ import unittest
 from datetime import timedelta
 from pathlib import Path
 
-from . import orderbook, risk_gate
+from . import orderbook, risk_gate, rustcore
 from .fleet import Event, Fleet
 from .ledger import Ledger
 from .market import CONFIG
@@ -49,7 +49,7 @@ class Fills(unittest.TestCase):
         self.assertEqual((self.book.positions()[2]["qty"], self.book.positions()[2]["entry"]), (70, 100.0))   # the rest is too dear
         self.assertEqual(self.buy("EMPTY", []), "ORDER_BOOK")
         self.assertFalse([e for e in self.book.report()["vetoes"] if e == "OCAML_GATE"])
-        if risk_gate.binary():
+        if risk_gate.binary() and rustcore.ready():                                    # the OCaml check belongs to the Rust ledger
             with self.book.tx() as db:
                 self.assertIn('"agree"', db.execute("SELECT group_concat(detail) FROM events WHERE kind='RiskDecision'").fetchone()[0])
 
