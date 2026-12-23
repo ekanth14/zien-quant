@@ -1,0 +1,31 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "zillers-india-preview",
+      "runtimeExecutable": "work/india-venv/Scripts/python.exe",
+      "runtimeArgs": [
+        "-m",
+        "india_terminal",
+        "--port",
+        "8902"
+      ],
+      "port": 8902,
+      "env": {
+        "INDIA_RUNTIME": "work/runtime-preview"
+      }
+    },
+    {
+      "name": "zillers-india",
+      "runtimeExecutable": "work/india-venv/Scripts/python.exe",
+      "runtimeArgs": [
+        "-m",
+        "india_terminal",
+        "serve",
+        "--port",
+        "8900"
+      ],
+      "port": 8900
+    }
+  ]
+}

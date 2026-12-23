@@ -1,0 +1,6 @@
+-- Rattle turns each promise into goals, and this tactic answers them all. If a change to limits.rs leaves one open, the build
+-- names it, and its proof goes here. The facts in lemmas/ may help.
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic

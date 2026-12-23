@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scanner · ZILLERS India</title>
+<link rel="icon" href="/assets/z-app-icon.png">
+<link rel="stylesheet" href="/desk.css">
+<link rel="stylesheet" href="/india.css">
+</head>
+<body>
+<header class="strip" id="strip"></header>
+<main class="page">
+  <section class="panel half">
+    <div class="ph"><span><b>SCANNER AUTOPILOT</b> <em>ranks the universe, rotates the fleet's watch list</em></span><a href="/system" class="muted">fleet controls →</a></div>
+    <div id="auto"></div>
+  </section>
+  <section class="panel half">
+    <div class="ph"><span><b>SHORTLIST</b> <em id="pick-meta"></em></span></div>
+    <div id="picks"></div>
+  </section>
+  <section class="panel">
+    <div class="ph"><span><b>POTENTIAL RANKING</b> <em id="pot-meta">research ranking of the top-2,000 universe · not a buy list</em></span>
+      <span class="tools"><label class="muted"><input type="checkbox" id="pot-trend" checked style="width:auto"> above 200-day average only</label></span></div>
+    <div id="potential"><p class="muted">Computing…</p></div>
+    <details class="how"><summary>How the ranking works</summary><p>Five factors from Indian-market research are computed from closed daily bars:
+      <b>residual momentum</b>, the 12-1 month t-statistic of returns after removing NIFTY beta (weight 0.30);
+      the <b>NIFTY200 Momentum-style score</b>, which divides 6- and 12-month return by volatility (0.25);
+      <b>closeness to the 52-week high</b> (0.15);
+      <b>low volatility</b> (0.15); and
+      the <b>delivery-% shift</b>, the last 5 sessions against 20 (0.15).
+      Each factor is clipped at the 2nd and 98th percentiles and z-scored across stocks, and the score is their weighted mean. The ranking describes which stocks currently look strongest on these measures; it doesn't promise returns. A stock reaches the paper fleet only through the live scanner controls above and a strategy promoted by the Lab gate.</p></details>
+  </section>
+  <section class="panel">
+    <div class="ph"><span><b>EVERY STOCK, WITH ITS EXCLUSIONS</b> <em id="row-meta"></em></span>
+      <span class="tools"><input id="search" type="search" placeholder="Symbol" aria-label="Search">
+        <select id="filter" aria-label="Filter"><option value="all">All rows</option><option value="ok">Eligible</option><option value="ex">Excluded</option></select></span></div>
+    <div id="rows"></div>
+    <details class="how"><summary>Scanner method</summary><p>Each eligible stock is scored on four standardised factors: skip-month momentum (closes 63 to 22 sessions ago, weight 0.45), last-week return (0.25), log turnover (0.20) and ATR % (−0.10, calmer is better). A stock must pass the exchange controls first: no ASM/GSM surveillance, not at a circuit limit, enough turnover, depth and a tight spread. In a risk-off regime (NIFTY below its 50-day average with India VIX above 20, or breadth below 0.5), only TREND-tier stocks stay eligible. The fleet rotates at 09:20 IST and every 75 minutes until 14:30, while it holds no position.</p></details>
+  </section>
+</main>
+<footer class="foot"><span class="foot-brand"><img src="/assets/z-emblem-large.png" alt="" width="18" height="14"> ZILLERS India · NSE research &amp; paper terminal</span><span>Paper money only · live orders locked · not investment advice</span></footer>
+<script src="/common.js"></script>
+<script src="/scanner.js"></script>
+</body>
+</html>

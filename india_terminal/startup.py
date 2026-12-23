@@ -1,0 +1,164 @@
+"""Run readiness checks in the isolated worker before a paper launch."""
+import asyncio
+import sys
+import time
+from datetime import datetime
+from . import models, service, sidecar
+from .fleet import run
+from .ledger import Ledger
+from .market import CONFIG, IST, session
+
+
+def check_all(mode="PAPER",launch=False,broker=None,ledger=None,defer_broker=False):
+    fallback = None
+    if not defer_broker and broker is None:
+        from . import providers
+        broker, fallback = providers.build()
+        providers.write_status(broker, fallback)
+    ledger = ledger or Ledger()
+    checks = []
+    def check(group,name,fn,critical=True):
+        start = time.monotonic()
+        if defer_broker and name in ("Session","Real-time data","Quote","Historical candles","Depth","Exchange controls"):
+            checks.append(dict(group=group,name=name,status="skipped",detail="Broker verification deferred",latency_ms=0))
+            return False
+        try:
+            value = fn()
+            if not value:
+                raise ValueError("Required evidence unavailable")
+            detail,status = str(value),"ok"
+        except Exception as exc:
+            detail,status = str(exc) if isinstance(exc,ValueError) else type(exc).__name__,"fail" if critical else "warn"
+        checks.append(dict(group=group,name=name,status=status,detail=detail[:200],latency_ms=round(1000*(time.monotonic()-start))))
+        service.write("startup.json",{"running":True,"checks":checks,"time":time.time(),"verdict":"Checking"})
+        return status=="ok"
+    now = datetime.now(IST)
+    with ledger.tx() as db:
+        generation = db.execute("SELECT coalesce(max(id),0) FROM events WHERE kind IN ('HALT','STOP','RELEASE')").fetchone()[0]
+    check("Safety","Master halt",lambda:not ledger.controls()["halted"])
+    check("Safety","Risk governor",lambda:ledger.controls()["mode"] in ("OBSERVE","PAPER"))
+    broker_ok = check("Broker","Session",lambda:broker.status())
+    # Paper fills need live prices: a delayed source (Yahoo) can research but never trade.
+    def realtime():
+        if not getattr(broker,"realtime",False):
+            raise ValueError(getattr(broker,"name","Provider")+" may be delayed; add a broker key for paper trading"
+                             +(" ("+fallback+")" if fallback else ""))
+        return broker.name+" real time"
+    check("Broker","Real-time data",realtime)
+    check("Broker","Instruments",lambda:len(service.markets()) or None)
+    check("Broker","Exchange calendar",lambda:session(now)["status"] if session(now)["status"]!="Calendar unavailable" else None)
+    ticker = "NSE:RELIANCE-EQ"
+    def quote():
+        q = broker.quotes([ticker])[ticker]
+        if session(now)["status"]=="Open" and not 0<=time.time()-q["stamp"]<=30:
+            raise ValueError("Provider quote is stale")
+        cached = service.read("quotes.json",{})
+        cached["RELIANCE"] = dict(q,provider=getattr(broker,"name","Provider"))
+        service.write("quotes.json",cached)
+        return getattr(broker,"name","Broker")+" · "+datetime.fromtimestamp(q["stamp"],IST).isoformat()
+    check("Data","Quote",quote)
+    check("Data","Historical candles",lambda:len(broker.history("RELIANCE",15,10)) or None)
+    def depth():
+        try:
+            return broker.depth(ticker)["bid"]
+        except ValueError:
+            # Outside the session the order book is empty by design; every paper entry re-reads live depth
+            # (spread, size, circuits) in fleet.risk before the ledger accepts it, so nothing trades on this.
+            if session(now)["status"]!="Open":
+                return "Market closed: order book empty; live depth is re-checked before every entry"
+            raise
+    check("Data","Depth",depth)
+    def controls():
+        # A snapshot of this session under 10 minutes old (an earlier check or the fleet's rotation) is reused: the
+        # sweep takes minutes under the shared FYERS budget and would only repeat the same observations.
+        recent = service.read("controls.json",{})
+        reuse = (session(now)["status"]=="Open" and recent.get("session_date")==now.date().isoformat()
+                 and 0<=time.time()-recent.get("stamp",0)<=600)
+        if broker_ok and not reuse:
+            from .controls import refresh
+            refresh(broker,now)
+        snapshot = service.read("controls.json",{})
+        today = now.date() if session(now)["status"]=="Open" else service.scanner.last_close_date(now)
+        if not today or snapshot.get("session_date")!=today.isoformat() or snapshot.get("market_halt") is not False:
+            raise ValueError("Current NSE surveillance, circuit and market-halt controls required")
+        if not any(row.get("surveillance") is False and row.get("circuit_locked") is not None
+                   for row in snapshot.get("symbols",{}).values()) or not snapshot.get("regime"):
+            raise ValueError("Scanner reference data incomplete")
+        return f"{len(snapshot['symbols'])} instruments"
+    check("Data","Exchange controls",controls)
+    check("Data","Scanner",lambda:len(service.scan()["rows"]) or None)
+    check("Models","Rule desk",lambda:service.desk("BPCL","1d")["score"] is not None,False)
+    check("Models","Promoted strategies",lambda:str(sum(len(v["strategies"]) for v in service.read("promoted_strategies.json",{}).values()))+" promoted",False)
+    # Native engines (warnings only: the fleet never depends on them).
+    def cpp_kernels():
+        from . import native
+        if native.backend()!="native":
+            raise ValueError("C++ kernels not loaded: "+str(native.status())[:120]+" (python scripts/build_native.py)")
+        return "C++ quant kernels loaded ("+str(native.status())[:60]+")"
+    check("Native","C++ quant kernels",cpp_kernels,False)
+    def rust_core():
+        from . import rustcore
+        service.scan()
+        if rustcore.status()!="loaded":
+            raise ValueError("Rust core: "+rustcore.status()[:160])
+        more = ", the broker calls, the Telegram bot and the web pages" if rustcore.direct() and sys.platform=="win32" else ""
+        return "Rust core answers Markets, the scan, the ranking, the labs, the paper ledger"+more
+    check("Native","Rust core",rust_core,False)
+    def ocaml_gate():
+        from . import risk_gate
+        risk = CONFIG["risk"]
+        order = {"entry":100,"stop":98,"target":106,"qty":100,"nav":1e6,"cash":1e6,"adv":1e9,"open":0}
+        sound,full = risk_gate.check_orders([order,{**order,"open":risk["open_cap"]}],risk,timeout=15)
+        if (sound["status"],full["status"])!=("agree","blocked"):
+            raise ValueError("OCaml risk gate: "+sound["detail"])
+        return "OCaml risk gate checks every order Rust approves"
+    check("Native","OCaml risk gate",ocaml_gate,False)
+    def classifiers():
+        sidecar.start()
+        result = models.meta({"purpose":"readiness probe","product":"MIS","symbol":"RELIANCE",
+                              "entry":100,"stop":99,"target":102,"horizon":"one session"},timeout=240)
+        if result["errors"] or result["quality"] is None:
+            raise ValueError("Missing classifier decisions: "+", ".join(result["errors"]))
+        return f"THX-02 {result['thx02_p']:.3f}, Laya {result['laya_p']:.3f}"
+    check("Models","THX-02 and Laya",classifiers,False)
+    names = []
+    def discover():
+        names.extend(models.chat_models())
+        return ", ".join(names) or None
+    check("LLMs","Ollama",discover)
+    for name in names:
+        def ping(model=name):
+            import json
+            r = models.local_json(11434,"/api/chat",{"model":model,"format":"json","stream":False,"think":False,
+                "messages":[{"role":"user","content":'Return only {"ready":true}'}]},timeout=45)
+            return json.loads(r["message"]["content"]).get("ready") is True
+        check("LLMs",name,ping,False)
+    def debate_check():
+        # A reasoned rejection of this deliberately incomplete proposal is a successful readiness test.
+        reply = models.debate({"purpose":"readiness probe","symbol":"RELIANCE","data":"insufficient"})
+        return reply.get("model")
+    check("LLMs","Full debate",debate_check)
+    failures = [c["name"] for c in checks if c["status"]=="fail"]
+    if defer_broker:
+        failures.append("Broker verification pending")
+    if launch and not failures:
+        with ledger.tx() as db:
+            latest = db.execute("SELECT coalesce(max(id),0) FROM events WHERE kind IN ('HALT','STOP','RELEASE')").fetchone()[0]
+        if generation!=latest:
+            failures.append("Operator changed controls during startup")
+        else:
+            try:
+                ledger.control("start",datetime.now(IST),mode=mode,expected_generation=generation)
+            except ValueError as exc:
+                failures.append(str(exc))
+    verdict = "NOT on board · "+", ".join(failures) if failures else "Partly on board" if any(c["status"]=="warn" for c in checks) else f"All {len(checks)} checks passed"
+    checks.append(dict(group="Launch",name="Paper fleet",status="ok" if launch and not failures else "skipped",
+                       detail="Started" if launch and not failures else "No launch",latency_ms=0))
+    result = {"running":False,"checks":checks,"verdict":verdict,"time":time.time(),"failed":failures}
+    service.write("startup.json",result)
+    if launch and not failures:
+        try:
+            asyncio.run(run(broker,ledger))
+        finally:
+            ledger.control("stop",datetime.now(IST))
+    return result

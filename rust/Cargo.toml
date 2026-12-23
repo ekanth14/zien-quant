@@ -1,0 +1,17 @@
+[package]
+name = "zillers-core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "ZILLERS India: prices, scanner, labs and paper ledger"
+
+[lib]
+name = "zillers_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+rusqlite = { version = "0", features = ["bundled"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "raw_value"] }
+
+[profile.release]
+lto = "thin"

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sectors · ZILLERS India</title>
+<link rel="icon" href="/assets/z-app-icon.png">
+<link rel="stylesheet" href="/desk.css">
+<link rel="stylesheet" href="/india.css">
+<style>
+  .smap { display: grid; gap: 2px; }
+  .srow { display: grid; grid-template-columns: 34px 44px minmax(90px, 150px) minmax(0, 1fr) 74px 74px 60px 74px; gap: 8px; align-items: center;
+          padding: 5px 6px; border-radius: 6px; cursor: pointer; font-size: 12px; }
+  .srow:hover, .srow.sel { background: rgba(220,225,235,.07); }
+  .srow.head { cursor: default; color: var(--muted); font-size: 10px; letter-spacing: .06em; }
+  .srow.head:hover { background: none; }
+  .srow .rk { font: 700 12px var(--mono); color: #fff; text-align: right; }
+  .srow .mv { font: 600 12px var(--mono); text-align: right; }
+  .srow .nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .srow .ch { font: 10.5px var(--mono); }
+  .srow .muted { font: 11px var(--mono); text-align: right; }
+  .bar { position: relative; height: 14px; }
+  .bar i { position: absolute; top: 2px; height: 10px; border-radius: 2px; }
+  .bar .zero { position: absolute; top: -2px; bottom: -2px; width: 1px; background: rgba(220,225,235,.35); }
+  .bar .nifty { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--amber); opacity: .8; }
+  .chips2 { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 11px; color: var(--muted); margin: 0 0 8px; }
+  .legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: 3px; }
+  .bt3 { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 6px; margin: 8px 0; }
+  .bt3 div { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+  .bt3 span { display: block; color: var(--muted); font-size: 10px; } .bt3 b { font: 600 14px var(--mono); }
+  .lists { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .lists h4 { margin: 4px 0; font-size: 11px; letter-spacing: .08em; color: var(--muted); }
+  svg.ch { display: block; width: 100%; }
+  .clickable tbody tr { cursor: pointer; }
+  @media (max-width: 760px) { .srow { grid-template-columns: 28px 36px minmax(70px, 1fr) 64px 60px; } .srow .hide-s { display: none; } .lists { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<header class="strip" id="strip"></header>
+<main class="page">
+  <section class="panel" id="map-panel">
+    <div class="ph"><span><b>SECTOR MAP</b> <em id="map-meta">board sectors vs NIFTY 50 · equal-weight · top-2,000 universe</em></span>
+      <span class="tools"><input id="find" type="search" placeholder="Sector or symbol" aria-label="Find a sector or symbol">
+        <span class="seg" id="range" role="group" aria-label="Range"><button data-r="today" class="on">TODAY</button><button data-r="w1">1W</button><button data-r="m1">1M</button><button data-r="m3">3M</button></span></span></div>
+    <div class="legend"><span><i style="background:var(--green)"></i>beating NIFTY</span><span><i style="background:var(--red)"></i>behind NIFTY</span>
+      <span><i style="background:var(--amber)"></i>NIFTY 50's move</span><span>rank change against 5 sessions ago (the previous session for TODAY) · trail = weekly rank by 1-month move</span></div>
+    <div class="chips2" id="climbers"></div>
+    <div class="smap" id="map"><p class="muted">Loading the sector map…</p></div>
+    <details class="how"><summary>How the map is built</summary><p>Each board sector (the same sector map as Quant's money flow, from NSE index files) is an equal-weight index of its top-2,000 members: every session the mean of their daily returns, leaving out moves over 35% (bad prints or unadjusted splits). TODAY uses the worker's broker quotes where they are newer than a stock's last daily bar, else that bar. NIFTY 50 comes from its archived daily bars; when that archive ends a session early, the worker's last money-flow snapshot of the session stands in. Week, month and 3-month moves use closed daily bars only. Nothing on this page calls a data feed. Research only, not investment advice.</p></details>
+  </section>
+
+  <section class="panel half" id="sec-panel">
+    <div class="ph"><span><b id="sec-title">SECTOR</b> <em id="sec-meta">pick a sector on the map</em></span></div>
+    <div id="sec-body"><p class="muted">Pick a sector on the map.</p></div>
+  </section>
+
+  <section class="panel half" id="stk-panel">
+    <div class="ph"><span><b id="stk-title">STOCK VS SECTOR</b> <em id="stk-meta">pick a stock in the sector</em></span><a id="stk-desk" class="muted" href="/">desk →</a></div>
+    <div id="stk-body"><p class="muted">Pick a stock in the sector table.</p></div>
+  </section>
+</main>
+<footer class="foot"><span class="foot-brand"><img src="/assets/z-emblem-large.png" alt="" width="18" height="14"> ZILLERS India · NSE research &amp; paper terminal</span><span>Paper money only · live orders locked · not investment advice</span></footer>
+<script src="/common.js"></script>
+<script src="/zplot.js"></script>
+<script src="/sectors.js"></script>
+</body>
+</html>

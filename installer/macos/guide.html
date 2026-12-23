@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<title>ZILLERS India for macOS · Installation Guide</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm 18mm 16mm; }
+  @page :first { margin: 0; }
+  :root { --ink:#15171c; --muted:#5d6470; --line:#dfe2e8; --soft:#f4f6f9; --green:#0e9f6e; --green2:#2ee6a6;
+          --amber:#b7791f; --amberbg:#fff8eb; --red:#c53030; --redbg:#fff1f2; --blue:#2563eb; --bluebg:#eef4ff; --dark:#050506; }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0; font: 10.5pt/1.5 -apple-system, "Segoe UI", Inter, Helvetica, Arial, sans-serif; color: var(--ink); background: #fff; }
+  code, .mono { font-family: "SF Mono", Consolas, Menlo, monospace; font-size: 9.2pt; }
+  code { background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; overflow-wrap: anywhere; }
+  pre { background: #0d0e11; color: #e6e8ee; border-radius: 8px; padding: 10px 12px; font: 9.2pt/1.45 Consolas, Menlo, monospace;
+        white-space: pre-wrap; word-break: break-all; margin: 8px 0; }
+  h1, h2, h3 { line-height: 1.2; margin: 0; }
+  h2 { font-size: 16pt; margin: 22px 0 8px; padding-top: 4px; break-after: avoid; }
+  h2 .n { display: inline-block; min-width: 30px; height: 30px; line-height: 30px; text-align: center; border-radius: 8px;
+          background: var(--dark); color: var(--green2); font-size: 12pt; margin-right: 8px; vertical-align: 2px; }
+  h3 { font-size: 11.5pt; margin: 14px 0 6px; break-after: avoid; }
+  p { margin: 6px 0; }
+  ol, ul { margin: 6px 0 6px 0; padding-left: 20px; }
+  li { margin: 3px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 9.6pt; break-inside: auto; }
+  th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  th { background: var(--soft); font-weight: 600; }
+  tr { break-inside: avoid; }
+  .box { border-radius: 8px; padding: 9px 12px; margin: 10px 0; border-left: 4px solid; break-inside: avoid; }
+  .box b:first-child { display: block; margin-bottom: 2px; }
+  .tip { background: var(--bluebg); border-color: var(--blue); }
+  .warn { background: var(--amberbg); border-color: var(--amber); }
+  .stop { background: var(--redbg); border-color: var(--red); }
+  .ok { background: #ecfdf5; border-color: var(--green); }
+  .page { break-before: page; }
+  .muted { color: var(--muted); }
+  .kbd { display: inline-block; border: 1px solid #c9ced8; border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font-size: 9pt; background: #fff; }
+  .steps { counter-reset: s; list-style: none; padding-left: 0; }
+  .steps > li { counter-increment: s; position: relative; padding-left: 34px; margin: 9px 0; }
+  .steps > li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 24px; height: 24px; border-radius: 50%;
+                        background: var(--green); color: #fff; font-weight: 700; font-size: 10pt; text-align: center; line-height: 24px; }
+  .dialog { border: 1px solid #cfd4dc; border-radius: 10px; background: #fafbfc; padding: 10px 12px; margin: 8px 0; break-inside: avoid;
+            box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+  .dialog .t { font-weight: 600; font-size: 9.8pt; }
+  .dialog .f { margin-top: 6px; border: 1px solid #cfd4dc; border-radius: 5px; background: #fff; padding: 3px 7px; color: var(--muted); font-size: 9pt; }
+  .dialog .b { margin-top: 7px; text-align: right; }
+  .dialog .b span { display: inline-block; border-radius: 5px; padding: 2px 10px; margin-left: 6px; font-size: 8.8pt; border: 1px solid #cfd4dc; background: #fff; }
+  .dialog .b span.p { background: var(--blue); color: #fff; border-color: var(--blue); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .toc { columns: 2; column-gap: 24px; padding-left: 18px; }
+  .toc li { break-inside: avoid; }
+  /* cover */
+  .cover { height: 297mm; background: radial-gradient(1200px 700px at 80% 10%, #10241d 0%, var(--dark) 55%); color: #e6e8ee;
+           padding: 30mm 22mm; display: flex; flex-direction: column; }
+  .cover img { width: 120px; }
+  .cover .brand { letter-spacing: .32em; font-size: 10pt; color: var(--green2); margin-top: 22px; font-weight: 700; }
+  .cover h1 { font-size: 34pt; margin-top: 10px; font-weight: 800; letter-spacing: -.01em; }
+  .cover .sub { font-size: 14pt; color: #b9bfcb; margin-top: 10px; max-width: 135mm; }
+  .cover .chips { margin-top: 26px; }
+  .cover .chips span { display: inline-block; border: 1px solid rgba(220,225,235,.22); border-radius: 999px; padding: 4px 12px; margin: 0 6px 8px 0;
+                       font-size: 9.5pt; color: #dfe3ea; }
+  .cover .flow { margin-top: 34px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .cover .flow div { border: 1px solid rgba(46,230,166,.35); border-radius: 10px; padding: 12px; background: rgba(46,230,166,.06); }
+  .cover .flow b { display: block; color: var(--green2); font-size: 18pt; }
+  .cover .flow span { font-size: 9.5pt; color: #cfd5df; }
+  .cover .foot { margin-top: auto; font-size: 9pt; color: #8b919e; border-top: 1px solid rgba(220,225,235,.14); padding-top: 12px; }
+</style>
+</head>
+<body>
+
+<section class="cover">
+  <img src="{{LOGO}}" alt="">
+  <div class="brand">ZILLERS INDIA</div>
+  <h1>Installation Guide<br>for macOS</h1>
+  <div class="sub">NSE research &amp; paper-trading terminal: one-click install, then a short setup that asks for your broker and Telegram details.</div>
+  <div class="chips"><span>macOS 11 Big Sur or newer</span><span>Apple Silicon &amp; Intel</span><span>About 20 minutes</span><span>Paper trading only</span></div>
+  <div class="flow">
+    <div><b>1</b><span>Create your FYERS API app</span></div>
+    <div><b>2</b><span>Double-click the installer</span></div>
+    <div><b>3</b><span>Answer the setup windows</span></div>
+    <div><b>4</b><span>Open ZILLERS India in your browser</span></div>
+  </div>
+  <div class="foot">{{VERSION}}<br>ZILLERS India is a research and paper-trading tool. It never places real orders, and nothing in it is investment advice. Past results do not predict future returns.</div>
+</section>
+
+<section class="page">
+  <h2>Contents</h2>
+  <ol class="toc">
+    <li>What you need</li>
+    <li>Create your FYERS API app</li>
+    <li>Download and unzip</li>
+    <li>Run the installer</li>
+    <li>What the installer does</li>
+    <li>The setup windows: your credentials</li>
+    <li>First start</li>
+    <li>Every trading day</li>
+    <li>Telegram alerts (optional)</li>
+    <li>Shortcuts and everyday commands</li>
+    <li>Troubleshooting</li>
+    <li>Your data, privacy and safety</li>
+    <li>Updating and uninstalling</li>
+  </ol>
+
+  <h2><span class="n">1</span>What you need</h2>
+  <table>
+    <tr><th style="width:30%">Item</th><th>Details</th></tr>
+    <tr><td><b>A Mac</b></td><td>macOS 11 (Big Sur) or newer, Apple Silicon (M1–M4) or Intel. 8 GB of RAM works; 16 GB is better if you use the local AI model.</td></tr>
+    <tr><td><b>Disk space</b></td><td>3 GB for ZILLERS India and its market data. About 10 GB more with the optional AI model and LEAN.</td></tr>
+    <tr><td><b>Internet</b></td><td>For the install and for live NSE prices while you use it.</td></tr>
+    <tr><td><b>Your Mac password</b></td><td>Only if Python has to be installed (macOS asks for it in the Terminal).</td></tr>
+    <tr><td><b>A broker account for live prices</b></td><td><b>FYERS</b> (recommended), <b>Angel One</b> or <b>Upstox</b>. Their market-data APIs are free for account holders. Without one, ZILLERS India runs on delayed Yahoo prices: research works, paper trading doesn't.</td></tr>
+    <tr><td><b>Telegram</b> (optional)</td><td>A Telegram account and a group, if you want trade alerts on your phone.</td></tr>
+  </table>
+  <div class="box tip"><b>You don't need to install anything else first.</b>The installer fetches Python, the libraries and the optional extras itself, from their official sites only: python.org, ollama.com, Microsoft (dot.net) and github.com/QuantConnect.</div>
+
+  <h2><span class="n">2</span>Create your FYERS API app</h2>
+  <p>Do this once, before you install. It gives ZILLERS India permission to read live prices from your FYERS account.</p>
+  <ol class="steps">
+    <li>Open <b>myapi.fyers.in</b> in your browser and sign in with your FYERS client ID.</li>
+    <li>Choose <b>Create App</b>.</li>
+    <li>Fill in the form:
+      <table>
+        <tr><th style="width:32%">Field</th><th>What to enter</th></tr>
+        <tr><td>App name</td><td>Anything, e.g. <code>ZILLERS India</code></td></tr>
+        <tr><td><b>Redirect URL</b></td><td><code>http://127.0.0.1:8765/api/fyers/callback</code><br><span class="muted">Type it exactly like this. The setup window can also copy it for you.</span></td></tr>
+        <tr><td>Description</td><td>Anything, e.g. <code>Market data for my paper-trading terminal</code></td></tr>
+        <tr><td>Permissions</td><td>The profile and market-data permissions. ZILLERS India only reads data, so it doesn't need order placement.</td></tr>
+      </table></li>
+    <li>Create the app. FYERS shows an <b>App ID</b> (it looks like <code>ABCD1234EF-100</code>) and a <b>Secret ID</b>. Keep this page open: the setup windows ask for both.</li>
+  </ol>
+  <div class="box warn"><b>Keep the Secret ID private.</b>Don't send it in chats or emails. You'll only type it into the ZILLERS India setup window on your own Mac.</div>
+  <h3>Using Angel One or Upstox instead</h3>
+  <table>
+    <tr><th style="width:22%">Broker</th><th style="width:38%">Where to get it</th><th>The setup window asks for</th></tr>
+    <tr><td>Angel One</td><td>smartapi.angelbroking.com → sign up → <b>Create an app</b> (Market Feeds). Turn on TOTP in your Angel One account.</td><td>API key, client code, login PIN and the TOTP secret (the code under the QR image). It logs in on its own every day.</td></tr>
+    <tr><td>Upstox</td><td>Upstox developer apps page → <b>Analytics Token</b>.</td><td>The Analytics Token. It's read-only and lasts one year, so there's no daily login.</td></tr>
+  </table>
+</section>
+
+<section class="page">
+  <h2><span class="n">3</span>Download and unzip</h2>
+  <ol class="steps">
+    <li>Download <code>ZILLERS-India-macOS.zip</code> to your Mac. Your Downloads folder is fine.</li>
+    <li>Double-click the zip. macOS unzips it into a folder called <b>ZILLERS-India-macOS</b>.</li>
+    <li>Open the folder. It contains:
+      <ul>
+        <li><b>Install ZILLERS India.command</b>: the one-click installer</li>
+        <li><b>ZILLERS India - Installation Guide.pdf</b>: this guide</li>
+        <li><b>READ ME FIRST.txt</b> and a <b>files</b> folder (the app itself; leave it next to the installer)</li>
+      </ul></li>
+  </ol>
+
+  <h2><span class="n">4</span>Run the installer</h2>
+  <ol class="steps">
+    <li>Double-click <b>Install ZILLERS India.command</b>. A Terminal window opens and shows each step.</li>
+    <li>If macOS blocks it, that's because the installer isn't from the App Store. Allow it once:
+      <div class="two">
+        <div class="box tip"><b>macOS 15 Sequoia and newer</b>Click <b>Done</b> on the warning. Open <b>System Settings → Privacy &amp; Security</b>, scroll down to <i>“Install ZILLERS India.command” was blocked</i>, click <b>Open Anyway</b> and enter your Mac password. Double-click the installer again and choose <b>Open</b>.</div>
+        <div class="box tip"><b>macOS 11 to 14</b><span class="kbd">Control</span>-click (or right-click) the installer, choose <b>Open</b>, then <b>Open</b> again in the warning.</div>
+      </div></li>
+    <li>Keep the Terminal window open while it works. Answer the windows that pop up (the next two sections explain them).</li>
+  </ol>
+  <div class="box tip"><b>Another way to start it</b>Open <b>Terminal</b> (Applications → Utilities) and paste this line, then press <span class="kbd">Return</span>:
+  <pre>bash ~/Downloads/ZILLERS-India-macOS/"Install ZILLERS India.command"</pre></div>
+
+  <h2><span class="n">5</span>What the installer does</h2>
+  <table>
+    <tr><th style="width:6%">#</th><th style="width:30%">Step</th><th>What happens</th><th style="width:16%">Time</th></tr>
+    <tr><td>1</td><td>Checks this Mac</td><td>macOS version, free disk space and internet access.</td><td>seconds</td></tr>
+    <tr><td>2</td><td>Python</td><td>Uses Python 3.12 if you have it. Otherwise it asks, then installs it from python.org, after checking the package is signed by the Python Software Foundation. macOS asks for your Mac password in the Terminal (nothing shows as you type).</td><td>1–2 min</td></tr>
+    <tr><td>3</td><td>Installs ZILLERS India</td><td>Copies the app to <code>~/ZillersIndia</code> (your home folder). Running the installer again updates the code and keeps your keys, password and data.</td><td>seconds</td></tr>
+    <tr><td>4</td><td>Libraries</td><td>numpy, pandas, scipy and the other libraries, in a private environment that doesn't change your system.</td><td>2–5 min</td></tr>
+    <tr><td>5</td><td>C++ and OCaml engines <span class="muted">(optional)</span></td><td>Builds the fast C++ quant kernels if Apple's free Command Line Tools are installed (it offers to install them), and the OCaml risk gate if OCaml is available through Homebrew. Without them the Python versions are used.</td><td>0–10 min</td></tr>
+    <tr><td>6</td><td>Local AI <span class="muted">(recommended)</span></td><td>Installs Ollama and downloads the <code>qwen3:8b</code> model (about 5 GB). The paper fleet's startup checks need it; the research pages work without it.</td><td>5–20 min</td></tr>
+    <tr><td>7</td><td>QuantConnect LEAN <span class="muted">(optional)</span></td><td>.NET 10 and the open-source LEAN engine, for the Lab's independent cross-check (about 2 GB).</td><td>10–15 min</td></tr>
+    <tr><td>8</td><td>Your credentials</td><td>The setup windows (next section), then the Desktop shortcuts, then it starts ZILLERS India and opens it in your browser.</td><td>2–5 min</td></tr>
+  </table>
+  <p class="muted">Optional steps show a window with <b>Yes</b> or <b>Skip</b>. You can skip any of them and run the installer again later to add them.</p>
+</section>
+
+<section class="page">
+  <h2><span class="n">6</span>The setup windows: your credentials</h2>
+  <p>After the files are installed, ZILLERS India asks for what it needs in normal macOS windows. Everything you type stays on this Mac. Secret fields show dots instead of characters.</p>
+
+  <h3>a. Administrator password</h3>
+  <div class="dialog"><div class="t">Choose the administrator password for ZILLERS India.</div>
+    <div class="muted" style="font-size:9pt">You'll type it to sign in on the System page and to confirm controls such as START ALL. At least 12 characters.</div>
+    <div class="f">••••••••••••••</div><div class="b"><span>Cancel</span><span class="p">Next</span></div></div>
+  <p>Type it twice. It's stored only as a salted hash, so it can't be read back, not even by you. Pick something you'll remember.</p>
+
+  <h3>b. Where live prices come from</h3>
+  <div class="dialog"><div class="t">Where should ZILLERS India get live NSE prices?</div>
+    <div class="f" style="color:var(--ink)">▸ FYERS (recommended, free real-time data)<br>&nbsp;&nbsp;Angel One SmartAPI (free real-time data)<br>&nbsp;&nbsp;Upstox (free real-time data)<br>&nbsp;&nbsp;Skip for now (Yahoo, delayed: research only)</div>
+    <div class="b"><span>Cancel</span><span class="p">Continue</span></div></div>
+  <p>For <b>FYERS</b>, these windows follow:</p>
+  <ol>
+    <li><b>FYERS API app</b>: a reminder of section 2, with buttons to <b>Copy redirect URL</b> and <b>Open myapi.fyers.in</b>. Click <b>I have them</b> when your App ID and Secret ID are ready.</li>
+    <li><b>FYERS App ID</b>: paste it, e.g. <code>ABCD1234EF-100</code>. The window checks the format and asks again if it looks wrong.</li>
+    <li><b>FYERS Secret ID</b>: paste it. It's saved on this Mac so the daily login is one click.</li>
+    <li><b>Log in now?</b>: choose <b>Log in now</b>. Your browser opens the FYERS login page. Sign in there with your own client ID, PIN and OTP, and approve the app. The page then says <i>“FYERS token saved locally”</i>, and the window confirms <b>FYERS connected for today</b>.</li>
+  </ol>
+  <div class="box tip"><b>You never type your FYERS PIN or OTP into ZILLERS India.</b>Those go only to FYERS's own login page. ZILLERS India receives a one-day data token from FYERS afterwards.</div>
+  <p>For <b>Angel One</b> the windows ask for the API key, client code, PIN and TOTP secret. For <b>Upstox</b>, the Analytics Token.</p>
+
+  <h3>c. Telegram alerts (optional)</h3>
+  <p>Choose <b>Skip</b>, or <b>Set up</b> to link a Telegram group now (see section 9).</p>
+
+  <h3>d. Start at login</h3>
+  <p><b>Yes, at login</b> starts ZILLERS India in the background whenever you log in to your Mac. macOS may show a <i>Background Items Added</i> notice; that's expected. You can turn it off later in Settings, or in System Settings → General → Login Items.</p>
+
+  <h3>e. All set</h3>
+  <p>A summary lists what was set up. Click <b>Open ZILLERS India</b>. You can change any answer later with <b>ZILLERS India Settings</b> on your Desktop. Values you don't change are kept.</p>
+
+  <h2><span class="n">7</span>First start</h2>
+  <ol class="steps">
+    <li>Your browser opens <code>http://127.0.0.1:8900</code>. Bookmark it. It works only on this Mac, and nobody else can reach it.</li>
+    <li>The first time, ZILLERS India downloads its market data in the background: the NSE universe, years of daily bars, intraday bars for the top 100 stocks, quarterly results and corporate actions. This takes <b>about 30–60 minutes</b>. Pages fill in as it goes.</li>
+    <li>Go to the <b>System</b> page and sign in with your administrator password. Check the provider chip: it shows <b>LIVE · FYERS</b> when your token is valid.</li>
+    <li>To paper-trade, on the System page before 09:15 IST: choose <b>PAPER</b>, press <b>RUN CHECKS</b> (all must pass), then <b>START ALL</b>.</li>
+  </ol>
+  <div class="box stop"><b>Paper money only.</b>ZILLERS India trades a simulated account on live prices, with full Indian charges (STT, exchange and SEBI fees, stamp duty, GST, DP). There is no code in it that sends orders to a broker.</div>
+</section>
+
+<section>
+  <h2><span class="n">8</span>Every trading day</h2>
+  <p>FYERS data tokens expire every day (their rule, not ZILLERS India's). Each trading morning, before 09:15 IST:</p>
+  <ol class="steps">
+    <li>Double-click <b>FYERS Daily Login</b> in the <b>ZILLERS India</b> folder on your Desktop.</li>
+    <li>Sign in to FYERS in the browser window that opens.</li>
+    <li>The Terminal says <i>FYERS connected for today</i> and restarts the data workers with the new token.</li>
+  </ol>
+  <p>If you forget, ZILLERS India shows a macOS notification when it starts, and the Telegram bot (if set up) reminds the group. Angel One and Upstox don't need this step.</p>
+
+  <h2><span class="n">9</span>Telegram alerts (optional)</h2>
+  <ol class="steps">
+    <li>In Telegram, message <b>@BotFather</b>, send <code>/newbot</code>, choose a name and copy the <b>token</b> it gives you (it looks like <code>123456789:AA…</code>).</li>
+    <li>Run <b>ZILLERS India Settings</b>, click <b>Set up</b> at the Telegram window and paste the token. The window checks it with Telegram and shows your bot's name.</li>
+    <li>Add the bot to your Telegram group, click <b>Wait for /setup</b>, then send <code>/setup</code> <i>in the group</i> from your own account. You become the bot's admin; everyone else in the group gets alerts and read-only commands.</li>
+    <li>The group receives a test message. From then on you get trade alerts, the 09:00 picks and the 15:45 summary. Only the admin can use <code>/halt</code> and <code>/pause</code>.</li>
+  </ol>
+  <div class="box warn"><b>One bot, one computer.</b>If the same bot already runs on another computer (for example a Windows PC), create a new bot for this Mac. Two computers polling one bot interfere with each other.</div>
+
+  <h2><span class="n">10</span>Shortcuts and everyday commands</h2>
+  <p>The installer puts a <b>ZILLERS India</b> folder on your Desktop:</p>
+  <table>
+    <tr><th style="width:34%">Shortcut</th><th>What it does</th></tr>
+    <tr><td><b>ZILLERS India</b></td><td>Starts it if needed and opens it in your browser.</td></tr>
+    <tr><td><b>FYERS Daily Login</b></td><td>The morning FYERS login (section 8).</td></tr>
+    <tr><td><b>ZILLERS India Settings</b></td><td>The setup windows again: change the password, broker keys, Telegram or start-at-login.</td></tr>
+    <tr><td><b>Stop ZILLERS India</b></td><td>Stops the terminal, the chart feed and the Telegram bot.</td></tr>
+    <tr><td><b>Uninstall ZILLERS India</b></td><td>Removes it (section 13).</td></tr>
+  </table>
+  <div style="break-inside: avoid"><p>In Terminal you can also run:</p>
+  <pre>~/ZillersIndia/mac/zillers.sh status     # what is running, and the FYERS token's expiry
+~/ZillersIndia/mac/zillers.sh restart    # restart everything
+~/ZillersIndia/mac/zillers.sh logs       # the last lines of the server log</pre></div>
+</section>
+
+<section class="page">
+  <h2><span class="n">11</span>Troubleshooting</h2>
+  <table>
+    <tr><th style="width:36%">What you see</th><th>What to do</th></tr>
+    <tr><td><i>“Apple could not verify…”</i> or <i>“unidentified developer”</i></td><td>Allow the installer once (section 4), or start it with the Terminal line in section 4.</td></tr>
+    <tr><td>The installer stops with a red message</td><td>Read the message: it says what's missing. The full log is in <code>~/Library/Logs/ZillersIndia-install.log</code>. Fix it, then run the installer again; it carries on safely.</td></tr>
+    <tr><td><i>Python libraries did not install</i></td><td>Check your internet connection and run the installer again. It falls back to the newest compatible versions automatically.</td></tr>
+    <tr><td>FYERS page shows <i>invalid redirect URL</i></td><td>The Redirect URL in your FYERS app must be exactly <code>http://127.0.0.1:8765/api/fyers/callback</code>. Fix it at myapi.fyers.in, then run FYERS Daily Login.</td></tr>
+    <tr><td>FYERS says <i>invalid App ID</i> or the token exchange fails</td><td>Use the full App ID including <code>-100</code>, and the Secret ID of the same app. Re-enter them in ZILLERS India Settings (<b>Replace it</b>).</td></tr>
+    <tr><td>Provider chip shows <b>DELAYED · Yahoo</b></td><td>No valid broker token: run FYERS Daily Login, or add a broker in Settings.</td></tr>
+    <tr><td>RUN CHECKS fails on <b>Ollama</b> or <b>Full debate</b></td><td>Open the Ollama app (Applications) and wait for it to start, or run the installer again and say Yes at step 6.</td></tr>
+    <tr><td>C++ kernels / Rust core / OCaml risk gate show a warning</td><td>Optional; everything works without them. To build them, install Apple's Command Line Tools (<code>xcode-select --install</code>), OCaml (<code>brew install ocaml</code>) or Rust (<code>rustup.rs</code>), then run the installer again.</td></tr>
+    <tr><td>The LEAN panel in the Lab says LEAN isn't installed</td><td>Run the installer again and say Yes at step 7.</td></tr>
+    <tr><td><i>Port 8900 is used by another program</i></td><td>Another app uses that port. Quit it, or run <code>~/ZillersIndia/mac/zillers.sh restart</code>.</td></tr>
+    <tr><td>The browser can't open 127.0.0.1:8900</td><td>Double-click the <b>ZILLERS India</b> shortcut; if it still fails, run <code>~/ZillersIndia/mac/zillers.sh logs</code> and look at the last lines.</td></tr>
+    <tr><td>Telegram bot doesn't answer</td><td>The bot must be a member of the group, and <code>/setup</code> must be sent inside the group. Run Settings → Telegram → Set up again.</td></tr>
+    <tr><td>Pages are empty right after installing</td><td>The first data download is still running (30–60 minutes). They fill in as it goes.</td></tr>
+  </table>
+
+  <h2><span class="n">12</span>Your data, privacy and safety</h2>
+  <ul>
+    <li><b>Keys stay on your Mac.</b> Broker and Telegram keys are saved in <code>~/ZillersIndia/.env</code>, readable only by your macOS user. They're read only by the data workers, never sent to the browser pages, and never logged.</li>
+    <li><b>Your password</b> is stored as a salted PBKDF2 hash (600,000 rounds), never as text.</li>
+    <li><b>Local only.</b> The terminal listens on <code>127.0.0.1</code>, so other devices on your network can't open it.</li>
+    <li><b>Market data only.</b> Broker connections are read-only in ZILLERS India: it paper-trades and never places, changes or cancels real orders.</li>
+    <li><b>Not advice.</b> Strategies are promoted only when they pass strict statistical gates (at least 100 out-of-sample trades, Deflated-Sharpe p &lt; 0.05, PBO &lt; 0.3, beating random timing after all charges), and even then past results don't predict future returns.</li>
+  </ul>
+
+  <h2><span class="n">13</span>Updating and uninstalling</h2>
+  <p><b>Update:</b> unzip the new <code>ZILLERS-India-macOS.zip</code> and double-click its installer. Your password, keys, settings, paper ledger and market data are kept.</p>
+  <p><b>Uninstall:</b> double-click <b>Uninstall ZILLERS India</b> on your Desktop and confirm. <code>~/ZillersIndia</code> (including your keys and data) and the Desktop folder move to the Trash, and start-at-login is removed. Python, Ollama, .NET and <code>~/lean</code> stay installed, because other apps may use them. Remove them yourself if you don't need them.</p>
+
+  <div class="box ok" style="margin-top:18px"><b>Need help?</b>Contact the project maintainer through the repository.<br><span class="muted">When you ask for help, send the last lines of <code>~/Library/Logs/ZillersIndia-install.log</code>. Never send your .env file, Secret ID or tokens.</span></div>
+</section>
+</body>
+</html>

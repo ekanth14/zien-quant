@@ -1,356 +1,284 @@
-# Zien Quant - Order Block Terminal
-
-The supplied November update archives have been reviewed and the company earnings
-pipeline is integrated at **`http://127.0.0.1:8765/company-research`**. It includes
-the imported chart explorer, collectors, causal features and model bridge, with
-unvalidated forecasts kept unavailable. See the [integration review and commands](docs/UPDATES_INTEGRATION_2026-11-16.md).
-
-[![CI](https://github.com/ekanth14/zien-quant/actions/workflows/ci.yml/badge.svg)](https://github.com/ekanth14/zien-quant/actions)
-![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)
-![Architecture](https://img.shields.io/badge/architecture-stdlib%20only-success.svg)
-![License](https://img.shields.io/badge/license-All%20Rights%20Reserved-red.svg)
-
 <p align="center">
-  <img src="docs/screenshots/zien_quant_hero_banner.svg" alt="Zien Quant Hero Banner" width="100%" />
+  <img src="docs/screenshots/banner.png" alt="ZILLERS India: paper trading and research for Indian shares, on your own computer" width="100%">
 </p>
 
-**Zien Quant** is a deterministic quantitative trading terminal and order block analysis workstation for Indian cash equities (National Stock Exchange - NSE). Built from the ground up on a **100% Python Standard Library backend** with zero third-party pip dependencies, it delivers deterministic technical order block detection, canvas-rendered intraday flow rivers, automated risk-to-reward gating, and local AI trade reasoning powered by Ollama and Laya AI ModernBERT System 1. Data is sourced from Yahoo Finance chart candles; the terminal is a single-owner administrative system and does not rely on direct exchange feeds, Level 2/3 order flow, or institutional participant tracking.
+[![CI](https://github.com/ekanth14/zien-quant/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ekanth14/zien-quant/actions/workflows/ci.yml)
 
-**Version 2.1.0** introduces verified previous close resolution, 1-minute candle matrix streaming with 5-second polling, canvas-rendered trajectory matrix fields, and explicit design preview labeling. The homepage provides the responsive workspace with market overview, stock scanner, watchlist, stock inspection, owner console, and Laya assistant. The Flow River remains available at `/flow`. See the [frontend version notes](docs/FRONTEND_V2.md).
+ZILLERS India is a research and **paper-trading** terminal for shares on India's National Stock Exchange (NSE). It scans the
+2,000 most traded stocks, tests trading strategies against years of prices, and runs a fleet of paper bots whose every
+order has to pass a strict risk check.
 
-The daily formula panel compares the strongest and weakest observed stocks using closed five-minute OHLCV indicators from the supplied research PDF: Central Pivot Range (CPR), Camarilla ($H_1..H_5, L_1..L_5$), Supertrend (10, 3.0), Session VWAP & $\pm 1\sigma$ bands, Wilder RSI(14), Relative Volume (RVOL), and Bollinger Bandwidth. Stocks are scored out of 100 with strict classification tiers: **Bullish** ($>70$), **Normal** ($50–70$), and **Bearish** ($<50$), with **Best Stock of the Day** and **Worst Stock of the Day** deterministic selection confirmed by Laya AI ModernBERT System 1 (`/v1/systemone`). See the [PDF analysis and local model setup](docs/PDF_FORMULA_ANALYSIS.md).
+**No real money is ever traded.** There is no code that sends an order to an exchange. Everything runs on your own computer
+at `http://127.0.0.1:8900`, and nothing is published to the internet.
 
----
+[See it](#see-it) | [How it works](#how-it-works) | [The risk limits](#the-risk-limits) | [Speed](#speed) |
+[Install](#install) | [Every trading day](#every-trading-day) | [Tests](#tests) | [Layout](#layout)
 
-## Visual Tour
+## See it
 
-### Quantitative Decision Architecture & Pipeline
-<p align="center">
-  <img src="docs/screenshots/quant_pipeline_architecture.svg" alt="Quant Pipeline Architecture" width="100%" />
-</p>
+**Money flow.** Where money moved in the last session: sectors on the left, and the stocks behind the biggest moves on the right.
 
-### 0–100 Scoring Formula & Classification Tiers
-<p align="center">
-  <img src="docs/screenshots/quant_formula_breakdown.svg" alt="Quant Formula & Tiers Breakdown" width="100%" />
-</p>
+![Ribbons run from each sector to the total inflow and outflow, and on to the stocks behind them](docs/screenshots/money-flow.png)
 
-### Intraday Workstation & Flow River
-| Intraday Flow River Terminal | Pinned Setup & Candlestick Profile |
-|:---:|:---:|
-| ![Desktop Terminal](docs/screenshots/desktop_terminal.png) | ![Flow River Details](docs/screenshots/flow_river_details.png) |
+| Sector map | Potential ranking |
+| --- | --- |
+| ![Sectors ranked by their move against the NIFTY 50](docs/screenshots/sector-map.png) | ![Stocks ranked by momentum, 52-week high, volatility and delivery](docs/screenshots/potential-ranking.png) |
+| Which sectors beat the NIFTY 50, and which are climbing | Every stock with enough history, scored on the same measures |
+| **Desk** | **Order flow** |
+| ![Daily candles of RELIANCE with averages, volume and RSI](docs/screenshots/desk.png) | ![Buying and selling pressure in RELIANCE, bar by bar](docs/screenshots/order-flow.png) |
+| One stock in depth: chart, indicators and the rule desk's view | An estimate of who was in control, buyers or sellers |
+| **Strategy Lab** | **Swing Lab** |
+| ![57 strategies tested on RELIANCE, with none promoted](docs/screenshots/strategy-lab.png) | ![Swing rules with their results on data they had not seen](docs/screenshots/swing-lab.png) |
+| Each strategy after costs, on prices that it hasn't seen | 23 swing rules, each with 7 ways to exit, over 1,675 stocks |
 
-| Responsive Tablet & Workspace View |
-|:---:|
-| ![Tablet Terminal](docs/screenshots/tablet_terminal.png) |
+The pictures show a saved copy of market data from December 2026. They are examples, not recommendations.
 
----
-
-## Core Capabilities
-
-- **0–100 Composite Quant Scoring Engine**: Rigorous, multi-factor indicator normalization incorporating Supertrend (25%), CPR & Camarilla pivots (25%), Relative Volume RVOL (20%), Wilder Smoothed RSI (15%), and Session VWAP $\pm 1\sigma$ bands (15%).
-- **Strict Classification Tiers**:
-  - **BULLISH (BUY)**: Composite Score $> 70.0$ / 100
-  - **NORMAL (NEUTRAL)**: Composite Score $50.0 – 70.0$ / 100
-  - **BEARISH (SELL)**: Composite Score $< 50.0$ / 100
-- **Automated Best & Worst Stock of the Day**: Deterministic identification of the single strongest accumulation candidate ($\max(\text{score} \ge 70)$) and weakest distribution candidate ($\min(\text{score} \le 50)$).
-- **Dual-Model Laya AI Decision System**: Fast ModernBERT System 1 classifier (`/v1/systemone`) provides sub-second confirmation and sentiment sanity checks, backed by Ollama `laya-quant:latest` / `gemma4:12b` for deep quantitative trade reasoning.
-- **Intraday Flow River**: High-framerate HTML5 Canvas stream visualizing price and volume momentum across 75+ intraday candle bars for the liquid NSE universe.
-- **Setup Cards with Strict R:R Gating**: Intraday trade opportunities with mathematical validation. Setups require a mandatory **Risk:Reward ratio $\ge 1.5$** anchored to verified swing pivots; invalid or low-expectancy structures are automatically discarded.
-- **Zero Synthetic Data Guarantee**: No fake candles, synthetic price randomizers, or invented levels. Missing or off-market data is honestly reflected via dedicated session states.
-- **Previous Session Playback Engine**: Automatically computes and replays real persisted Yahoo Finance candle data from the most recent completed market session when the exchange is closed or upstream feeds are down, with built-in holiday awareness.
-- **In-place Historical Chart**: Opens from the existing dashboard chart in a resizable side panel. It uses FYERS historical candles for NSE equities and indices, with 1D, 5D, 1M, 6M, YTD and custom ranges, synchronized intraday candles, volume when supplied, and clear historical-data timestamps. It is read-only and does not place orders.
-- **Laya AI Commentary**: Optional local intelligence integration with Ollama (`gemma4:12b`). Features strict regex numerical bounds validation against price discrepancies and a deterministic rules engine fallback.
-- **Resilient Upstream Scraper**: Multi-tiered fetcher with exponential backoff, randomized jitter, and an automatic circuit breaker tripping after consecutive upstream errors.
-- **Hardened Single-Owner Security**: Multi-factor authentication (TOTP), PBKDF2 HMAC-SHA256 password hashing, anti-CSRF token verification, session tracking, and sliding-window rate limiters.
-
----
-
-## Prerequisites
-
-| Requirement | Specification | Notes |
-|:---|:---|:---|
-| **Operating System** | Windows 10/11, Ubuntu 20.04+, Debian 11+, macOS 12+ | Cross-platform compatible |
-| **Python** | Python 3.12 or newer | Standard Library only; no `pip install` required |
-| **RAM** | 2 GB minimum (16 GB if running local Ollama LLM) | Lightweight stdlib memory footprint |
-| **Disk Space** | 250 MB free disk space | SQLite database with WAL mode |
-| **Optional LLM** | Ollama with `gemma4:12b` | Optional; terminal operates fully with rules engine |
-
----
-
-## Quickstart
-
-Run three commands in your terminal to start Zien Quant:
-
-### Linux / macOS
-```bash
-git clone https://github.com/ekanth14/zien-quant.git && cd zien-quant
-bash scripts/setup.sh
-python manage.py init-owner
-bash scripts/run.sh
-```
-
-### Windows (PowerShell)
-```powershell
-git clone https://github.com/ekanth14/zien-quant.git; cd zien-quant
-.\scripts\setup.ps1
-python manage.py init-owner
-.\scripts\run.ps1
-```
-
-Open your browser at: **`http://127.0.0.1:8765/`**
-
-The homepage opens the new reference-inspired workspace; `/index.html` opens the same interface. Open **`http://127.0.0.1:8765/flow`** for the existing Flow River. No frontend build step or Node.js installation is required to run either interface. If no live or archived observations are available, the workspace shows the data-unavailable state instead of generated sample prices.
-
----
-
-## Step-by-Step Installation Guide
-
-### Step 1: Clone Repository
-```bash
-git clone https://github.com/ekanth14/zien-quant.git
-cd zien-quant
-```
-
-### Step 2: Run Setup Script
-The automated setup script creates runtime database directories (`work/runtime/`, `work/backups/`), instantiates configuration from `.env.example`, runs SQLite database schema migrations, seeds the top-100 liquid stock master catalog, and tests Ollama status.
-
-- **Linux / macOS**: `bash scripts/setup.sh`
-- **Windows**: `.\scripts\setup.ps1`
-
-### Step 3: Initialize Owner Account
-Zien Quant operates on a single-owner administrative security model. Initialize your administrative credentials:
-```bash
-python manage.py init-owner --email "owner@example.com" --password "YourStrongPassword123!"
-```
-*The command outputs your secret TOTP key. Add this key to your authenticator app (Google Authenticator, Authy, etc.).*
-
-### Step 4: (Optional) Setup Ollama for Local AI Synthesis
-If you want deep qualitative reasoning alongside deterministic signals:
-1. Install [Ollama](https://ollama.ai).
-2. Pull or build the Laya AI models:
-   ```bash
-   # System 1: Ultra-fast 421M parameter trade bias decision model (~200ms)
-   ollama pull laya
-
-   # System 2: Deep qualitative quantitative reasoning assistant
-   ollama pull gemma4:12b
-   # Or create the specialized assistant from Modelfile:
-   ollama create laya-ai -f Modelfile
-   ```
-3. Ensure the daemon is running on `http://127.0.0.1:11434`.
-
-*If Ollama is not installed or unreachable, Zien Quant operates seamlessly using its internal 0ms deterministic quantitative rules engine.*
-
-### Step 5: Start Server
-```bash
-python server.py --host 127.0.0.1 --port 8765
-```
-
-### Step 6: Verify System Health
-Run the terminal doctor check:
-```bash
-python manage.py doctor
-```
-
----
-
-## Terminal User Guide
-
-### 1. The Flow River Visualization
-The top panel renders the **Flow River**, an animated intraday price & volume flow display.
-- **Horizontal Axis**: 75 rolling 5-minute candles across the trading day (09:15 to 15:30 IST).
-- **Vertical Spread**: Percentage deviation from session open (-3% to +3%).
-- **Color Coding**: Emerald green streams denote bullish momentum; magenta/amber streams denote bearish pressure or consolidation.
-- **Interactive Tooltips**: Hover over any stock stream to inspect current RSI, Relative Volume (RVOL), VWAP distance, and composite score. Click to pin the inspector card.
-
-### 2. The 4 Funnel Stages
-All tracked equities pass through a continuous mathematical pipeline:
-1. **Movers**: Intraday price change threshold filter ($|\Delta\%| \ge 1.0\%$).
-2. **Volume**: Relative Volume expansion ($RVOL \ge 1.2$).
-3. **Pressure**: Directional algorithmic composite score ($\ge 60$ for bullish, $\le 40$ for bearish).
-4. **Setups**: Technical setup qualification requiring execution grade (A+, A, B) and risk-to-reward ratio gating ($R:R \ge 1.5$).
-
-### 3. Setup Cards & R:R Gating
-Actionable trade setups are rendered as cards in the lower console:
-- **Mandatory R:R Gate**: Every trade setup requires a minimum calculated Risk:Reward ratio of **1.5**.
-- **Stop Loss & Target Calculation**: Stops are anchored beyond technical order block invalidation thresholds; targets are set at opposing liquidity boundaries. Setups failing the R:R threshold or missing verified candle levels are suppressed.
-- **Conviction Score**: Ranked 0 to 100 based on multi-timeframe trend alignment, VWAP positioning, and volume confirmation.
-
-### 4. Session States & Honest Transparency
-- **`LIVE` (Green Badge)**: Market is open (Monday–Friday, 09:15–15:30 IST), and live Yahoo Finance chart candles are streaming.
-- **`CLOSED` (Slate Badge)**: Market is closed (weekends, evenings, or NSE official holidays). The terminal displays the **Previous Session view**, reconstructing the entire terminal from real, verified historical candles of the last completed session.
-- **`FEED_DOWN` (Amber Badge)**: Upstream feed outage detected. The terminal alerts the user immediately and switches to the last verified snapshot without fabricating fallback data.
-
-### 5. Laya AI Commentary & Numerical Validator
-- When Ollama is active, the terminal badge displays **`AI - gemma4:12b`**.
-- When Ollama is offline or processing, the badge displays **`Rules engine`**.
-- Every AI output is verified by a strict numerical consistency validator that verifies reported price levels against actual input data within 0.2%, disallowing invented targets, stops, or percentages. Note that the validator checks numerical consistency only; it does not verify conceptual statements.
-
----
-
-## Architecture Overview
+## How it works
 
 ```mermaid
+%%{init: {"flowchart": {"rankSpacing": 24, "nodeSpacing": 22, "padding": 10}}}%%
+flowchart LR
+  subgraph IN["Market data"]
+    B["Your broker<br/>FYERS, Dhan,<br/>Angel One, Upstox"]
+    N["NSE daily files"]
+    Y["Yahoo Finance<br/>research only"]
+  end
+  subgraph PC["Your computer"]
+    G["Shared budget<br/>for broker calls"]
+    D[("Price database")]
+    R["Scanner,<br/>ranking, labs"]
+    K["Simulations"]
+    F["Paper fleet"]
+    L[("Paper ledger")]
+  end
+  subgraph OUT["What you see"]
+    W["Browser pages"]
+    T["Telegram group"]
+  end
+  W ~~~ GAP["gap gap"]
+  T ~~~ GAP
+  B --> G --> D
+  N --> D
+  Y --> D
+  D --> R
+  R <--> K
+  R --> F
+  G -- live prices --> F
+  F --> L
+  R --> W
+  L --> W
+  L --> T
+  classDef rust fill:#14553f,stroke:#1fb888,color:#ffffff
+  classDef cpp fill:#2f3a7a,stroke:#7c8cff,color:#ffffff
+  classDef py fill:#4a4020,stroke:#d6a93a,color:#ffffff
+  class G,D,R,L,W,T rust
+  class K cpp
+  class F py
+  classDef gap fill:none,stroke:none,color:transparent
+  class GAP gap
+```
+
+Green is Rust, blue is C++ and yellow is Python. The fleet's main loop is Python, and Rust applies its price rules. On Mac and
+Linux, Python also makes the broker calls, runs the Telegram bot and serves the pages.
+
+### The life of a paper order
+
+A signal has to get past every step. One refusal is enough to stop it, and the journal records why.
+
+```mermaid
+%%{init: {"flowchart": {"rankSpacing": 26, "nodeSpacing": 46, "wrappingWidth": 420}}}%%
 flowchart TD
-    subgraph DataLayer ["Data & Storage Layer"]
-        YF["Yahoo Finance 5m/1m Feeds"] --> SCR["Scraper Engine (Jitter, Circuit Breaker)"]
-        SCR --> ARCH[("SQLite candles.db (WAL)")]
-        CAT[("SQLite stock_master.db (2613 Symbols)")]
-    end
-
-    subgraph QuantEngine ["Quant Math & Scoring Engine"]
-        ARCH --> IND["Math Indicators (CPR, Camarilla H1-H5/L1-L5, Supertrend, VWAP ±1σ, RSI, RVOL)"]
-        IND --> SCORE["0-100 Composite Scoring Formula"]
-        SCORE --> TIERS{"Strict Tiers Classification"}
-        TIERS -->|"Score > 70"| BULL["BULLISH (BUY)"]
-        TIERS -->|"50 ≤ Score ≤ 70"| NORM["NORMAL (NEUTRAL)"]
-        TIERS -->|"Score < 50"| BEAR["BEARISH (SELL)"]
-        BULL --> BEST["Best Stock of the Day"]
-        BEAR --> WORST["Worst Stock of the Day"]
-    end
-
-    subgraph AIIntelligence ["Laya AI Decision Engine"]
-        BEST & WORST --> SYS1["ModernBERT System 1 (/v1/systemone)"]
-        SYS1 -->|"Fast Confirmation"| CONF["Trade Sanity Check"]
-        CONF --> OLLAMA["Ollama laya-quant:latest (Reasoning & Copilot)"]
-    end
-
-    subgraph Presentation ["Presentation Layer"]
-        CONF & OLLAMA --> SRV["ThreadingHTTPServer (Stdlib)"]
-        SRV --> UI1["Workspace & Daily Ranking Panel (/)"]
-        SRV --> UI2["HTML5 Canvas Flow River (/flow)"]
-    end
+  S["Signal: EMA 9/21, a volatility breakout,<br/>or a strategy that passed the Lab"]
+  P["Plan: buy at the live ask, with a stop and a target"]
+  A["Local AI debate, for and against"]
+  V["16 risk rules, in Rust"]
+  Q["Size: the smallest amount that any limit allows"]
+  C["Costs: the target must earn at least 3 times as much"]
+  M["Last check in whole numbers, proved with Rattle"]
+  O["Second opinion in OCaml, which can only refuse"]
+  B["Bought on paper"]
+  E["Sold at the stop, at the target, when its time is up,<br/>or at 15:00 for intraday trades"]
+  X["Refused, with the<br/>reason in the journal"]
+  S --> P --> A
+  A -- approved --> V
+  V -- all kept --> Q --> C
+  C -- worth it --> M
+  M -- within limits --> O
+  O -- agrees --> B --> E
+  A -. no .-> X
+  V -. no .-> X
+  C -. no .-> X
+  M -. no .-> X
+  O -. no .-> X
+  classDef ok fill:#14553f,stroke:#1fb888,color:#ffffff
+  classDef no fill:#6b1f33,stroke:#ff5f7e,color:#ffffff
+  class B,E ok
+  class X no
 ```
 
-- **Runtime Zero-Pip**: Zero external pip modules. All HTTP routing, thread pooling, cryptographic authentication, and JSON/Gzip serialization run on standard library modules.
-- **Database Engine**: SQLite 3 with Write-Ahead Logging (`PRAGMA journal_mode=WAL`), isolated connection pools, and migration scripts.
-- **Frontend Core**: Handcrafted Vanilla JavaScript (ES2022) and CSS3; zero external CDNs, bundlers, or remote fonts. Completely operational in air-gapped environments.
+If OCaml isn't installed, the order goes ahead on Rust's decision.
 
----
+### How a strategy earns its place
 
-## Security Model
+The Lab tries dozens of strategies, so some will look good by luck. A strategy reaches the fleet only if it passes every test.
 
-- **Authentication Matrix**: Role-based access control distinguishing between `owner`, authenticated `trader`, and public read-only viewers.
-- **Local Data Sovereignity**: Trade queries, logs, and AI synthesis remain entirely on local hardware (`127.0.0.1`).
-- **CSRF Defense**: Session-bound cryptographic tokens required on all POST, PUT, and DELETE actions.
-- **Sliding-Window Rate Limiting**: IP-based rate limiting prevents brute-force authentication and API abuse.
-
----
-
-## Management CLI
-
-Execute administrative operations from the repository root:
-
-```bash
-# Comprehensive health and diagnostic audit
-python manage.py doctor
-
-# Initialize or inspect owner configuration
-python manage.py init-owner
-python manage.py status
-
-# Create an ACID-safe SQLite database backup
-python manage.py backup
-
-# Import equity master database from CSV or seed top 100
-python manage.py import-stock-master [path/to/nse_master.csv]
-
-# Inspect candle archive row counts and timeframes
-python manage.py candle-stats
+```mermaid
+%%{init: {"flowchart": {"rankSpacing": 26, "nodeSpacing": 46, "wrappingWidth": 420}}}%%
+flowchart TD
+  A["Test on older prices, then on newer, unseen ones"]
+  B["At least 100 trades on the unseen prices"]
+  C["Profitable after costs, even with double the slippage"]
+  D["Better than luck, given how many strategies were tried"]
+  E["Less than a 30% chance of being overfitted"]
+  F["Better than random entry times"]
+  G["Tested on your broker's own prices"]
+  H["Promoted to the paper fleet"]
+  Z["Stays in the Lab"]
+  A --> B -- yes --> C -- yes --> D -- yes --> E -- yes --> F -- yes --> G -- yes --> H
+  B -. no .-> Z
+  C -. no .-> Z
+  D -. no .-> Z
+  E -. no .-> Z
+  F -. no .-> Z
+  G -. no .-> Z
+  classDef ok fill:#14553f,stroke:#1fb888,color:#ffffff
+  classDef no fill:#6b1f33,stroke:#ff5f7e,color:#ffffff
+  class H ok
+  class Z no
 ```
 
----
+The bar is high on purpose. In the picture above, none of the 57 strategies passed.
 
-## Deployment
+## The risk limits
 
-### Docker Deployment (Untested)
-Reference deployment manifests are provided under `marketscope/deploy/` (`Dockerfile`, `docker-compose.yml`, `Caddyfile`). Because Docker was not present in the local verification environment, these manifests are currently **untested** and provided as community deployment templates.
+The paper account starts with ₹10 lakh. These are the defaults in [`config/india.json`](config/india.json).
 
----
+| Limit | Default |
+| --- | --- |
+| Loss if a trade hits its stop | 0.5% of the account |
+| Size of one position | 15% of the account |
+| Share of a stock's average daily turnover | 1% |
+| Distance to the stop | at least 0.6% of the price |
+| Open positions | 4, and 2 in one sector |
+| New positions a day | 8 |
+| The fleet halts itself | after losing 2% in a day, or 10% from its peak |
 
-## Testing
+[Rattle](https://github.com/anthropics/rattle), a programming language from Anthropic, has proved that an order which passes
+the last check in [`limits.rs`](rust/src/limits.rs) keeps within every limit on an order, give or take one paisa, whatever the
+numbers are. The proof covers the rules, not whether a price is right, and not the halt in the last row. The
+[Rattle notes](rattle/README.md) say what else it leaves out.
 
-Run the full automated test suite (142 tests) directly with Python's built-in test runner:
+## Which language does what
 
-```bash
-python -m unittest discover -s tests
+| Language | Its job here | Why |
+| --- | --- | --- |
+| Rust | Data, scanner, ranking, labs, paper ledger and risk check. On Windows also the broker calls, Telegram bot and web server | Fast, and careful with memory and errors |
+| Python | The fleet's main loop, AI debate, research pages and backtest engines | Has the research libraries. Also stands in for Rust |
+| C++ | Monte Carlo and GARCH simulations | Fast number work |
+| OCaml | A second, separate risk check | Separate code is unlikely to share the same mistake |
+| Rattle | Proves the risk limits. It never runs while you trade | A proof covers every possible order |
+| JavaScript | The pages in your browser | Browsers run it |
+
+Without the Rust core, or with `INDIA_RUST=0`, the Python version of each part answers instead. The tests compare the two.
+
+## Speed
+
+![Seconds to finish each job in Python and with the Rust core. Scanning 2,000 stocks: 11.6 and 0.7. Ranking: 9.0 and 0.2. Strategy Lab on 15-minute bars: 7.8 and 2.7. Swing Lab: 4.8 and 0.2. Strategy Lab on daily bars: 2.2 and 1.3.](docs/screenshots/speed.png)
+
+Measured on one Windows 11 laptop in December 2026. Yours will differ.
+
+## Install
+
+You need Windows 11, Python 3.12 and, for live prices, an account with one of the four brokers. FYERS is the one described here;
+the [data provider guide](docs/ZILLERS_INDIA_DATA_PROVIDERS.md) covers the rest. For a Mac, `scripts/build_mac_installer.py` builds an
+installer, which hasn't been tested with this version yet.
+
+```powershell
+py -3.12 -m venv work\india-venv
+work\india-venv\Scripts\python.exe -m pip install -r india_terminal\requirements.txt
+work\india-venv\Scripts\python.exe -m india_terminal setup
 ```
 
-Run syntax and bytecode compilation verification:
-```bash
-python -m compileall -q .
+`setup` creates the administrator password that protects the controls. If you forget it, see the
+[morning guide](docs/ZILLERS_INDIA_MORNING.md#forgot-the-administrator-password).
+
+Copy `.env.example` to `.env` and put your keys there. Git ignores that file, so your keys stay on your computer.
+
+**Recommended: the Rust core.** Install Rust from [rustup.rs](https://rustup.rs) and the MSVC Build Tools, stop the terminal, then run:
+
+```powershell
+work\india-venv\Scripts\python.exe scripts\build_rust.py
 ```
 
-Run secret scanner:
-```bash
-python scripts/secret_scan.py --working-tree-only
+`scripts\check_rust_core.py` then compares Rust with Python on your own data.
+
+**Optional:**
+
+- **AI debate:** [Ollama](https://ollama.com) with `qwen3:8b`. The fleet needs it, but the research pages don't.
+- **C++ simulations:** `scripts\build_native.py`, with the MSVC Build Tools.
+- **Second risk check:** OCaml in WSL Ubuntu, from `ocaml/risk_gate`.
+
+## Every trading day
+
+```mermaid
+%%{init: {"flowchart": {"rankSpacing": 34, "nodeSpacing": 46, "wrappingWidth": 420}}}%%
+flowchart LR
+  A["<b>Before 09:15</b><br/>renew the login,<br/>start ZILLERS,<br/>press START ALL"]
+  D["<b>Checks</b><br/>broker, data,<br/>models, engines"]
+  E["The System page<br/>names what failed"]
+  F["<b>From 09:15</b><br/>the fleet trades<br/>on paper"]
+  G["<b>14:45</b><br/>last intraday<br/>entry"]
+  H["<b>15:00</b><br/>intraday trades<br/>are closed"]
+  I["<b>15:45</b><br/>summary in<br/>Telegram"]
+  A --> D -- pass --> F --> G --> H --> I
+  I ~~~ GAP["gap gap"]
+  D -. fail .-> E -.-> A
+  classDef ok fill:#14553f,stroke:#1fb888,color:#ffffff
+  classDef no fill:#6b1f33,stroke:#ff5f7e,color:#ffffff
+  class F ok
+  class E no
+  classDef gap fill:none,stroke:none,color:transparent
+  class GAP gap
 ```
 
----
+1. Renew the FYERS login, which ends every day at 06:00 IST:
+   `work\india-venv\Scripts\python.exe scripts\connect_fyers.py`
+2. Start everything: `powershell -ExecutionPolicy Bypass -File scripts\zillers_india_start.ps1`
+3. Open http://127.0.0.1:8900/system, sign in, choose **PAPER**, then **START ALL**.
 
-## Documentation
+**HALT**, at the top of every page, stops the fleet at once. The [morning guide](docs/ZILLERS_INDIA_MORNING.md) has the full checklist.
 
-For specialized setup and engineering documentation:
-- [Deep-Dive Installation & Systemd Service](docs/INSTALL.md)
-- [System Architecture & Data Schemas](docs/ARCHITECTURE.md)
-- [Configuration & Environment Variables](docs/CONFIGURATION.md)
-- [Complete REST API Reference](docs/API.md)
-- [Troubleshooting & Diagnostics](docs/TROUBLESHOOTING.md)
+### FYERS limits
 
----
+FYERS allows 50 data calls a minute and 5,000 a day, and blocks an account that keeps going over. All parts of ZILLERS therefore
+share one budget of at most 20 calls a minute and 4,800 a day. If FYERS still refuses a call, everything waits 65 seconds and then
+runs slower for the rest of the day.
 
-## License & Copyright
+## Tests
+
+```powershell
+work\india-venv\Scripts\python.exe -m unittest discover -t . -s india_terminal -p "test*.py"
+work\india-venv\Scripts\python.exe -m unittest india_terminal.tests
+```
+
+GitHub runs them on Windows and Linux for every change, checks that Rust, C++ and OCaml agree with Python, and looks for leaked keys.
+
+## Layout
+
+| Path | Contents |
+| --- | --- |
+| `india_terminal/` | The terminal: data, scanner, labs, fleet, ledger, web pages and tests |
+| `config/india.json` | Market hours, costs, scanner and risk settings |
+| `rust/` | The Rust core |
+| `native/`, `ocaml/` | C++ simulations and the OCaml risk check |
+| `rattle/` | The proof of the risk limits |
+| `scripts/` | FYERS login, start scripts and builds |
+| `installer/macos/` | Mac installer |
+| `docs/` | Guides: [mornings](docs/ZILLERS_INDIA_MORNING.md), [Quant page](docs/ZILLERS_INDIA_QUANT.md), [Telegram](docs/ZILLERS_INDIA_TELEGRAM.md), [data providers](docs/ZILLERS_INDIA_DATA_PROVIDERS.md), [LEAN](docs/ZILLERS_INDIA_LEAN.md), [backtest engines](docs/OPEN_SOURCE_ENGINES.md) |
+| `work/` | Your local environments and data, ignored by Git |
+
+## Good to know
+
+This is research software, not investment advice. Paper results don't show what real trades would have earned.
 
 Copyright (c) 2026. All rights reserved.
-
-Unauthorized copying, distribution, or modification of this software via any medium is strictly prohibited without explicit written permission.
-
-## Results & Reactions
-
-Open `/results` from the dashboard to see date-wise published financial results **only for companies in this website’s stock catalogue**. The server checks NSE disclosures every five minutes while running and the page refreshes every minute. It includes comparable quarterly figures, source documents, revisions, company disclosures and evidence from earlier earnings reactions.
-
-Historical evidence and conditional watches require adequate real price history; the proposed opening-rise/pullback/recovery pattern is not assumed to be true. See [data coverage, formulas, configuration and limitations](docs/RESULTS_RESEARCH.md).
-
-## Historical Chart Data Setup
-
-The dashboard’s historical chart uses FYERS’s official historical-data API and NSE symbol master. Add `FYERS_APP_ID` and `FYERS_ACCESS_TOKEN` to the repository’s local `.env` file, then restart the server. The credentials remain server-side and are never sent to the browser. Without them, the chart shows a setup or provider error state. FYERS account permissions and subscription limits control the available history; some plans may not provide intraday candles as far back as 6 May 2023. Existing dashboard candles continue to use their current data path.
-
-## Paper-trading watchlist (experimental, simulation only)
-
-The **Paper watchlist** and **Paper day report** views are embedded at `/#paperwatch` and `/#paper-report`. They are separate from the three-company Results & Reaction Lab and the personal saved-symbol Watchlist. No Kite trading API or real-order execution is connected.
-
-Engine-approved BUY/BULL and SELL/BEAR setups require matching closed-candle confirmation. The original decision engine and its R:R gate remain unchanged. The simulator creates an independent, explicitly labelled ATR(14) plan at the engine entry-zone midpoint: stop 1 ATR, target 2 ATR by default, with the original minimum R:R enforced. It waits up to 15 minutes for a hypothetical limit-entry touch on subsequent candles. A SHORT sells first from zero holdings and buys to cover. Pending/open margin is reserved across the portfolio; short proceeds cannot finance other positions.
-
-All parameters are in [config/papertrade.yaml](config/papertrade.yaml), written in JSON-compatible YAML so the application retains its standard-library-only runtime. Defaults: ₹3,00,000 virtual capital, 1% planned risk per trade including estimated fees/slippage, assumed 5× leverage ceiling, and ₹1,00,000 margin cap per trade. This does not assert any stock's actual MIS eligibility. Fees approximate the configured NSE intraday schedule and must be verified against current broker charges: [Zerodha charges](https://zerodha.com/charges/). Slippage defaults to 5 bps against each fill; it is included in fill prices and disclosed separately, never subtracted twice.
-
-Paper states are PENDING → OPEN → CLOSED or PENDING → EXPIRED. Same-candle stop/target collisions take the stop first. The entry candle cannot claim a target because intrabar order is unknown. Trailing updates apply only to subsequent candles. Reversal and flipping are OFF by default. Open trades are squared off using the close of the candle **ending at 15:15 IST**, rather than looking ahead into the candle starting then. Missing boundary data produces an explicitly unpriced simulated closure and unknown P&L. Fees and gap risk can exceed the planned stop budget.
-
-A server-owned worker monitors the website's existing source and candle archive. It logs the existing signal journal's IDs but does not treat the journal's immediate OPEN outcome as a filled trade. An independent watchdog handles expiry, square-off and the 15:35 report deadline even if a source request blocks. The laptop and server must remain running; late recovery is recorded without pretending the process ran while offline. NSE's installed published **2026 regular-session calendar** gates live operation. Holidays/weekends, unconfigured November 8 special-session hours and unsupported years are blocked. This calendar is separate from the original Results Lab's bounded calendar; no special hours are invented.
-
-Day reports are stored in SQLite, available when the market is closed, and exportable as CSV/JSON. They contain simulated achieved net P&L, returns, R, costs, expired/gated signals, realized-equity statistics and a curve. MFE/MAE use only fully held interior candles in complete windows; entry/exit-bar tick order cannot be known from OHLC. “Could have made” and alternative-parameter/gate-bypass replays are **HINDSIGHT / HYPOTHETICAL**, with independent sizing and coverage checks. They are not future forecasts or a combined executable counterfactual portfolio. Laya computes none of these numbers. Empty or unpriced data never becomes demo profit.
-
-To load backend changes from a normal local Terminal:
-
-```bash
-cd /path/to/zien-quant
-bash ./scripts/restart-local.sh
-```
-
-Optional offline research replay, isolated from the live ledger:
-
-```bash
-python3.12 scripts/replay_paper_watchlist.py --day 2026-10-26 \
-  --symbols ABDL AEGISVOPAK APLAPOLLO APOLLO ATHERENERG ATUL AUBANK AVANTEL \
-  --output work/papertrade-validation/2026-10-26-replay.json
-```
-
-New tests are pytest-collectable. Pytest is a development dependency, not a server dependency:
-
-```bash
-python3.12 -m venv .venv
-./.venv/bin/python -m pip install -r requirements-dev.txt
-./.venv/bin/python -m pytest tests/test_papertrade_watchlist.py tests/test_papertrade_routes.py
-npm test
-```
-
-They also run without installing pytest using `python3.12 -m unittest discover -s tests -p 'test_papertrade*.py'`. The local real-archive replay test is skipped in source-only checkouts without `candles.db`. See [CHANGELOG_PAPERTRADE.md](CHANGELOG_PAPERTRADE.md) for the exact scope, checks and deployment limits.

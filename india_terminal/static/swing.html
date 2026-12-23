@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swing · ZILLERS India</title>
+<link rel="icon" href="/assets/z-app-icon.png">
+<link rel="stylesheet" href="/desk.css">
+<link rel="stylesheet" href="/india.css">
+<style>
+  .bt3 { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; margin: 4px 0 10px; }
+  .bt3 div { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; min-width: 0; }
+  .bt3 span { display: block; color: var(--muted); font-size: 10px; } .bt3 b { font: 600 14px var(--mono); }
+  .badge { display: inline-block; font: 700 9.5px var(--mono); letter-spacing: .08em; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .badge.ok { border-color: rgba(46,230,166,.6); color: var(--green); }
+  .badge.run { border-color: rgba(255,197,107,.6); color: var(--amber); }
+  .clickable tbody tr { cursor: pointer; }
+  tr.sel td { background: rgba(220,225,235,.09); }
+  tr.sub td { background: rgba(255,255,255,.02); font-size: 11px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 11px; color: var(--muted); margin: 2px 0 6px; }
+  .legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: 3px; }
+  .legend i.box { height: 9px; vertical-align: 0; }
+  svg.ch { display: block; width: 100%; }
+  .form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-bottom: 8px; }
+  .form label { display: flex; flex-direction: column; gap: 3px; font-size: 10.5px; color: var(--muted); }
+  .form input { width: 130px; background: var(--panel2); color: var(--txt); border: 1px solid var(--line); font: 12px var(--mono); padding: 5px 8px; border-radius: 4px; text-transform: uppercase; }
+  .groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 10px; }
+  .groups h4, .sh { margin: 4px 0; font-size: 11px; letter-spacing: .08em; color: var(--muted); }
+  .state { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 6px 0; font-size: 12px; background: var(--panel2); }
+  .progress { height: 4px; background: rgba(255,255,255,.06); border-radius: 2px; overflow: hidden; margin: 6px 0; }
+  .progress i { display: block; height: 100%; background: var(--amber); }
+</style>
+</head>
+<body>
+<header class="strip" id="strip"></header>
+<main class="page">
+  <section class="panel" id="head-panel">
+    <div class="ph"><span><b>SWING LAB</b> <em id="meta">23 daily swing rules × 7 exits · whole universe · next-day-open entries · CNC costs</em></span>
+      <span class="tools"><span id="run-state" class="badge">…</span><button class="btn sm" id="refresh" title="Re-run the study on the archive (local CPU only, at most every 10 minutes)">RE-RUN</button></span></div>
+    <div class="progress" id="progress" hidden><i style="width:0"></i></div>
+    <div class="bt3" id="facts"></div>
+    <p class="note" id="market"></p>
+  </section>
+
+  <section class="panel" id="rules-panel">
+    <div class="ph"><span><b>RULE SCORECARD</b> <em>best exit per rule by excess over the equal-weight universe · click a rule for every exit</em></span></div>
+    <div id="rules" class="clickable"><p class="muted">Loading the study…</p></div>
+    <details class="how"><summary>How the study is run</summary><p>Every rule is tested on every top-2,000 stock with at least 250 archived daily bars. A signal at a close is bought at the next session's open with the stop set before entry. Exits are walked session by session: a gap through the stop fills at that open, a stop inside the bar fills at the stop, a target fills at the target, and time or indicator exits fill at the close. Only one trade per stock and rule is open at a time. Every round trip pays ZILLERS' own CNC charges on a ₹1 lakh order (brokerage, STT, exchange, SEBI, stamp duty, DP and GST from config/india.json) plus 0.05% slippage a side. Excess is the trade's gross return minus the equal-weight universe's return over the same days. In-sample is the first two thirds of entry dates and out-of-sample the last third. A rule is marked WORKING when its best exit has at least 30 trades, an excess of 0.25% or more, a positive out-of-sample excess and a positive net. Moves over 35% in a day (bad prints or unadjusted splits) drop the trade. Survivorship bias: the universe is today's top 2,000. This describes the past and is not a forecast. Ported from market-lab (MIT).</p></details>
+  </section>
+
+  <section class="panel half" id="pf-panel">
+    <div class="ph"><span><b>MODEL PORTFOLIO</b> <em id="pf-meta">the candidate system against NIFTY 50 and the equal-weight universe</em></span></div>
+    <div id="pf"><p class="muted">Loading…</p></div>
+  </section>
+
+  <section class="panel half" id="prof-panel">
+    <div class="ph"><span><b>WHERE IT WORKED</b> <em>the candidate's own trades (market filter on), net % per trade</em></span></div>
+    <div id="prof"><p class="muted">Loading…</p></div>
+  </section>
+
+  <section class="panel" id="radar-panel">
+    <div class="ph"><span><b>RADAR</b> <em id="radar-meta">the candidate system on the latest close</em></span>
+      <span class="seg" id="radar-tabs" role="tablist"><button data-k="forming" class="on">FORMING</button><button data-k="signals">SIGNALS</button><button data-k="open">OPEN</button><button data-k="recent">RECENT EXITS</button></span></div>
+    <div id="radar" class="clickable"><p class="muted">Loading…</p></div>
+  </section>
+
+  <section class="panel" id="chart-panel">
+    <div class="ph"><span><b id="c-title">STOCK CHART</b> <em id="c-meta">daily bars with every trade of the chosen rule: entry, stop and target boxes</em></span></div>
+    <form class="form" id="c-form">
+      <label>Symbol <input id="c-sym" value="RELIANCE" autocomplete="off" aria-label="Symbol"></label>
+      <label>Rule <select id="c-rule" aria-label="Rule"></select></label>
+      <label>Exit <select id="c-exit" aria-label="Exit"></select></label>
+      <button class="btn">SHOW</button>
+    </form>
+    <div class="legend"><span><i class="box" style="background:rgba(46,230,166,.35)"></i>entry → target</span><span><i class="box" style="background:rgba(255,93,125,.35)"></i>entry → stop</span>
+      <span><i style="background:#fff"></i>held (entry to exit)</span><span>▲ entry · ● exit (green win, red loss) · ◆ signal on the last close</span></div>
+    <svg class="ch" id="c-chart" role="img" aria-label="Daily chart with swing trades"></svg>
+    <div id="c-state"></div>
+    <div id="c-trades"></div>
+  </section>
+</main>
+<footer class="foot"><span class="foot-brand"><img src="/assets/z-emblem-large.png" alt="" width="18" height="14"> ZILLERS India · NSE research &amp; paper terminal</span><span>Paper money only · live orders locked · not investment advice</span></footer>
+<script src="/common.js"></script>
+<script src="/zplot.js"></script>
+<script src="/swing.js"></script>
+</body>
+</html>

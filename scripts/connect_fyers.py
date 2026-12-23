@@ -71,16 +71,28 @@ def exchange_code(app, secret, code, opener=None):
     return token
 
 
+def env_value(key, root=ROOT):
+    """One KEY=value from .env, or '' (never printed)."""
+    target = root / '.env'
+    if not target.exists():
+        return ''
+    for line in target.read_text(encoding='utf-8').splitlines():
+        name, sep, value = line.partition('=')
+        if sep and name.strip() == key:
+            return value.strip().strip('"').strip("'")
+    return ''
+
+
 def save_token(app, token, root=ROOT):
     target = root / '.env'
-    lines = target.read_text().splitlines() if target.exists() else []
+    lines = target.read_text(encoding='utf-8').splitlines() if target.exists() else []
     keys = {'FYERS_APP_ID', 'FYERS_ACCESS_TOKEN', 'MS_MARKET_PROVIDER'}
     lines = [line for line in lines if line.split('=', 1)[0].strip() not in keys]
     lines += [f'FYERS_APP_ID={app}', f'FYERS_ACCESS_TOKEN={token}', 'MS_MARKET_PROVIDER=fyers']
     temporary = root / ('.env.fyers-' + secrets.token_hex(8))
     try:
         fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, 'w') as stream:
+        with os.fdopen(fd, 'w', encoding='utf-8') as stream:
             stream.write('\n'.join(lines) + '\n')
             stream.flush()
             os.fsync(stream.fileno())
@@ -90,8 +102,14 @@ def save_token(app, token, root=ROOT):
 
 
 def main():
-    app = getpass.getpass('FYERS App ID (hidden): ').strip()
-    secret = getpass.getpass('FYERS App Secret (hidden): ').strip()
+    # The App ID (and, if you choose to store it, FYERS_SECRET_ID) come from .env so the daily login only needs the
+    # browser step; anything missing is asked for privately.
+    app = env_value('FYERS_APP_ID')
+    if app:
+        print('Using the FYERS App ID from .env')
+    else:
+        app = getpass.getpass('FYERS App ID (hidden): ').strip()
+    secret = env_value('FYERS_SECRET_ID') or getpass.getpass('FYERS App Secret (hidden): ').strip()
     if not app or not secret or any(c in app + secret for c in '\r\n'):
         raise SystemExit('Valid app credentials are required.')
     state = secrets.token_urlsafe(32)
