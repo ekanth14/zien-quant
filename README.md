@@ -155,8 +155,8 @@ The bar is high on purpose. In the picture above, none of the 57 strategies pass
 ### Two more tools
 
 - **Momentum portfolio** (Bots page): holds the 12 steadiest risers among the 200 most traded shares, in its own paper wallet that you
-  start and stop. On past prices it made 11 to 12% a year against 6.4% for the NIFTY 50, but it fell further, lost money in 2025, and
-  one in five random portfolios did better. [The rules and the full test](docs/MOMENTUM.md).
+  start and stop. On prices from 2019 to April 2023, which had no part in choosing its rules, it made 21.6% a year against 12.4% for
+  the NIFTY 50. From May 2024 on it was 10.8% against 6.4%. It fell 35% in 2020, lost 14% in 2025, and it can still be luck. [The rules and the full test](docs/MOMENTUM.md).
 - **Unusual buying and selling** (Flow page): 15-minute bars in which a share moved far more than the market, on far more volume than
   usual. It also shows what followed earlier alerts. So far that is close to a coin toss, so it never places a trade.
 

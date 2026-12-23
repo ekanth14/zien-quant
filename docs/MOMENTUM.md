@@ -25,34 +25,54 @@ The settings are under `momentum` in [`config/india.json`](../config/india.json)
 
 ## How it did on past prices
 
-NSE's daily files, 13 May 2024 to 14 December 2026, with all charges and 0.1% lost on every fill:
+The same rules on NSE's daily files, with all charges and 0.1% lost on every fill. This test includes shares that have since left the
+exchange:
 
-| | Momentum rules | NIFTY 50 |
+| | Momentum rules | NIFTY 50 | Random portfolios that did better |
+| --- | --- | --- | --- |
+| **January 2019 to April 2023** | +21.6% a year | +12.4% a year | 3% |
+| **May 2024 to December 2026** | +10.8% a year | +6.4% a year | 7% |
+| **The whole stretch, 2019 to 2026** | +26.1% a year | +11.6% a year | none of 150 |
+
+| Year | Momentum rules | NIFTY 50 |
 | --- | --- | --- |
-| A year, on average | +12.2% | +6.4% |
-| Worst fall from a peak | −26.7% | −15.8% |
-| 2024, from May | +14.6% | +7.0% |
-| 2025 | −7.1% | +10.5% |
-| 2026, to 14 December | +26.5% | −0.8% |
+| 2019 | +11.6% | +12.4% |
+| 2020 | +24.5% | +14.2% |
+| 2021 | +66.5% | +24.7% |
+| 2022 | +9.5% | +4.2% |
+| 2023 | +65.2% | +20.1% |
+| 2024 | +30.6% | +8.8% |
+| 2025 | −14.0% | +10.5% |
+| 2026, to 14 December | +33.9% | −0.8% |
 
-40% of its 156 trades made money.
+**The first row counts most.** The settings were chosen on prices from May 2024 on, so 2019 to April 2023 had no part in choosing them.
 
-**This is weak evidence, and it can be luck:**
+**What speaks against it:**
 
-- The rules need a share's sector, and the sector list is today's. Shares that have left the exchange since are mostly missing from
-  it, which flatters the result. Without that rule, and so with those shares, it is 10.8% a year, with a loss of 14.3% in 2025.
-- Holding the same 200 shares in equal parts made 11.5% a year, so most of the gain came from the shares it chose among, not from
-  the ranking.
-- 21% of portfolios picked at random from the same shares, under the same rules, did better.
-- The lead over the NIFTY 50 is 5.2 points a year, but with so few years the true figure could lie anywhere between −11 and +21.
-- After short-term capital gains tax about 9.8% a year remains, against 5.6% for the index. If fills lose 0.5% instead of 0.1%, it is
-  8.1% before tax.
-- The NIFTY 50 figures leave out dividends, and so do the portfolio's.
+- **It falls hard.** In the crash of 2020 it lost 32% in five weeks, against 37% for the NIFTY 50. Its worst fall from a peak was 35%,
+  against 27% for the typical random portfolio.
+- **It isn't proven.** From 2019 to April 2023 it was ahead of the NIFTY 50 in 56% of the months. The lead was 7.8 points a year, but the
+  true figure could lie anywhere between −7 and +26. For the whole stretch the lead is 12.1 points, somewhere
+  between +1 and +24, but that includes the years on which the settings were chosen.
+- **A few big winners carry it.** Adani Green rose fourfold while it was held. 45% of the trades made money, and without the 5 best of 263
+  the average trade made 2.1% instead of 5.8%.
+- **The settings matter.** In 2019 to 2023, similar settings made between 6% and 30% a year. Choosing among 100 shares instead of 200 made
+  only 6%.
+- **Costs and tax.** If fills lose 0.5% instead of 0.1%, 2019 to 2023 drops to 17.1% a year. After short-term capital gains tax, about
+  18.1% of the 21.6% is left.
+- **2025 was a bad year:** it lost 14% while the NIFTY 50 gained 10.5%.
 
-The rules were tested as they came. Nothing was adjusted to make the result look better.
+**How the test was done:**
 
-The finished wallet was also driven through the same history day by day, from November 2023. It made the same 188 trades as the
-simulation and ended with the same 12 shares.
+- The rules were tested as they came, and the main measure was fixed before the first run. Nothing was adjusted afterwards.
+- The portfolio only buys shares with a known sector. The sector list is today's, so shares that have left the exchange are missing from
+  it. The test leaves that rule out, because it flatters the result: with it, May 2024 to December 2026 shows 12.2% a year.
+- Neither side includes dividends. Before May 2023 the NIFTY 50 is worked out from a fund that follows it, checked against the index on
+  known days.
+- Smaller bonus issues, such as 1 for 3, count as losses, because the split check only sees bigger ones. That lowers the result a little.
+- The files for 13 July 2020 and for 2 to 5 May 2023 are missing.
+- The finished wallet was also driven through November 2023 to December 2026 day by day. It made the same 188 trades as the simulation and
+  ended with the same 12 shares.
 
 ## Where it comes from
 
