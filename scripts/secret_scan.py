@@ -60,6 +60,8 @@ SECRET_PATTERNS = {
     "ip_address": re.compile(r"(?<![a-zA-Z0-9_\.\-/])(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(?![a-zA-Z0-9_\.\-/])"),
 }
 
+OTP_KEY = re.compile(r"[?&]secret=(?![{<$%])[^&]", re.IGNORECASE)  # anything but the start of a placeholder
+
 ALLOWED_EMAILS = {"example.com", "test.com", "localhost", "domain.com", "user@example.com"}
 ALLOWED_IPS = {"127.0.0.1", "0.0.0.0", "255.255.255.255"}
 ALLOWED_SUBSTRINGS = (
@@ -79,7 +81,9 @@ def is_allowed_file(path_str: str) -> bool:
 
 def is_allowed_email(email_str: str) -> bool:
     domain = email_str.split("@")[-1].lower()
-    return domain in ALLOWED_EMAILS or domain.endswith(".example.com")
+    # RFC 2606 reserves the .test TLD for documentation and testing; it can
+    # never resolve to a real mailbox, so it is never a personal address.
+    return domain in ALLOWED_EMAILS or domain.endswith(".example.com") or domain.endswith(".test")
 
 
 def is_allowed_ip(ip_str: str) -> bool:
@@ -151,8 +155,8 @@ def scan_content(content: str, source_label: str) -> List[Tuple[str, int, str]]:
         if SECRET_PATTERNS["private_key"].search(line):
             findings.append((source_label, line_idx, "private_key: [REDACTED]"))
 
-        # 2. OTP Auth URI
-        if SECRET_PATTERNS["otpauth_uri"].search(line) and not is_scanner_self:
+        # 2. OTP Auth URI: only when a real key is written into it. A template such as secret={secret} holds none.
+        if not is_scanner_self and any(OTP_KEY.search(uri) for uri in SECRET_PATTERNS["otpauth_uri"].findall(line)):
             findings.append((source_label, line_idx, "otpauth_uri: [REDACTED]"))
 
         # 3. TOTP secret
