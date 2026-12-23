@@ -39,7 +39,7 @@ The pictures show a saved copy of market data from December 2026. They are examp
 %%{init: {"flowchart": {"rankSpacing": 24, "nodeSpacing": 22, "padding": 10}}}%%
 flowchart LR
   subgraph IN["Market data"]
-    B["Your broker<br/>FYERS, Dhan,<br/>Angel One, Upstox"]
+    B["Your broker<br/>FYERS, Dhan, Upstox,<br/>Angel One, Zerodha Kite"]
     N["NSE daily files"]
     Y["Yahoo Finance<br/>research only"]
   end
@@ -202,7 +202,7 @@ Measured on one Windows 11 laptop in December 2026. Yours will differ.
 
 ## Install
 
-You need Windows 11, Python 3.12 and, for live prices, an account with one of the four brokers. FYERS is the one described here;
+You need Windows 11, Python 3.12 and, for live prices, an account with one of the five brokers. FYERS is the one described here;
 the [data provider guide](docs/ZILLERS_INDIA_DATA_PROVIDERS.md) covers the rest. For a Mac, `scripts/build_mac_installer.py` builds an
 installer, which hasn't been tested with this version yet.
 
@@ -286,7 +286,7 @@ GitHub runs them on Windows and Linux for every change, checks that Rust, C++ an
 | `rattle/` | The proof of the risk limits |
 | `scripts/` | FYERS login, start scripts and builds |
 | `installer/macos/` | Mac installer |
-| `docs/` | Guides: [mornings](docs/ZILLERS_INDIA_MORNING.md), [Quant page](docs/ZILLERS_INDIA_QUANT.md), [Telegram](docs/ZILLERS_INDIA_TELEGRAM.md), [momentum portfolio](docs/MOMENTUM.md), [data providers](docs/ZILLERS_INDIA_DATA_PROVIDERS.md), [FYERS login](docs/FYERS_CONNECTION.md), [C++ and OCaml](docs/NATIVE_BUILDS.md), [LEAN](docs/ZILLERS_INDIA_LEAN.md), [backtest engines](docs/OPEN_SOURCE_ENGINES.md) |
+| `docs/` | Guides: [mornings](docs/ZILLERS_INDIA_MORNING.md), [Quant page](docs/ZILLERS_INDIA_QUANT.md), [Telegram](docs/ZILLERS_INDIA_TELEGRAM.md), [momentum portfolio](docs/MOMENTUM.md), [data providers](docs/ZILLERS_INDIA_DATA_PROVIDERS.md), [FYERS login](docs/FYERS_CONNECTION.md), [Zerodha Kite login](docs/KITE_CONNECTION.md), [C++ and OCaml](docs/NATIVE_BUILDS.md), [LEAN](docs/ZILLERS_INDIA_LEAN.md), [backtest engines](docs/OPEN_SOURCE_ENGINES.md) |
 | `work/` | Your local environments and data, ignored by Git |
 
 ## Good to know

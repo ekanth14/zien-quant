@@ -36,6 +36,10 @@ class ProviderError(ValueError):
     """A provider call that failed; the message is safe to show (no secrets)."""
 
 
+class SignedOut(ProviderError):
+    """The broker's login has ended: every further call fails the same way until you sign in again."""
+
+
 def split(ticker: str) -> tuple:
     """("EQ", "RELIANCE") for "NSE:RELIANCE-EQ" or "RELIANCE"; ("INDEX", "NIFTY50") for "NSE:NIFTY50-INDEX"."""
     t = str(ticker).strip().upper()
@@ -65,6 +69,19 @@ class Limiter:
             self.next = max(now, self.next) + self.gap
         if delay > 0:
             time.sleep(delay)
+
+
+def shared_pace(con, kind: str, gap: float) -> float:
+    """Take the next free slot for a `kind` of call, `gap` seconds after the last one, and return the seconds to wait for
+    it. Every process that opens the same SQLite file (autocommit) shares the slots."""
+    con.execute("CREATE TABLE IF NOT EXISTS pace(kind TEXT PRIMARY KEY, next REAL)")
+    con.execute("BEGIN IMMEDIATE")
+    row = con.execute("SELECT next FROM pace WHERE kind=?", (kind,)).fetchone()
+    now = time.time()
+    start = max(now, row[0] if row else 0.0)
+    con.execute("INSERT OR REPLACE INTO pace VALUES(?,?)", (kind, start + gap))
+    con.execute("COMMIT")
+    return start - now
 
 
 def http_json(name: str, url: str, *, method: str = "GET", headers: Optional[Dict[str, str]] = None,
@@ -212,3 +229,23 @@ class Provider:
             except ProviderError:
                 pass
             stop.wait(every)
+
+
+class FullQuotes:
+    """Money-flow rows for providers whose full quote (_full) carries the day's OHLC and average price."""
+
+    def ohlc_rows(self, tickers: List[str]) -> Dict[str, list]:
+        """{ticker: [price, open, high, low, prev_close, avg price, cumulative volume]}."""
+        tickers = list(dict.fromkeys(tickers))
+        out: Dict[str, list] = {}
+        for i in range(0, len(tickers), self.quote_batch):
+            chunk = tickers[i:i + self.quote_batch]
+            got = self._full([split(t) for t in chunk])
+            for t in chunk:
+                r = got.get(split(t))
+                if not r or not isinstance(r.get("last_price"), (int, float)) or r["last_price"] <= 0:
+                    continue
+                o = r.get("ohlc") or {}
+                out[t] = [float(r["last_price"]), o.get("open") or None, o.get("high") or None, o.get("low") or None,
+                          self._prev_close(r), r.get("average_price") or None, r.get("volume")]
+        return out

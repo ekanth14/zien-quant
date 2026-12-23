@@ -32,7 +32,7 @@ from urllib.parse import urlencode
 
 from ..market import IST, session
 from .angel import book, totp
-from .base import Provider, ProviderError, daily_stamp, download, http_json, split
+from .base import FullQuotes, Provider, ProviderError, daily_stamp, download, http_json, shared_pace, split
 
 API = "https://api.dhan.co/v2"
 AUTH = "https://auth.dhan.co/app/generateAccessToken"
@@ -78,7 +78,7 @@ def parse_time(value: Any) -> Optional[float]:
     return None
 
 
-class Dhan(Provider):
+class Dhan(FullQuotes, Provider):
     name = "DHAN"
     source = "DHAN"
     realtime = True
@@ -98,7 +98,6 @@ class Dhan(Provider):
     def _db(self):
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         con = sqlite3.connect(self.db_path, timeout=30, isolation_level=None)
-        con.execute("CREATE TABLE IF NOT EXISTS pace(kind TEXT PRIMARY KEY, next REAL)")
         con.execute("CREATE TABLE IF NOT EXISTS login(k TEXT PRIMARY KEY, v TEXT)")
         return con
 
@@ -106,14 +105,9 @@ class Dhan(Provider):
         """Wait for this call's slot: QUOTE_GAP between quote calls, DATA_GAP between data calls, all processes."""
         gap = QUOTE_GAP if kind == "quote" else DATA_GAP
         with closing(self._db()) as con:
-            con.execute("BEGIN IMMEDIATE")
-            row = con.execute("SELECT next FROM pace WHERE kind=?", (kind,)).fetchone()
-            now = time.time()
-            start = max(now, row[0] if row else 0.0)
-            con.execute("INSERT OR REPLACE INTO pace VALUES(?,?)", (kind, start + gap))
-            con.execute("COMMIT")
-        if start > now:
-            time.sleep(start - now)
+            wait = shared_pace(con, kind, gap)
+        if wait > 0:
+            time.sleep(wait)
 
     def _token(self, force: bool = False) -> str:
         """The access token: the shared automatic login (PIN + TOTP), else DHAN_ACCESS_TOKEN from .env."""
@@ -245,22 +239,6 @@ class Dhan(Provider):
             out[key] = {"price": price, "stamp": self._stamp(r, received),
                         "change": (price / prev - 1) * 100 if isinstance(price, (int, float)) and prev else None,
                         "volume": r.get("volume")}
-        return out
-
-    def ohlc_rows(self, tickers: List[str]) -> Dict[str, list]:
-        """Money-flow snapshot rows: {ticker: [price, open, high, low, prev_close, avg price, cumulative volume]}."""
-        tickers = list(dict.fromkeys(tickers))
-        out: Dict[str, list] = {}
-        for i in range(0, len(tickers), self.quote_batch):
-            chunk = tickers[i:i + self.quote_batch]
-            got = self._full([split(t) for t in chunk])
-            for t in chunk:
-                r = got.get(split(t))
-                if not r or not isinstance(r.get("last_price"), (int, float)) or r["last_price"] <= 0:
-                    continue
-                o = r.get("ohlc") or {}
-                out[t] = [float(r["last_price"]), o.get("open") or None, o.get("high") or None, o.get("low") or None,
-                          self._prev_close(r), r.get("average_price") or None, r.get("volume")]
         return out
 
     def depth(self, tick: str) -> Dict[str, Any]:

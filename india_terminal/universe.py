@@ -265,8 +265,9 @@ def backfill(provider, daily_days: int = 2000, intraday_days: int = 55, limit: O
     and `errors` one readable line per reason (the System page lists these)."""
     from . import data, fyers_budget
     from .fyers_history import FyersHistoryAuthError, FyersHistoryNotConfigured
+    from .providers.base import SignedOut
     # Not the stock's fault, and every later call would fail the same way (spending the shared budget on a dead token)
-    fatal = (fyers_budget.BudgetExhausted, FyersHistoryAuthError, FyersHistoryNotConfigured)
+    fatal = (fyers_budget.BudgetExhausted, FyersHistoryAuthError, FyersHistoryNotConfigured, SignedOut)
     cfg = settings()
     syms = members()[:limit] if limit else members()
     if not syms:

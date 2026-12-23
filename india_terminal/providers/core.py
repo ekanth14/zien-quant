@@ -21,6 +21,7 @@ from .angel import Angel
 from .base import Provider, ProviderError, split
 from .dhan import Dhan
 from .fyers import FyersProvider
+from .kite import Kite
 from .upstox import Upstox
 from .yahoo import Yahoo, yahoo_symbol
 
@@ -174,7 +175,8 @@ class CoreFyers(FyersProvider):
         self.gw = CoreGateway()
 
 
-_CLASSES = {"DHAN": CoreDhan, "FYERS": CoreFyers, "ANGEL": CoreAngel, "UPSTOX": CoreUpstox, "YAHOO": CoreYahoo}
+_CLASSES = {"DHAN": CoreDhan, "FYERS": CoreFyers, "ANGEL": CoreAngel, "UPSTOX": CoreUpstox, "YAHOO": CoreYahoo,
+            "KITE": Kite}                                     # its network calls are made by the Kite CLI, itself in Rust
 
 
 def make(name: str) -> Provider:

@@ -54,7 +54,7 @@ def refresh(broker,now=None,clock=lambda:datetime.now(IST)):
             # the last session's flags apply; every scan tries today's file again, and the snapshot names the date.
             pass
     # Restrict the market-status observation to the NSE equity normal segment.
-    # FYERS / Upstox market status; Dhan / Angel One / Yahoo: NIFTY activity proxy. Only meaningful during the session:
+    # FYERS / Upstox market status; Dhan / Angel One / Kite / Yahoo: NIFTY activity proxy. Only meaningful during the session:
     # after hours the cash market reports CLOSED / POSTCLOSE_CLOSED, which is the scheduled close, not a halt.
     halted = broker.halted() if trading else False
     if trading and halted is None:

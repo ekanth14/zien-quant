@@ -15,6 +15,7 @@ Only the latest version on `main` gets fixes.
 - **Only on your computer.** The terminal listens on `127.0.0.1` and refuses requests addressed to any other name. Changes are accepted
   only from its own pages.
 - **No real orders.** It has no code that sends an order to an exchange, so nobody can trade your account through it.
+  Zerodha's Kite CLI, which you can install for prices, does have such commands. ZILLERS can start only its three read-only ones.
 - **A password on the controls.** It's stored as a salted PBKDF2-SHA256 hash with 600,000 rounds. Five wrong tries in a minute lock it
   for the rest of that minute, and a sign-in lasts an hour.
 - **Keys stay in `.env`.** Git ignores that file, and every change on GitHub is scanned for leaked keys.

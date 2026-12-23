@@ -12,7 +12,7 @@ from .market import CONFIG, INTERVALS, IST, RUNTIME, effective_actions, session
 
 LOCK = threading.RLock()
 # Unadjusted exchange prices from a broker. Yahoo closes are split-adjusted, so they never count.
-VERIFIED_SOURCES = {"FYERS", "ANGEL", "UPSTOX", "DHAN"}
+VERIFIED_SOURCES = {"FYERS", "ANGEL", "UPSTOX", "DHAN", "KITE"}
 STATE = RUNTIME/"india"
 STATE.mkdir(parents=True,exist_ok=True)
 

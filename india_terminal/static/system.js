@@ -41,7 +41,7 @@ function paintProvider(p) {
     `<div class="tools" style="margin:8px 0"><label class="muted">Use <select id="prov">${(p.choices || []).map(c =>
       `<option value="${esc(c.key)}"${c.key === p.choice ? ' selected' : ''}>${esc(c.key === 'AUTO' ? 'AUTO · first configured broker, else Yahoo' : c.label)}</option>`).join('')}</select></label>` +
     `<button class="btn sm" id="prov-save">SAVE</button></div>` +
-    `<p class="note">Real-time data comes with your own Dhan (Data API plan), FYERS, Angel One or Upstox account. Put the keys in <code>.env</code>; only the worker process reads them, never this page. See docs/ZILLERS_INDIA_DATA_PROVIDERS.md. The paper fleet only starts on a real-time provider.</p>`;
+    `<p class="note">Real-time data comes with your own Dhan (Data API plan), FYERS, Angel One, Upstox or Zerodha account. Put the keys in <code>.env</code>; only the worker process reads them, never this page. Zerodha Kite needs no key: run <code>kite auth login</code> in your own terminal each morning. See docs/ZILLERS_INDIA_DATA_PROVIDERS.md. The paper fleet only starts on a real-time provider.</p>`;
   $('prov-save').addEventListener('click', async () => {
     if (!Z.signedIn()) return Z.signIn();
     try { const r = await api('providers', {choice: $('prov').value}); toast(`Provider set to ${r.choice}. ${r.note}`); load(); }

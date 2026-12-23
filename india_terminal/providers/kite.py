@@ -1,0 +1,240 @@
+"""Zerodha Kite: real-time NSE data through Zerodha's own Kite CLI (github.com/zerodha/kite-cli) and your Kite login.
+
+There is no API plan and nothing goes in .env. Sign in once a day with `kite auth login` in your own terminal. The CLI
+keeps the session in its own file, which ZILLERS never opens, and Kite ends every session around 06:00 IST.
+
+Read only: the CLI can also place real orders, so _run() starts nothing but the commands in READS. The CLI gets no
+broker keys either: it is started with the few environment variables in ENVIRONMENT.
+
+Limits (Kite): one quote call a second with up to 500 instruments, three candle calls a second. Every ZILLERS process
+shares one pace through runtime/kite.db. Quotes carry the day's OHLC, average price, circuit limits and 5-level depth.
+Candles are asked for by instrument number, from Kite's public list (cached daily as a small NSE map).
+"""
+from __future__ import annotations
+
+import csv
+import io
+import json
+import os
+import sqlite3
+import subprocess
+import time
+from contextlib import closing
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+from ..market import IST
+from .angel import book
+from .base import FullQuotes, Provider, ProviderError, SignedOut, cached_file, daily_stamp, download, shared_pace, split
+
+MASTER_URL = "https://api.kite.trade/instruments/NSE"
+READS = {("market", "quote"), ("historical", "candles"), ("doctor", "--no-live")}
+ENVIRONMENT = ("SYSTEMROOT", "SYSTEMDRIVE", "APPDATA", "LOCALAPPDATA", "USERPROFILE", "HOME", "TEMP", "TMP", "TMPDIR",
+               "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "KITE_CONFIG", "HTTPS_PROXY", "https_proxy", "SSL_CERT_FILE")
+INDEX_NAMES = {"NIFTY50": "NIFTY 50", "NIFTYBANK": "NIFTY BANK", "INDIAVIX": "INDIA VIX", "NIFTYIT": "NIFTY IT",
+               "NIFTYPHARMA": "NIFTY PHARMA", "NIFTYAUTO": "NIFTY AUTO", "NIFTYFMCG": "NIFTY FMCG",
+               "NIFTYMETAL": "NIFTY METAL", "NIFTYREALTY": "NIFTY REALTY", "NIFTYENERGY": "NIFTY ENERGY",
+               "NIFTYPSUBANK": "NIFTY PSU BANK", "NIFTYFINSERVICE": "NIFTY FIN SERVICE", "NIFTYMEDIA": "NIFTY MEDIA",
+               "NIFTY500": "NIFTY 500"}
+INTERVAL = {1: ("minute", 60), 5: ("5minute", 100), 15: ("15minute", 200), 60: ("60minute", 400),
+            1440: ("day", 2000)}                         # (Kite's name, days it serves in one request)
+QUOTE_GAP, CANDLE_GAP = 1.05, 0.36                       # seconds between calls, across every ZILLERS process
+CLOCK_SLACK = 5                                          # seconds this PC's clock may run behind Kite's
+TIMEOUT = 40                                             # seconds; the CLI gives up on Kite before this
+SIGN_IN = "run `kite auth login` in your own terminal"
+
+
+def find() -> Optional[str]:
+    """The Kite CLI's full path, or None. Never looked up in the current folder."""
+    name = "kite.exe" if os.name == "nt" else "kite"
+    folders = [os.path.join(os.path.expanduser("~"), ".local", "bin"),
+               os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "kite"),
+               *os.environ.get("PATH", "").split(os.pathsep)]
+    return next((p for p in (os.path.join(f, name) for f in folders if os.path.isabs(f)) if os.path.isfile(p)), None)
+
+
+def parse_master(text: str) -> Dict[str, Tuple[str, int]]:
+    """{ZILLERS symbol: (Kite's name, instrument number)} for NSE shares (EQ outranks BE / BZ) and "INDEX:<name>"."""
+    out: Dict[str, Tuple[str, int]] = {}
+    for r in csv.DictReader(io.StringIO(text)):
+        name = (r.get("tradingsymbol") or "").strip()
+        try:
+            token = int(r["instrument_token"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if r.get("segment") == "INDICES":
+            out["INDEX:" + name] = (name, token)
+        elif r.get("segment") == "NSE" and name:
+            symbol, _, series = name.rpartition("-")
+            if symbol and series in ("BE", "BZ"):
+                out.setdefault(symbol, (name, token))
+            elif not symbol or len(series) != 2:         # "-SG", "-N0", "-SM" ... are bonds and other series
+                out[name] = (name, token)
+    return out
+
+
+def parse_time(value: Any) -> Optional[float]:
+    """Kite's "2026-12-22 15:29:58" (IST) or "2026-12-22T09:15:00+0530" -> epoch; None if empty or before 2001."""
+    try:
+        dt = datetime.fromisoformat(str(value))
+    except ValueError:
+        return None
+    return (dt if dt.tzinfo else dt.replace(tzinfo=IST)).timestamp() if dt.year > 2000 else None
+
+
+def last_reset(now: datetime) -> datetime:
+    """The latest 06:00 IST: a session from before it has ended."""
+    six = now.astimezone(IST).replace(hour=6, minute=0, second=0, microsecond=0)
+    return six if now >= six else six - timedelta(days=1)
+
+
+class Kite(FullQuotes, Provider):
+    name = "KITE"
+    source = "KITE"
+    realtime = True
+    quote_batch = 500
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self._names: Dict[str, Tuple[str, int]] = {}
+        self.exe = find()
+        if not self.exe:
+            raise ProviderError("Kite CLI is not installed (see docs/KITE_CONNECTION.md)")
+        setup = self._run("doctor", "--no-live")
+        if not ((setup.get("auth") or {}).get("access_token") or {}).get("present"):
+            raise SignedOut("Kite is not signed in: " + SIGN_IN)
+        try:
+            signed_in = os.stat((setup.get("config") or {}).get("path") or "").st_mtime
+        except OSError:
+            return
+        if signed_in < last_reset(datetime.now(IST)).timestamp():
+            raise SignedOut("Kite's daily session has ended: " + SIGN_IN)
+
+    # ------------------------------------------------------------------------------------------ calls
+    def _run(self, group: str, command: str, *args: str) -> Any:
+        """One read-only Kite CLI command and its JSON answer."""
+        if (group, command) not in READS:
+            raise ProviderError("ZILLERS only reads market data from Kite")
+        try:
+            done = subprocess.run([self.exe, "--json", group, command, *args], capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, timeout=TIMEOUT,
+                                  env={k: os.environ[k] for k in ENVIRONMENT if k in os.environ},
+                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except subprocess.TimeoutExpired:
+            raise ProviderError("Kite did not answer in time") from None
+        except OSError as exc:
+            raise ProviderError(f"Kite CLI could not start ({type(exc).__name__})") from None
+        try:
+            reply = json.loads(done.stdout)
+        except ValueError:
+            raise ProviderError(f"Kite CLI returned an unreadable response (exit {done.returncode})") from None
+        error = reply.get("error") if isinstance(reply, dict) and reply.get("ok") is False else None
+        if error:
+            kind, message = str(error.get("type")), str(error.get("message"))
+            if kind in ("MissingSession", "TokenException") or "TokenException" in message or "session expired" in message:
+                raise SignedOut("Kite is signed out: " + SIGN_IN)
+            raise ProviderError("Kite: " + message[:100])
+        return reply
+
+    def _call(self, kind: str, group: str, command: str, *args: str) -> Any:
+        """_run() in its turn; a rate-limit refusal (your own Kite windows share the limit) is tried twice more."""
+        for attempt in range(3):
+            self.runtime.mkdir(parents=True, exist_ok=True)
+            with closing(sqlite3.connect(self.runtime / "kite.db", timeout=30, isolation_level=None)) as con:
+                wait = shared_pace(con, kind, QUOTE_GAP if kind == "quote" else CANDLE_GAP)
+            time.sleep(wait)
+            try:
+                return self._run(group, command, *args)
+            except ProviderError as exc:
+                if attempt == 2 or not ("HTTP 429" in str(exc) or "too many requests" in str(exc).lower()):
+                    raise
+                time.sleep(1 + attempt)
+
+    # ------------------------------------------------------------------------------------ instruments
+    def instrument(self, kind: str, symbol: str) -> Tuple[str, int]:
+        """(Kite's name, instrument number) for a ZILLERS ticker part."""
+        if kind == "INDEX" and symbol not in INDEX_NAMES:
+            raise ProviderError(f"Kite has no mapping for index {symbol}")
+        if not self._names:
+            raw = cached_file(self.runtime / "kite_nse.json", 86400, lambda: json.dumps(
+                parse_master(download(MASTER_URL).decode("utf-8", "replace"))).encode())
+            self._names = {k: (v[0], v[1]) for k, v in json.loads(raw).items()}
+        key = "INDEX:" + INDEX_NAMES[symbol] if kind == "INDEX" else symbol
+        if key not in self._names:
+            raise ProviderError(f"{symbol} is not in Kite's NSE list")
+        return self._names[key]
+
+    # ----------------------------------------------------------------------------------------- quotes
+    def _full(self, pairs: List[tuple]) -> Dict[tuple, Dict[str, Any]]:
+        """Full quote rows keyed by (kind, symbol)."""
+        names = {}
+        for kind, symbol in pairs:
+            try:
+                names["NSE:" + self.instrument(kind, symbol)[0]] = (kind, symbol)
+            except ProviderError:
+                continue
+        if not names:
+            return {}
+        reply = self._call("quote", "market", "quote", *names)
+        return {names[k]: r for k, r in reply.items() if k in names and isinstance(r, dict)}
+
+    @staticmethod
+    def _prev_close(r: Dict[str, Any]) -> Optional[float]:
+        close = (r.get("ohlc") or {}).get("close")       # Kite leaves net_change at 0 in some quotes
+        return float(close) if isinstance(close, (int, float)) and close > 0 else None
+
+    def _quotes(self, pairs) -> Dict[tuple, Dict[str, Any]]:
+        out = {}
+        rows, received = self._full(pairs), time.time()
+        for key, r in rows.items():
+            price, prev = r.get("last_price"), self._prev_close(r)
+            stamp = parse_time(r.get("last_trade_time")) or parse_time(r.get("timestamp"))
+            if stamp and 0 < stamp - received <= CLOCK_SLACK:
+                stamp = received                         # else a price from the "future" is refused as stale
+            out[key] = {"price": price, "stamp": stamp,
+                        "change": (price / prev - 1) * 100 if isinstance(price, (int, float)) and prev else None,
+                        "volume": r.get("volume")}
+        return out
+
+    def depth(self, tick: str) -> Dict[str, Any]:
+        r = self._full([split(tick)]).get(split(tick))
+        if not r:
+            raise ProviderError("Kite returned no depth")
+        bids, asks = ([(float(x["price"]), int(x["quantity"])) for x in (r.get("depth") or {}).get(side) or []
+                       if (x.get("price") or 0) > 0] for side in ("buy", "sell"))
+        return book(bids, asks, r.get("lower_circuit_limit"), r.get("upper_circuit_limit"), "Kite")
+
+    # ---------------------------------------------------------------------------------------- history
+    def _history(self, kind, symbol, tf, start, end) -> List[Dict[str, Any]]:
+        if tf not in INTERVAL:
+            raise ProviderError(f"Kite has no {tf}-minute candles")
+        interval, span = INTERVAL[tf]
+        token = str(self.instrument(kind, symbol)[1])
+        cursor = start.replace(hour=0, minute=0, second=0, microsecond=0) if tf >= 1440 else start
+        rows: List[Dict[str, Any]] = []
+        while cursor < end:
+            until = min(end, cursor + timedelta(days=span))
+            reply = self._call("candles", "historical", "candles", "--instrument-token", token, "--interval", interval,
+                               "--from", cursor.strftime("%Y-%m-%d %H:%M:%S"), "--to", until.strftime("%Y-%m-%d %H:%M:%S"))
+            rows += self._parse(reply.get("candles") or [], tf)
+            cursor = until + timedelta(seconds=1)
+        return rows
+
+    @staticmethod
+    def _parse(candles: List[list], tf: int) -> List[Dict[str, Any]]:
+        out = []
+        for c in candles:
+            stamp = parse_time(c[0]) if len(c) >= 6 else None
+            if stamp is None:
+                continue
+            t = daily_stamp(datetime.fromtimestamp(stamp, IST).date()) if tf >= 1440 else int(stamp)
+            out.append({"t": t, "o": c[1], "h": c[2], "l": c[3], "c": c[4], "v": float(c[5] or 0)})
+        return out
+
+    # ----------------------------------------------------------------------------------------- status
+    def status(self) -> Dict[str, Any]:
+        if not self.quotes(["NSE:NIFTY50-INDEX"]):
+            raise ProviderError("Kite returned no NIFTY 50 price")
+        ends = last_reset(datetime.now(IST)) + timedelta(days=1)
+        return {"valid": True, "realtime": True, "provider": self.name, "expires": ends.timestamp()}
