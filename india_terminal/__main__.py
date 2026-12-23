@@ -391,6 +391,9 @@ class Handler(BaseHTTPRequestHandler):
             elif path=="/api/flows":
                 from . import flows
                 response = flows.history()
+            elif path=="/api/indices":
+                from . import nse_mcp
+                response = nse_mcp.view()
             elif path=="/api/analytics":
                 response = service.analytics(symbol)
             elif path=="/api/potential":

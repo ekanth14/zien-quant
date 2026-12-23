@@ -11,6 +11,16 @@
 <body>
 <header class="strip" id="strip"></header>
 <main class="page">
+  <section class="panel" id="indices">
+    <div class="ph"><span><b>INDEX BOARD</b> <em id="idx-meta">NSE indices · information only</em></span></div>
+    <div class="tiles" id="idx-tiles"></div>
+    <div id="idx-out"><p class="muted"><span class="wait">Reading NSE's indices…</span></p></div>
+    <details class="how"><summary>What these numbers mean</summary>
+      <p><b>India VIX</b> is how much the market expects the NIFTY 50 to swing over the next 30 days. <b>P/E</b> is price against a year's profit, <b>P/B</b> price
+        against the companies' own assets. The 1-week, 1-month and 1-year moves leave out dividends. A low or high value is a description, not a signal to buy or sell.</p>
+      <p>The data comes from <a href="https://www.nseindia.com/nse-mcp" target="_blank" rel="noopener">NSE's own MCP servers</a>. NSE offers it for information, not for trading, and
+        values during market hours are 1 to 3 minutes late. No bot uses it.</p></details>
+  </section>
   <section class="panel">
     <div class="ph"><span><b id="ttl">MARKETS</b> <em id="meta">NSE cash equities · top-2,000 universe</em></span>
       <span class="tools">

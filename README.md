@@ -171,6 +171,8 @@ four that could be tested made its rules profitable.
 - **Unusual buying and selling** (Flow page): 15-minute bars in which a share moved far more than the market, on far more volume than
   usual. It also shows what followed earlier alerts. So far that is close to a coin toss.
 - **Peak watch** and **large deals** (Flow page): sharp rises that may have reached their top, and the bulk and block deals NSE publishes.
+- **Index board** (Markets page): 25 NIFTY indices with their moves, P/E, P/B and dividend yield, plus India VIX, from
+  [NSE's own MCP servers](https://www.nseindia.com/nse-mcp). NSE offers this data for information, not for trading, so no bot uses it.
 - **What worked** (P&L page): which rules, sides and holding times made or lost money, and what the refused signals would have made.
 - **Practice** (Practice page): replay a past day with pretend money, without seeing what comes next. [How it works](docs/PRACTICE.md).
 
