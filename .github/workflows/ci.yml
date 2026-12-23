@@ -11,7 +11,7 @@ on:
 
 jobs:
   test:
-    name: ZILLERS India tests (${{ matrix.os }})
+    name: Test & Integrity Scan (${{ matrix.os }})  # the name that the protection rule of main waits for
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false

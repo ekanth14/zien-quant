@@ -1,28 +1,193 @@
-# ZILLERS India
+<p align="center">
+  <img src="docs/screenshots/banner.png" alt="ZILLERS India: paper trading and research for Indian shares, on your own computer" width="100%">
+</p>
 
-A local research and **paper-trading** terminal for NSE cash equities. It reads market data from your FYERS
-account, scans the top 2,000 NSE stocks, runs a fleet of paper bots through a risk governor, and keeps a
-paper ledger. Live order routing is locked: nothing is ever sent to an exchange.
+[![CI](https://github.com/ekanth14/zien-quant/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ekanth14/zien-quant/actions/workflows/ci.yml)
 
-Everything runs on this computer at **http://127.0.0.1:8900**. Nothing is published to the internet.
+ZILLERS India is a research and **paper-trading** terminal for shares on India's National Stock Exchange (NSE). It scans the
+2,000 most traded stocks, tests trading strategies against years of prices, and runs a fleet of paper bots whose every
+order has to pass a strict risk check.
 
-The **Quant** page (`/quant`) shows sector money flow and rotation, and puts the five strategies and formulas of the
-research note *Quantitative Anatomy of the NSE* to work on ZILLERS' data: see
-[docs/ZILLERS_INDIA_QUANT.md](docs/ZILLERS_INDIA_QUANT.md).
+**No real money is ever traded.** There is no code that sends an order to an exchange. Everything runs on your own computer
+at `http://127.0.0.1:8900`, and nothing is published to the internet.
 
-## Requirements
+[See it](#see-it) | [How it works](#how-it-works) | [The risk limits](#the-risk-limits) | [Speed](#speed) |
+[Install](#install) | [Every trading day](#every-trading-day) | [Tests](#tests) | [Layout](#layout)
 
-- Windows 11 (a macOS installer is built by `scripts/build_mac_installer.py`) and Python 3.12
-- A FYERS API app (Standard plan) for real-time quotes, depth and history
-- Optional: Ollama with `qwen3:8b` (AI debate), MSVC Build Tools (C++ kernels, `scripts/build_native.py`),
-  WSL Ubuntu with OCaml (a second check of every paper order Rust approves, `ocaml/risk_gate`)
-- Recommended: Rust from https://rustup.rs with the MSVC Build Tools. `python scripts/build_rust.py` builds the Rust core,
-  which answers the Markets list, the scan, the potential ranking, Strategy Lab and Swing Lab, and runs the paper ledger.
-  On Windows it also makes the broker calls, runs the Telegram bot and serves the web pages.
-  Without it, or with `INDIA_RUST=0`, the slower Python versions answer.
-  Stop the terminal before rebuilding. `python scripts/check_rust_core.py` compares the two on your own data
+## See it
 
-## First run
+**Money flow.** Where money moved in the last session: sectors on the left, and the stocks behind the biggest moves on the right.
+
+![Ribbons run from each sector to the total inflow and outflow, and on to the stocks behind them](docs/screenshots/money-flow.png)
+
+| Sector map | Potential ranking |
+| --- | --- |
+| ![Sectors ranked by their move against the NIFTY 50](docs/screenshots/sector-map.png) | ![Stocks ranked by momentum, 52-week high, volatility and delivery](docs/screenshots/potential-ranking.png) |
+| Which sectors beat the NIFTY 50, and which are climbing | Every stock with enough history, scored on the same measures |
+| **Desk** | **Order flow** |
+| ![Daily candles of RELIANCE with averages, volume and RSI](docs/screenshots/desk.png) | ![Buying and selling pressure in RELIANCE, bar by bar](docs/screenshots/order-flow.png) |
+| One stock in depth: chart, indicators and the rule desk's view | An estimate of who was in control, buyers or sellers |
+| **Strategy Lab** | **Swing Lab** |
+| ![57 strategies tested on RELIANCE, with none promoted](docs/screenshots/strategy-lab.png) | ![Swing rules with their results on data they had not seen](docs/screenshots/swing-lab.png) |
+| Each strategy after costs, on prices that it hasn't seen | 23 swing rules, each with 7 ways to exit, over 1,675 stocks |
+
+The pictures show a saved copy of market data from December 2026. They are examples, not recommendations.
+
+## How it works
+
+```mermaid
+%%{init: {"flowchart": {"rankSpacing": 24, "nodeSpacing": 22, "padding": 10}}}%%
+flowchart LR
+  subgraph IN["Market data"]
+    B["Your broker<br/>FYERS, Dhan,<br/>Angel One, Upstox"]
+    N["NSE daily files"]
+    Y["Yahoo Finance<br/>research only"]
+  end
+  subgraph PC["Your computer"]
+    G["Shared budget<br/>for broker calls"]
+    D[("Price database")]
+    R["Scanner,<br/>ranking, labs"]
+    K["Simulations"]
+    F["Paper fleet"]
+    L[("Paper ledger")]
+  end
+  subgraph OUT["What you see"]
+    W["Browser pages"]
+    T["Telegram group"]
+  end
+  B --> G --> D
+  N --> D
+  Y --> D
+  D --> R
+  R <--> K
+  R --> F
+  G -- live prices --> F
+  F --> L
+  R --> W
+  L --> W
+  L --> T
+  classDef rust fill:#14553f,stroke:#1fb888,color:#ffffff
+  classDef cpp fill:#2f3a7a,stroke:#7c8cff,color:#ffffff
+  classDef py fill:#4a4020,stroke:#d6a93a,color:#ffffff
+  class G,D,R,L,W,T rust
+  class K cpp
+  class F py
+```
+
+Green is Rust, blue is C++ and yellow is Python. The fleet's main loop is Python, and Rust applies its price rules. On Mac and
+Linux, Python also makes the broker calls, runs the Telegram bot and serves the pages.
+
+### The life of a paper order
+
+A signal has to get past every step. One refusal is enough to stop it, and the journal records why.
+
+```mermaid
+%%{init: {"flowchart": {"rankSpacing": 26, "nodeSpacing": 46, "wrappingWidth": 420}}}%%
+flowchart TD
+  S["Signal: EMA 9/21, a volatility breakout,<br/>or a strategy that passed the Lab"]
+  P["Plan: buy at the live ask, with a stop and a target"]
+  A["Local AI debate, for and against"]
+  V["16 risk rules, in Rust"]
+  Q["Size: the smallest amount that any limit allows"]
+  C["Costs: the target must earn at least 3 times as much"]
+  M["Last check in whole numbers, proved with Rattle"]
+  O["Second opinion in OCaml, which can only refuse"]
+  B["Bought on paper"]
+  E["Sold at the stop, at the target, when its time is up,<br/>or at 15:00 for intraday trades"]
+  X["Refused, with the<br/>reason in the journal"]
+  S --> P --> A
+  A -- approved --> V
+  V -- all kept --> Q --> C
+  C -- worth it --> M
+  M -- within limits --> O
+  O -- agrees --> B --> E
+  A -. no .-> X
+  V -. no .-> X
+  C -. no .-> X
+  M -. no .-> X
+  O -. no .-> X
+  classDef ok fill:#14553f,stroke:#1fb888,color:#ffffff
+  classDef no fill:#6b1f33,stroke:#ff5f7e,color:#ffffff
+  class B,E ok
+  class X no
+```
+
+If OCaml isn't installed, the order goes ahead on Rust's decision.
+
+### How a strategy earns its place
+
+The Lab tries dozens of strategies, so some will look good by luck. A strategy reaches the fleet only if it passes every test.
+
+```mermaid
+%%{init: {"flowchart": {"rankSpacing": 26, "nodeSpacing": 46, "wrappingWidth": 420}}}%%
+flowchart TD
+  A["Test on older prices, then on newer, unseen ones"]
+  B["At least 100 trades on the unseen prices"]
+  C["Profitable after costs, even with double the slippage"]
+  D["Better than luck, given how many strategies were tried"]
+  E["Less than a 30% chance of being overfitted"]
+  F["Better than random entry times"]
+  G["Tested on your broker's own prices"]
+  H["Promoted to the paper fleet"]
+  Z["Stays in the Lab"]
+  A --> B -- yes --> C -- yes --> D -- yes --> E -- yes --> F -- yes --> G -- yes --> H
+  B -. no .-> Z
+  C -. no .-> Z
+  D -. no .-> Z
+  E -. no .-> Z
+  F -. no .-> Z
+  G -. no .-> Z
+  classDef ok fill:#14553f,stroke:#1fb888,color:#ffffff
+  classDef no fill:#6b1f33,stroke:#ff5f7e,color:#ffffff
+  class H ok
+  class Z no
+```
+
+The bar is high on purpose. In the picture above, none of the 57 strategies passed.
+
+## The risk limits
+
+The paper account starts with ₹10 lakh. These are the defaults in [`config/india.json`](config/india.json).
+
+| Limit | Default |
+| --- | --- |
+| Loss if a trade hits its stop | 0.5% of the account |
+| Size of one position | 15% of the account |
+| Share of a stock's average daily turnover | 1% |
+| Distance to the stop | at least 0.6% of the price |
+| Open positions | 4, and 2 in one sector |
+| New positions a day | 8 |
+| The fleet halts itself | after losing 2% in a day, or 10% from its peak |
+
+[Rattle](https://github.com/anthropics/rattle), a programming language from Anthropic, has proved that an order which passes
+the last check in [`limits.rs`](rust/src/limits.rs) keeps within every limit on an order, give or take one paisa, whatever the
+numbers are. The proof covers the rules, not whether a price is right, and not the halt in the last row. The
+[Rattle notes](rattle/README.md) say what else it leaves out.
+
+## Which language does what
+
+| Language | Its job here | Why |
+| --- | --- | --- |
+| Rust | Data, scanner, ranking, labs, paper ledger and risk check. On Windows also the broker calls, Telegram bot and web server | Fast, and careful with memory and errors |
+| Python | The fleet's main loop, AI debate, research pages and backtest engines | Has the research libraries. Also stands in for Rust |
+| C++ | Monte Carlo and GARCH simulations | Fast number work |
+| OCaml | A second, separate risk check | Separate code is unlikely to share the same mistake |
+| Rattle | Proves the risk limits. It never runs while you trade | A proof covers every possible order |
+| JavaScript | The pages in your browser | Browsers run it |
+
+Without the Rust core, or with `INDIA_RUST=0`, the Python version of each part answers instead. The tests compare the two.
+
+## Speed
+
+![Seconds to finish each job in Python and with the Rust core. Scanning 2,000 stocks: 11.6 and 0.7. Ranking: 9.0 and 0.2. Strategy Lab on 15-minute bars: 7.8 and 2.7. Swing Lab: 4.8 and 0.2. Strategy Lab on daily bars: 2.2 and 1.3.](docs/screenshots/speed.png)
+
+Measured on one Windows 11 laptop in December 2026. Yours will differ.
+
+## Install
+
+You need Windows 11, Python 3.12 and, for live prices, an account with one of the four brokers. FYERS is the one described here;
+the [data provider guide](docs/ZILLERS_INDIA_DATA_PROVIDERS.md) covers the rest. For a Mac, `scripts/build_mac_installer.py` builds an
+installer, which hasn't been tested with this version yet.
 
 ```powershell
 py -3.12 -m venv work\india-venv
@@ -30,25 +195,57 @@ work\india-venv\Scripts\python.exe -m pip install -r india_terminal\requirements
 work\india-venv\Scripts\python.exe -m india_terminal setup
 ```
 
-`setup` creates the administrator password that protects the System page controls. If you forget it, see
-[docs/ZILLERS_INDIA_MORNING.md](docs/ZILLERS_INDIA_MORNING.md#forgot-the-administrator-password).
+`setup` creates the administrator password that protects the controls. If you forget it, see the
+[morning guide](docs/ZILLERS_INDIA_MORNING.md#forgot-the-administrator-password).
+
+Copy `.env.example` to `.env` and put your keys there. Git ignores that file, so your keys stay on your computer.
+
+**Recommended: the Rust core.** Install Rust from [rustup.rs](https://rustup.rs) and the MSVC Build Tools, stop the terminal, then run:
+
+```powershell
+work\india-venv\Scripts\python.exe scripts\build_rust.py
+```
+
+`scripts\check_rust_core.py` then compares Rust with Python on your own data.
+
+**Optional:**
+
+- **AI debate:** [Ollama](https://ollama.com) with `qwen3:8b`. The fleet needs it, but the research pages don't.
+- **C++ simulations:** `scripts\build_native.py`, with the MSVC Build Tools.
+- **Second risk check:** OCaml in WSL Ubuntu, from `ocaml/risk_gate`.
 
 ## Every trading day
 
-1. After 06:00 IST, renew the FYERS token (it expires daily at 06:00):
+```mermaid
+%%{init: {"flowchart": {"rankSpacing": 34, "nodeSpacing": 46, "wrappingWidth": 420}}}%%
+flowchart LR
+  A["<b>Before 09:15</b><br/>renew the login,<br/>start ZILLERS,<br/>press START ALL"]
+  D["<b>Checks</b><br/>broker, data,<br/>models, engines"]
+  E["The System page<br/>names what failed"]
+  F["<b>From 09:15</b><br/>the fleet trades<br/>on paper"]
+  G["<b>14:45</b><br/>last intraday<br/>entry"]
+  H["<b>15:00</b><br/>intraday trades<br/>are closed"]
+  I["<b>15:45</b><br/>summary in<br/>Telegram"]
+  A --> D -- pass --> F --> G --> H --> I
+  D -. fail .-> E -.-> A
+  classDef ok fill:#14553f,stroke:#1fb888,color:#ffffff
+  classDef no fill:#6b1f33,stroke:#ff5f7e,color:#ffffff
+  class F ok
+  class E no
+```
+
+1. Renew the FYERS login, which ends every day at 06:00 IST:
    `work\india-venv\Scripts\python.exe scripts\connect_fyers.py`
-2. Start the terminal, chart feed and Telegram bot:
-   `powershell -ExecutionPolicy Bypass -File scripts\zillers_india_start.ps1`
-3. Before 09:15, open http://127.0.0.1:8900/system, sign in, choose **PAPER**, then **START ALL**.
+2. Start everything: `powershell -ExecutionPolicy Bypass -File scripts\zillers_india_start.ps1`
+3. Open http://127.0.0.1:8900/system, sign in, choose **PAPER**, then **START ALL**.
 
-The full checklist is in [docs/ZILLERS_INDIA_MORNING.md](docs/ZILLERS_INDIA_MORNING.md).
+**HALT**, at the top of every page, stops the fleet at once. The [morning guide](docs/ZILLERS_INDIA_MORNING.md) has the full checklist.
 
-## FYERS limits
+### FYERS limits
 
-FYERS Standard documents 50 data calls a minute and 5,000 a day, and blocks the account for the rest of the day
-after repeated per-minute breaches; in practice it refuses well below 50 a minute. Every ZILLERS process shares one
-call budget (`india_terminal/fyers_budget.py`): calls are spread evenly, at most 20 a minute (one every 3 s) and
-4,800 a day, and any 429 pauses everything for 65 s and lowers the cap, and the pace, for the rest of the day.
+FYERS allows 50 data calls a minute and 5,000 a day, and blocks an account that keeps going over. All parts of ZILLERS therefore
+share one budget of at most 20 calls a minute and 4,800 a day. If FYERS still refuses a call, everything waits 65 seconds and then
+runs slower for the rest of the day.
 
 ## Tests
 
@@ -57,20 +254,24 @@ work\india-venv\Scripts\python.exe -m unittest discover -t . -s india_terminal -
 work\india-venv\Scripts\python.exe -m unittest india_terminal.tests
 ```
 
+GitHub runs them on Windows and Linux for every change, checks that Rust, C++ and OCaml agree with Python, and looks for leaked keys.
+
 ## Layout
 
 | Path | Contents |
 | --- | --- |
-| `india_terminal/` | The terminal: data, scanner, Lab, fleet, ledger, web pages, tests |
-| `config/india.json` | Sessions, costs, scanner and risk settings |
-| `rust/` | Rust core: data layer, scanner, ranking, both labs, paper ledger, risk gate, the fleet's price rules, broker calls, Telegram bot and web server |
-| `native/`, `ocaml/` | C++ quant kernels and the OCaml second risk gate (both optional) |
-| `rattle/` | Rattle proof of the risk limits in `rust/src/limits.rs` |
-| `scripts/` | FYERS login, start and autostart scripts, native and installer builds |
-| `installer/macos/` | macOS installer |
-| `docs/` | Guides: morning checklist, Quant page, Telegram, data providers, LEAN, open-source engines |
-| `work/` | Local virtual environments and runtime data (git-ignored) |
+| `india_terminal/` | The terminal: data, scanner, labs, fleet, ledger, web pages and tests |
+| `config/india.json` | Market hours, costs, scanner and risk settings |
+| `rust/` | The Rust core |
+| `native/`, `ocaml/` | C++ simulations and the OCaml risk check |
+| `rattle/` | The proof of the risk limits |
+| `scripts/` | FYERS login, start scripts and builds |
+| `installer/macos/` | Mac installer |
+| `docs/` | Guides: [mornings](docs/ZILLERS_INDIA_MORNING.md), [Quant page](docs/ZILLERS_INDIA_QUANT.md), [Telegram](docs/ZILLERS_INDIA_TELEGRAM.md), [data providers](docs/ZILLERS_INDIA_DATA_PROVIDERS.md), [LEAN](docs/ZILLERS_INDIA_LEAN.md), [backtest engines](docs/OPEN_SOURCE_ENGINES.md) |
+| `work/` | Your local environments and data, ignored by Git |
 
-## License
+## Good to know
+
+This is research software, not investment advice. Paper results don't show what real trades would have earned.
 
 Copyright (c) 2026. All rights reserved.

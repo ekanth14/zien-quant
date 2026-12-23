@@ -23,7 +23,7 @@ On this PC everything is in WSL, in `~/rattle-check`: Bazelisk in `bin/`, Rattle
 in `crate/`. In the project folder, on Windows:
 
 ```powershell
-python scripts/build_rattle.py work/rattle /home/YOU/rattle-check/source/rattle
+python scripts/build_rattle.py work/rattle "<your WSL home folder>/rattle-check/source/rattle"
 ```
 
 Then in WSL, from the same folder:

@@ -42,7 +42,7 @@ most stocks means the daily archive is behind: the chart feed refreshes it from 
   reason) and the fleet carries on; only STOP FLEET, HALT or the session end stops it.
 - **Safety controls.** Use **HALT** (header button or `/halt` in Telegram) to stop everything; releasing a halt needs
   the admin password. `/pause` stops new entries only; open positions keep their stops and targets. MIS positions
-  square off at 15:15.
+  square off at 15:00.
 - **If the token was renewed late,** the running fleet picks up the new token from `.env` on its next request. No
   restart is needed.
 
