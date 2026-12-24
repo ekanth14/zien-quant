@@ -41,6 +41,10 @@ class Fake:
         self._go(("history", symbol))
         return [{"t": 1, "by": self.name}]
 
+    def forming(self, symbol, tf):
+        self._go(("forming", symbol))
+        return {"t": 1, "by": self.name}
+
     def halted(self):
         self._go(("halted",))
         return self.market
@@ -56,6 +60,11 @@ class Answers(unittest.TestCase):
         clock = lambda: self.now
         self.first, self.second = Fake("KITE", {A: 100., B: 50.}, clock), Fake("FYERS", {A: 100.2, B: 50., C: 7.}, clock)
         self.both = WithBackup(self.first, self.second, clock)
+
+    def test_the_open_candle_comes_from_who_answers(self):
+        self.assertEqual(self.both.forming("AAA", 15)["by"], "KITE")
+        self.first.error = ProviderError("away")
+        self.assertEqual(self.both.forming("AAA", 15)["by"], "FYERS")
 
     def test_the_first_answers_while_it_can(self):
         self.assertEqual(self.both.quotes([A, B])[A]["price"], 100)

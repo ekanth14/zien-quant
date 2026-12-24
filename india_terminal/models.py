@@ -84,9 +84,17 @@ def meta(intent, timeout=60):
     return out
 
 
+def enforced():
+    """Whether the second opinion may refuse a trade."""
+    return os.getenv("META_ENFORCE")=="1"
+
+
 def assess(intent):
+    """The debate, and the second opinion when it may refuse the trade. Otherwise nothing waits for it: see Fleet.second_opinion."""
+    if not enforced():
+        return {**debate(intent),"meta":{"mean_p":None},"meta_veto":False}
     with ThreadPoolExecutor(max_workers=2) as thread:
         future = thread.submit(meta,intent)
         answer = debate(intent)
         opinion = future.result()
-    return {**answer,"meta":opinion,"meta_veto":os.getenv("META_ENFORCE")=="1" and opinion["mean_p"] is not None and opinion["mean_p"]<.5}
+    return {**answer,"meta":opinion,"meta_veto":opinion["mean_p"] is not None and opinion["mean_p"]<.5}

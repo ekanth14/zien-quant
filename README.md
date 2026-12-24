@@ -90,6 +90,7 @@ A signal has to get past every step. One refusal is enough to stop it, and the j
 flowchart TD
   S["Signal: EMA 9/21, a volatility breakout,<br/>or a strategy that passed the Lab"]
   P["Plan: buy at the live ask, with a stop and a target"]
+  F["First look at the risk rules, so that the AI<br/>only judges trades that are possible"]
   A["Local AI debate, for and against"]
   V["16 risk rules, in Rust"]
   Q["Size: the smallest amount that any limit allows<br/>and the order book offers"]
@@ -99,12 +100,14 @@ flowchart TD
   B["Bought on paper"]
   E["Sold at the stop, at the target, when its time is up,<br/>or at 15:00 for intraday trades"]
   X["Refused, with the<br/>reason in the journal"]
-  S --> P --> A
+  S --> P --> F
+  F -- possible --> A
   A -- approved --> V
   V -- all kept --> Q --> C
   C -- worth it --> M
   M -- within limits --> O
   O -- agrees --> B --> E
+  F -. no .-> X
   A -. no .-> X
   V -. no .-> X
   C -. no .-> X
@@ -162,8 +165,8 @@ Each has its own paper money and its own limits, and stays off until you start i
   [The rules and the test](docs/INTRADAY.md).
 - **Big Player Bot:** seven rules that follow or bet against the Flow page's strongest alerts. The four plain ones clearly lost money on
   past prices, two did slightly better than nothing but within chance, and one is untested. [The rules and the test](docs/BIG_PLAYER_BOT.md).
-- **Fast desk:** seven intraday rules on Kite's live prices, checked every second. On past prices none of the four that could be tested
-  reliably paid for its charges, and the three that read the order book are untested. [The rules and the test](docs/FAST_DESK.md).
+- **Fast desk:** eleven intraday rules on Kite's live prices, checked every second. On past prices none of the five that could be tested
+  reliably paid for its charges, and the six that read the order book are untested. [The rules and the test](docs/FAST_DESK.md).
 
 The main account also has [five switches](docs/EXPERIMENTS.md) for different stops, targets and limits. All are off, and none of the
 four that could be tested made its rules profitable.

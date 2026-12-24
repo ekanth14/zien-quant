@@ -49,6 +49,7 @@ class DailyPromotions(unittest.TestCase):
         sig = self.run_promoted([0, 1])[0]
         out = []
         with patch.object(service, "read", side_effect=lambda n, d=None: self.files.get(n, d)), \
+             patch.object(self.fl, "refusal", return_value=""), \
              patch.object(self.fl.bus, "send", side_effect=lambda ev: out.append(ev)):
             asyncio.run(self.fl.intent(sig))
         p = out[0].values["proposal"]

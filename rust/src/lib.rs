@@ -52,7 +52,7 @@ mod validation;
 mod wallets;
 
 /// Raised with every change to a request or a response. `rustcore.py` refuses any other version.
-const VERSION: c_int = 9;
+const VERSION: c_int = 10;
 
 #[derive(Debug)]
 pub struct Error(String);

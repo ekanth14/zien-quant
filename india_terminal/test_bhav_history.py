@@ -229,6 +229,7 @@ class FleetSurvives(unittest.TestCase):
             def __init__(self, ledger, broker):
                 self.bus = self.fast = self
                 self.clock = lambda: datetime(2026, 12, 1, 11, 0, tzinfo=IST)
+                self.pause = lambda: 5
 
             async def run(self):                                                    # the fast desk's own loop
                 raise ValueError("no live prices")

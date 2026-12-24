@@ -143,6 +143,7 @@ class InTheFleet(Home):
         async def send(event):
             sent.append(event)
         machine.bus.send = send
+        machine.refusal = lambda *a: ""                                                           # the limits: test_delay.py
         plan = {"stop": 99.0, "target": 101.0, "expires": NOW.replace(hour=15).isoformat(), "features": {"multiplier": 1.0}}
         with patch.object(fleet_module, "bracket_plan", return_value=plan):
             asyncio.run(machine.intent(Event("Signal", "ACME", {"strategy": "EMA 9/21", "confidence": .8, "bars": bars([100.0]*30), "row": {"tier": "MIS"},

@@ -171,10 +171,14 @@
     does: {drive: "With the price when it leaves the busy first quarter hour's range", gap: 'Buys a stock that opens well above yesterday\'s close and keeps rising',
       range: "With the price when it passes yesterday's high or low on a busy day", leader: 'With a stock that moves much further than the NIFTY 50 in the same direction',
       book: 'With the side that wants far more shares, if the price already moves that way', burst_book: 'With a sudden burst of trading, if the order book agrees',
-      break_book: 'With the price when it leaves a quiet hour, if the order book agrees'},
+      break_book: 'With the price when it leaves a quiet hour, if the order book agrees',
+      five: 'Buys above the high of the first five minutes, if they were very busy',
+      flow: 'With the side whose best offers keep growing, if the price follows',
+      hurry: "With a busy minute in which most trades take the other side's price",
+      absorbed: 'Against heavy one-sided trading that does not move the price'},
     note: {fresh: 'Not started. No rule reliably paid for its charges on past prices, so treat it as an experiment. It trades while the paper fleet runs on Kite prices.', waits: 'It opens trades until 14:30 each day.'},
     study: (s, doubtful) => `Past trades: ${s.stocks} shares on one-minute prices from ${day(s.cut)} to ${day(s.to)}, after charges. The exits were chosen on the months before. ` +
-      (doubtful.length ? `${listed(doubtful)} came out ahead, but by too little to rule out chance. ` : '') + 'The three order-book rules are untested, because no archive has past order books.',
+      (doubtful.length ? `${listed(doubtful)} came out ahead, but by too little to rule out chance. ` : '') + 'The six rules about the order book are untested, because no archive has past order books.',
     alerts: (rows, rules, named) => '<p class="note">Latest signals, and what the rules did</p>' + table(['Time', 'Stock', '#Price', 'Rules'], rows.slice(0, 12).map(a =>
       `<tr><td>${at(a.at)}</td><td>${stockLink(a.symbol)}</td><td class="num">${Z.num(a.price, 2)}</td><td>${Object.entries(a.answers).map(([k, v]) => `${esc(named[k] || k)}: ${did(v)}`).join('<br>')}</td></tr>`)),
     extra: (p, idle) => {

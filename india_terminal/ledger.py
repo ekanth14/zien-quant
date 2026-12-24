@@ -33,13 +33,13 @@ class Ledger:
             db.execute("INSERT OR IGNORE INTO controls VALUES(1,'PAPER',0,0,'',?)",(CONFIG["risk"]["initial_nav"],))
 
     @contextmanager
-    def tx(self):
+    def tx(self, keep=True):
         db = sqlite3.connect(self.path,timeout=8,isolation_level=None)
         db.row_factory = sqlite3.Row
         try:
             db.execute("BEGIN IMMEDIATE")
             yield db
-            db.commit()
+            db.commit() if keep else db.rollback()
         except Exception:
             db.rollback()
             raise
@@ -104,6 +104,14 @@ class Ledger:
             second = risk_gate.check_orders([answer["order"]],CONFIG["risk"])[0]
             answer = self._core("entry",python,now,**order,second=second)
         return answer["result"]
+
+    AGREED = {"verdict":"APPROVE","conviction":10}
+
+    def refusal(self, proposal, market, now):
+        """What refuses this order even if the AI agrees, or "". Nothing is written."""
+        order = dict(proposal=proposal,decision=self.AGREED,market=market)
+        result = self._core("check",lambda: {"result":self.python_entry(**order,now=now,keep=False)},now,**order)["result"]
+        return "" if result=="APPROVED" else result
 
     def python_controls(self):
         with self.tx() as db:
@@ -259,9 +267,9 @@ class Ledger:
         db.execute("INSERT INTO fills(data) VALUES(?)",(json.dumps(record),))
         self.event(db,now,"Fill",symbol,record)
 
-    def python_entry(self, proposal, decision, market, now):
+    def python_entry(self, proposal, decision, market, now, keep=True):
         symbol = proposal["symbol"]
-        with self.tx() as db:
+        with self.tx(keep) as db:
             key = f"{symbol}:{proposal['bar_time']}"
             if not db.execute("INSERT OR IGNORE INTO seen VALUES(?)",(key,)).rowcount:
                 return "DUPLICATE"

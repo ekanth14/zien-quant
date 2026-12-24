@@ -593,6 +593,8 @@ fn run(book: &Book, body: &Row) -> Step<(Value, bool)> {
             let refused = answer["result"] != "APPROVED";
             return Ok((answer, refused));
         }
+        // What refuses an order before the AI is asked. Nothing is kept.
+        "check" => return Ok((book.entry(body)?, false)),
         "close" => {
             let (price, bids) = (num(body, "price")?, shown(body, "bids")?);
             book.close(symbol()?, price, text(body, "reason")?, get(body, "actor")?, bids.as_ref())?.json()

@@ -77,6 +77,17 @@ class Rules(unittest.TestCase):
         for market in (None, -.002, .014):
             self.assertNotIn("leader", [s[0] for s in sum(feed(fast.Day(PAST), up, 100.0, market=market).values(), [])])
 
+    def test_a_rush_in_the_first_five_minutes(self):
+        busy = lambda volume, last: dict(feed(fast.Day(PAST), [1000, 1001, 1002, 1003, 1004, 1003, last], volume).get(6, [])).get("first_five")
+        self.assertEqual([busy(3000, 1006), busy(2000, 1006), busy(3000, 1004)], [1, None, None])
+        falls = feed(fast.Day(PAST), [1000, 999, 998, 997, 996, 997, 994], 3000)
+        self.assertIn(("first_five", -1), falls[6])
+
+    def test_a_break_that_does_not_hold(self):
+        found = feed(fast.Day(PAST), [1000]*10+[1012]*5+[1008])
+        self.assertIn(("failed_break", -1), found[15])
+        self.assertNotIn(("failed_break", -1), feed(fast.Day(PAST), [1000]*10+[1012]*5+[1009.5]).get(15, []))                 # hardly back inside
+
     def test_every_rule_once_a_day_never_late_and_never_ahead_of_time(self):
         rng = random.Random(4)
         seen = set()
@@ -100,8 +111,11 @@ class Rules(unittest.TestCase):
     def test_what_earlier_days_say(self):
         session = [(fast.OPEN+15*k, 1000.0, 1010.0, 990.0, 1000.0, 3000.0) for k in range(25)]
         got = fast.before([session]*16)
+        noise = got.pop("noise")
         self.assertEqual({k: round(v, 6) for k, v in got.items()},
                          {"high": 1010.0, "low": 990.0, "close": 1000.0, "range": .02, "volume15": 3000.0, "volume": 200.0})
+        self.assertEqual(set(noise), set(range(30, 330, 30)))
+        self.assertAlmostEqual(noise[30], 0.0)
         self.assertIsNone(fast.before([session]*14))
 
 
@@ -218,6 +232,30 @@ class Bars(unittest.TestCase):
         self.assertAlmostEqual(s.lean(now, 60), .2/3)
         self.assertEqual(s.lean(now+500, 60), 0.0)
 
+    def flow(self, prices, seconds=180, traded=120.0, at_ask=1.0, grow=0, base=1000):
+        """What the order flow says after `seconds` ticks. `at_ask`: the part of the ticks whose trades hit the sellers' price; `grow`: shares
+        that the best buyers add each second."""
+        s, volume = fastdesk.Stock(), 1e6
+        for k in range(seconds+1):
+            price, volume = prices(k), volume+traded
+            hit = price+.05 if k % 100 < 100*at_ask else price-.05
+            s.hear({"price": hit, "stamp": at("10:00").timestamp()+k, "volume": volume, "bids": [[price-.05, base+grow*k]], "asks": [[price+.05, base]]})
+        return s.flows(at("10:00").timestamp()+seconds, 1000.0)
+
+    def test_order_flow(self):
+        rising, falling, flat = (lambda k: 100+k*.001), (lambda k: 100-k*.001), (lambda k: 100.0)
+        self.assertEqual(self.flow(flat, traded=0), {})
+        self.assertEqual(self.flow(rising, traded=0, grow=1000).get("book_flow"), 1)
+        self.assertNotIn("book_flow", self.flow(falling, traded=0, grow=1000, seconds=100))                  # too little seen, and the price disagrees
+        self.assertEqual(self.flow(rising).get("hurry"), 1)
+        self.assertEqual(self.flow(falling, at_ask=0).get("hurry"), -1)
+        self.assertNotIn("hurry", self.flow(rising, at_ask=.6))                                              # both sides trade
+        self.assertNotIn("hurry", self.flow(rising, traded=50))                                              # a quiet minute
+        self.assertEqual(self.flow(flat), {"absorbed": -1})                                                  # all buy, and the price stays: a large seller
+        self.assertEqual(self.flow(flat, at_ask=0), {"absorbed": 1})
+        self.assertNotIn("absorbed", self.flow(lambda k: 100+k*.003))
+        self.assertEqual(fastdesk.Stock().flows(0, 1000.0), {})
+
     def test_the_record_survives_a_sudden_end(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             home = Path(tmp)
@@ -235,7 +273,7 @@ class Bars(unittest.TestCase):
             with self.assertRaises(EOFError), gzip.open(home/"cut.csv.gz", "rt") as f:
                 for line in f:
                     lines.append(line.strip())
-            self.assertEqual(lines[0], f"{at('09:15', 1).timestamp():.0f},AAA,100.5,2000,100.4,100.5,6000,2000")
+            self.assertEqual(lines[0], f"{at('09:15', 1).timestamp():.0f},AAA,100.5,2000,100.4,100.5,6000,2000,6000,2000")
             self.assertEqual(len(lines), 2)
 
 
@@ -360,6 +398,46 @@ class Live(unittest.TestCase):
         self.assertLess(page["closed"][0]["exit"], 998.0)
         self.assertEqual({k: self.state[fastdesk.STATE][k] for k in ("state", "ready", "stocks")}, {"state": "live", "ready": 1, "stocks": 1})
 
+    def test_an_order_uses_the_next_tick_instead_of_a_price_call(self):
+        self.start()
+        self.go("09:59", 30)
+        self.fleet.depths["NSE:AAA-EQ"] = self.clock[0].timestamp(), self.broker.depth("NSE:AAA-EQ")
+        s = self.desk.stocks["AAA"] = fastdesk.Stock()
+        self.desk.stocks.setdefault("NIFTY50", fastdesk.Stock()).hear(tick(25000.0, at("10:00", 0), 0))
+        s.day = fast.Day(PAST)
+        s.hear(tick(1012.0, at("10:00", 0)))
+        self.clock[0] = at("10:00", 1)
+        asked = []
+
+        async def go():
+            async def later():
+                await asyncio.sleep(.02)
+                s.hear(tick(1015.0, at("10:00", 1), 1e6+5))
+            waiting = asyncio.create_task(later())
+            with patch.object(self.broker, "depth", side_effect=lambda t: asked.append(t)):
+                got = await self.desk.market("AAA", {"reasons": [], "sector": "Energy", "log_turnover": 20})
+            await waiting
+            return got
+        got = asyncio.run(go())
+        self.assertEqual((asked, got["ask"], got["asks"][0][0], got["fresh"], got["halted"], got["exclusions"]), ([], 1015.0, 1015.0, True, False, []))
+        self.assertEqual((got["lower"], got["upper"]), (MARKET["lower"], MARKET["upper"]))
+        self.clock[0] = at("10:03")                                                                         # the index has stopped
+        with patch.object(self.desk, "NEXT", 0):
+            self.assertEqual(asyncio.run(self.desk.market("AAA", {"reasons": [], "sector": "Energy", "log_turnover": 20}))["ask"], self.broker.price)
+
+    def test_order_flow_is_answered_at_once_and_once_a_day(self):
+        self.start()
+        self.go("09:59", 30)
+        s = self.desk.stocks["AAA"] = fastdesk.Stock()
+        s.day = fast.Day(PAST)
+        s.hear(tick(1012.0, at("10:00", 5)))
+        with patch.object(fastdesk.Stock, "flows", return_value={"hurry": 1}):
+            (found,) = self.desk.at_once("AAA", s, at("10:00", 6).timestamp())
+            self.assertEqual((found["signals"], found["t"]), ({"hurry": 1}, int(at("09:59", 6).timestamp())))
+            self.assertEqual(self.desk.at_once("AAA", s, at("10:00", 6).timestamp()), [])                    # nothing new was heard
+            s.hear(tick(1012.0, at("10:00", 7)))
+            self.assertEqual(self.desk.at_once("AAA", s, at("10:00", 7).timestamp()), [])                    # it had its answer today
+
     def test_the_fleet_watches_when_the_ticks_stop(self):
         self.drive()
         self.broker.price = 1000.0
@@ -454,7 +532,7 @@ class Study(unittest.TestCase):
         rules = json.loads((Path(__file__).parents[1]/"config/india.json").read_text(encoding="utf-8"))["fast"]["rules"]
         self.assertEqual(len({r["key"] for r in rules}), len(rules))
         for r in rules:
-            self.assertIn(r["signal"], [*fast.RULES, "book_lean"])
+            self.assertIn(r["signal"], {*fast.RULES, *fast.LIVE})
             self.assertIn((r["stop_ranges"], r.get("target_stops"), r.get("minutes", fast_study.UNTIL_FLAT)), fast_study.EXITS)
         page = json.loads(fast.STUDY.read_text(encoding="utf-8"))
         self.assertEqual([r["key"] for r in page["rules"]], [r["key"] for r in rules])

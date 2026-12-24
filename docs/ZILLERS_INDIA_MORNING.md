@@ -59,7 +59,14 @@ any time of day and without broker calls. The **Daily prices** check says how ma
   it tries again after 3 minutes.
 - **How many stocks it can hold.** There is no limit on positions, stocks of one sector or trades a day (`risk` in
   `config/india.json`: 1,000 means none). A position takes up to 15% of the account, so the money lasts for six or seven. The
-  AI takes about half a minute a stock, so this PC can judge about 25 in a quarter hour. That's why 20 are watched.
+  AI takes about 11 seconds a stock, so this PC can judge the 20 watched stocks well within a quarter hour.
+- **When the AI is asked.** Signals come from finished 15-minute candles. The risk rules are asked first, so the AI only judges a
+  trade that is possible. On Kite, it's asked up to 110 seconds before a candle ends, about the stocks that would give a signal if it ended
+  now. Its answer then waits for the finished candle, which still decides whether there is a signal. The answer is dropped if the price
+  has moved by more than 0.1% or the rule is another one, and every limit is checked again before the purchase. Otherwise the AI is
+  asked after the candle, as with the other brokers.
+- **The second opinion** of two small models can't refuse a trade unless `META_ENFORCE=1` is set in `.env`. Without it, nothing waits
+  for them, and the journal records what they say about each purchase.
 - **A failed cycle never stops the fleet.** A FYERS error or data gap during a poll is logged as a SystemAlert (with the
   reason) and the fleet carries on; only STOP FLEET, HALT or the session end stops it.
 - **Safety controls.** Use **HALT** (header button or `/halt` in Telegram) to stop everything; releasing a halt needs

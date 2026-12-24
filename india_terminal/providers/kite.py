@@ -24,9 +24,9 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
-from ..market import IST
+from ..market import IST, session
 from .angel import book
-from .base import FullQuotes, Provider, ProviderError, SignedOut, cached_file, daily_stamp, download, shared_pace, split
+from .base import FullQuotes, Provider, ProviderError, SignedOut, cached_file, daily_stamp, download, shared_pace, split, ticker
 
 MASTER_URL = "https://api.kite.trade/instruments/NSE"
 READS = {("market", "quote"), ("historical", "candles"), ("doctor", "--no-live"), ("stream", "ticks")}
@@ -89,11 +89,18 @@ def last_reset(now: datetime) -> datetime:
     return six if now >= six else six - timedelta(days=1)
 
 
+def not_ahead(stamp: float, now: float) -> float:
+    """Kite's stamp, or this moment when the PC's clock runs slightly behind Kite's: a price from the "future" is refused as stale. A millisecond
+    early, because a datetime taken in the same instant is cut to microseconds and so may come before `now`."""
+    return now - .001 if 0 < stamp - now <= CLOCK_SLACK else stamp
+
+
 class Kite(FullQuotes, Provider):
     name = "KITE"
     source = "KITE"
     realtime = True
     quote_batch = 500
+    prompt_bars = True                   # final 0.2 s after the quarter hour (measured on 24 December 2026)
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
@@ -164,9 +171,7 @@ class Kite(FullQuotes, Provider):
     def _tick(r: Dict[str, Any]) -> Dict[str, Any]:
         bids, asks = ([[float(x["price"]), int(x["quantity"])] for x in (r.get("depth") or {}).get(side) or []
                        if (x.get("price") or 0) > 0] for side in ("buy", "sell"))
-        now, stamp = time.time(), r.get("exchange_time") or r.get("last_trade_time") or 0
-        if 0 < stamp - now <= CLOCK_SLACK:
-            stamp = now
+        stamp = not_ahead(r.get("exchange_time") or r.get("last_trade_time") or 0, time.time())
         return {"price": float(r["last_price"]), "stamp": float(stamp), "volume": float(r.get("volume") or 0),
                 "bids": bids, "asks": asks}
 
@@ -218,14 +223,14 @@ class Kite(FullQuotes, Provider):
         return float(close) if isinstance(close, (int, float)) and close > 0 else None
 
     def _quotes(self, pairs) -> Dict[tuple, Dict[str, Any]]:
+        return self._read(self._full(pairs), time.time())
+
+    def _read(self, rows, received) -> Dict[tuple, Dict[str, Any]]:
         out = {}
-        rows, received = self._full(pairs), time.time()
         for key, r in rows.items():
             price, prev = r.get("last_price"), self._prev_close(r)
             stamp = parse_time(r.get("last_trade_time")) or parse_time(r.get("timestamp"))
-            if stamp and 0 < stamp - received <= CLOCK_SLACK:
-                stamp = received                         # else a price from the "future" is refused as stale
-            out[key] = {"price": price, "stamp": stamp,
+            out[key] = {"price": price, "stamp": stamp and not_ahead(stamp, received),
                         "change": (price / prev - 1) * 100 if isinstance(price, (int, float)) and prev else None,
                         "volume": r.get("volume")}
         return out
@@ -235,6 +240,16 @@ class Kite(FullQuotes, Provider):
         if not r:
             raise ProviderError("Kite returned no depth")
         return self._book(r)
+
+    def order_facts(self, tick: str) -> Tuple[Dict[str, Any], Dict[str, Any], Optional[bool]]:
+        """(order book, quote, whether trading has stopped) in one call. depth(), quotes() and halted() would wait their turn for one each."""
+        stock, index = split(tick), split(ticker("INDEX", "NIFTY50"))
+        rows, received = self._full([stock, index]), time.time()
+        if stock not in rows:
+            raise ProviderError("Kite returned no depth")
+        quotes = self._read(rows, received)
+        stopped = self._stopped(quotes.get(index)) if session(datetime.now(IST))["status"] == "Open" else True
+        return self._book(rows[stock]), quotes[stock], stopped
 
     def depths(self, tickers: List[str]) -> Dict[str, Dict[str, Any]]:
         """Many order books, 500 in one call. A stock without buyers or sellers is left out."""

@@ -137,7 +137,7 @@ class Ticks(Base):
             got = list(self.ticks({**self.TICK, "exchange_time": int(now) - 3}, "not json", {"instrument_token": 5, "last_price": 1.0},
                                   {**self.TICK, "last_price": 0}, [{"instrument_token": 256265, "last_price": 25000.0, "exchange_time": int(now) + 2}]))
         self.assertEqual(got, [("RELIANCE", {"price": 1100.0, "stamp": float(int(now) - 3), "volume": 5000.0, "bids": [[1099.9, 10]], "asks": [[1100.1, 20]]}),
-                               ("NIFTY50", {"price": 25000.0, "stamp": now, "volume": 0.0, "bids": [], "asks": []})])      # the PC's clock is behind
+                               ("NIFTY50", {"price": 25000.0, "stamp": now - .001, "volume": 0.0, "bids": [], "asks": []})])      # the PC's clock is behind
         self.assertEqual(self.feed.command, ["stream", "ticks", "--mode", "full", "--limit", "0", "--timeout-seconds", "7200", "--tokens", "738561", "256265"])
         self.assertLessEqual(set(self.feed.environment), set(kite.ENVIRONMENT))
 
@@ -249,6 +249,30 @@ class Prices(Base):
         books = k.depths(["NSE:RELIANCE-EQ", "NSE:BAJAJ-AUTO-EQ", "NSE:UNKNOWN-EQ"])
         self.assertEqual(list(books), ["NSE:RELIANCE-EQ"])                       # a book without buyers or sellers is left out
         self.assertEqual((books["NSE:RELIANCE-EQ"]["bid"], len(self.cli.asked)), (1099.9, 1))
+
+    def test_all_that_an_order_needs_in_one_call(self):
+        now = datetime(2026, 12, 22, 11, 0, tzinfo=IST)
+        at = lambda ago: (now-timedelta(seconds=ago)).strftime("%Y-%m-%d %H:%M:%S")
+        def rows(index_age):
+            return {"NSE:RELIANCE": {**QUOTE, "last_trade_time": at(2)}, "NSE:NIFTY 50": {**NIFTY, "timestamp": at(index_age)}}
+        k = self.kite(rows(1), rows(300), {"NSE:RELIANCE": {**QUOTE, "last_trade_time": at(2)}}, rows(1), {"NSE:NIFTY 50": NIFTY})
+        clock = lambda opened: (patch.object(kite.time, "time", return_value=now.timestamp()), patch.object(kite, "session", return_value={"status": "Open" if opened else "Closed"}))
+        for stopped, opened in ((False, True), (True, True), (None, True), (True, False)):
+            a, b = clock(opened)
+            with a, b, patch.object(k, "_call", side_effect=lambda *args: k._run(*args[1:])):
+                depth, quote, halted = k.order_facts("NSE:RELIANCE-EQ")
+            self.assertEqual((depth["ask"], quote["price"], now.timestamp()-quote["stamp"], halted), (1100.1, 1100.0, 2, stopped))
+        self.assertEqual(len(self.cli.asked), 4)
+        with self.assertRaisesRegex(base.ProviderError, "no depth"):
+            k.order_facts("NSE:RELIANCE-EQ")
+
+    def test_a_price_from_this_very_moment_is_never_from_the_future(self):
+        """This PC's clock runs a little behind Kite's, and `now`, which has no nanoseconds, is taken in the same instant as the reply."""
+        moment = datetime(2026, 12, 22, 11, 0, 0, 400000, tzinfo=IST)
+        k = self.kite({"NSE:RELIANCE": {**QUOTE, "last_trade_time": "2026-12-22 11:00:01"}, "NSE:NIFTY 50": NIFTY})
+        with patch.object(kite.time, "time", return_value=moment.timestamp()+7e-7), patch.object(k, "_call", side_effect=lambda *args: k._run(*args[1:])):
+            quote = k.order_facts("NSE:RELIANCE-EQ")[1]
+        self.assertTrue(0 <= moment.timestamp()-quote["stamp"] <= 1)
 
     def test_status(self):
         k = self.kite(QUOTES, {})

@@ -158,6 +158,7 @@ class Provider:
     realtime = False
     history_rate = 2.0
     quote_batch = 50
+    prompt_bars = False             # whether a finished candle can be read at once; the bots then ask right after a quarter hour
     ticks = None                    # a provider that sends every tick has a method here (kite.py), for the fast desk
 
     def __init__(self, runtime: Path = RUNTIME):
@@ -195,8 +196,7 @@ class Provider:
     def history(self, symbol: str, tf: int, days: int) -> List[Dict[str, Any]]:
         kind, sym = split(symbol)
         now = datetime.now(IST)
-        rows = [b for b in self._history(kind, sym, int(tf), now - timedelta(days=int(days)), now) if valid_bar(b)]
-        rows.sort(key=lambda b: b["t"])
+        rows = self._rows(kind, sym, int(tf), now - timedelta(days=int(days)), now)
         for b in rows:
             dt = datetime.fromtimestamp(b["t"], IST)
             end = dt.replace(hour=15, minute=35) if tf >= 1440 else dt + timedelta(minutes=tf)
@@ -207,16 +207,30 @@ class Provider:
             self.archive.archive_closed_candles(archive_symbol, tf, closed, source=self.source)
         return closed
 
+    def _rows(self, kind, sym, tf, start, now) -> List[Dict[str, Any]]:
+        return sorted((b for b in self._history(kind, sym, tf, start, now) if valid_bar(b)), key=lambda b: b["t"])
+
+    def forming(self, symbol: str, tf: int) -> Optional[Dict[str, Any]]:
+        """The candle that is still being built. Never archived, and no order is based on it alone."""
+        now = datetime.now(IST)
+        opened = now.replace(hour=9, minute=15, second=0, microsecond=0)
+        if now <= opened:
+            return None
+        rows = self._rows(*split(symbol), int(tf), opened, now)      # from the open: Kite counts today's candles from the second it is asked for
+        return rows[-1] if rows and rows[-1]["t"] + 60 * int(tf) > now.timestamp() else None
+
     def halted(self) -> Optional[bool]:
         """Trading-activity proxy for providers without a market-status call: during the session the
         market counts as running only while NIFTY 50 keeps printing (last tick under 2 minutes old)."""
-        now = datetime.now(IST)
-        if session(now)["status"] != "Open":
+        if session(datetime.now(IST))["status"] != "Open":
             return True
-        q = self.quotes([ticker("INDEX", "NIFTY50")]).get(ticker("INDEX", "NIFTY50"))
-        if not q or not q.get("stamp"):
+        return self._stopped(self.quotes([ticker("INDEX", "NIFTY50")]).get(ticker("INDEX", "NIFTY50")))
+
+    @staticmethod
+    def _stopped(index: Optional[Dict[str, Any]]) -> Optional[bool]:
+        if not index or not index.get("stamp"):
             return None
-        return not (0 <= time.time() - q["stamp"] <= 120)
+        return not (0 <= time.time() - index["stamp"] <= 120)
 
     def call(self, path: str, query=None):
         raise ProviderError(f"{self.name} has no raw '{path}' call")

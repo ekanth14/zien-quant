@@ -94,7 +94,11 @@
       {"key": "leader", "name": "Stronger than the market", "signal": "leader", "stop_ranges": 0.25, "target_stops": 1.5, "minutes": 60},
       {"key": "book", "name": "Order book pressure", "signal": "book_lean", "lean": 0.4, "stop_ranges": 0.25, "target_stops": 1.5, "minutes": 30},
       {"key": "burst_book", "name": "Burst with the order book", "signal": "burst_follow", "lean": 0.2, "stop_ranges": 0.25, "target_stops": 3.0},
-      {"key": "break_book", "name": "Quiet break with the order book", "signal": "quiet_break", "lean": 0.2, "stop_ranges": 0.25, "target_stops": 3.0}
+      {"key": "break_book", "name": "Quiet break with the order book", "signal": "quiet_break", "lean": 0.2, "stop_ranges": 0.25, "target_stops": 3.0},
+      {"key": "five", "name": "Rush in the first five minutes", "signal": "first_five", "side": 1, "stop_ranges": 0.5},
+      {"key": "flow", "name": "Order flow", "signal": "book_flow", "stop_ranges": 0.25, "target_stops": 1.5, "minutes": 30},
+      {"key": "hurry", "name": "Buyers or sellers in a hurry", "signal": "hurry", "stop_ranges": 0.25, "target_stops": 1.5, "minutes": 30},
+      {"key": "absorbed", "name": "Hidden large order", "signal": "absorbed", "stop_ranges": 0.25, "target_stops": 1.5, "minutes": 30}
     ]
   },
   "bigplayer": {

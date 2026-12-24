@@ -123,7 +123,7 @@ def study():
     cost,out = fee(),[]
     date = lambda d: datetime.fromtimestamp(d*86400,IST).date().isoformat()
     for rule in CONFIG["fast"]["rules"]:
-        if rule["signal"] not in fast.RULES or "lean" in rule:       # about the order book
+        if rule["signal"] in fast.LIVE or "lean" in rule:            # about the order book
             out.append({"key":rule["key"],"trades":0})
             continue
         exit_ = EXITS.index((rule["stop_ranges"],rule.get("target_stops"),rule.get("minutes",UNTIL_FLAT)))

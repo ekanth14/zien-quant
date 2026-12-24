@@ -31,6 +31,10 @@ class WithBackup(Provider):
     def ticks(self):
         return self.first.ticks or self.second.ticks
 
+    @property
+    def prompt_bars(self):
+        return self.first.prompt_bars
+
     # ---- who answers
     def _failed(self, exc):
         with self.lock:
@@ -103,6 +107,9 @@ class WithBackup(Provider):
 
     def history(self, symbol, tf, days):
         return self._ask(lambda p: p.history(symbol, tf, days))
+
+    def forming(self, symbol, tf):
+        return self._ask(lambda p: p.forming(symbol, tf))
 
     def halted(self):
         try:

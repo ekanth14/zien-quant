@@ -57,6 +57,9 @@ class Fleet:
         self.follower = bigplayer_desk.Desk(self)       # the Big Player Bot
         self.fast = fastdesk.Desk(self,MANUAL_POLICY_REASONS)          # the fast desk; it also has a loop of its own: see run()
         self.recovery = recovery.Recovery(self)
+        self.ahead = {}                                 # stock -> (when, proposal, the AI's answer) from just before a candle ended
+        self.thought = None                             # the quarter hour in which the AI was asked ahead
+        self.tasks = set()                              # what runs beside the rounds
         self.moved = {}                                 # stock -> the last bar its stop and target were judged by
         self.radar = self.peaks = None                  # run() switches them on: they save what they see
         for kind,name,fn in (
@@ -118,7 +121,7 @@ class Fleet:
 
     async def poll(self,e):
         now = self.clock()
-        if session(now)["status"]!="Open" or now.timestamp()-self.last_poll<self.POLL_EVERY:
+        if session(now)["status"]!="Open" or now.timestamp()-self.last_poll<self.POLL_EVERY and not self.candle_ended(now.timestamp()):
             return
         self.last_poll = now.timestamp()
         await self.aside("missed square-off",self.recovery.step())          # before a live price closes yesterday's positions
@@ -148,7 +151,9 @@ class Fleet:
         await self.aside("fast desk exits",self.fast.trade(quotes))
         await self.aside("experiments",self.move_levels(quotes))
         chosen = {r["symbol"] for r in self.selected}
-        for symbol,row in symbols.items():
+        last = now.timestamp()//900*900-900
+        await self.books(["NSE:"+s+"-EQ" for s in chosen if self.processed.get(s)!=last])
+        for symbol,row in sorted(symbols.items(),key=lambda x: x[0] not in self.ahead):      # first those whose answer is there
             ticker = "NSE:"+symbol+"-EQ"
             quote = quotes.get(ticker)
             if symbol not in chosen or not self.current(quote) or self.ledger.controls()["halted"]:
@@ -160,8 +165,9 @@ class Fleet:
                 continue
             self.processed[symbol] = bars[-1]["t"]
             bars = [b for b in bars if b["t"]>=bars[-1]["t"]-self.SIGNAL_DAYS*86400]
-            depth = await self.book(ticker,0)
+            depth = await self.book(ticker,self.BOOK_AGE)
             await self.bus.send(Event("MarketUpdate",symbol,{"row":row,"bars":bars,"quote":quote,"depth":depth}))
+        await self.aside("asking the AI ahead",self.think_ahead())
         if portfolio and (portfolio["lots"] or portfolio["buys"]):          # after the main book, which must not wait for it
             await self.momentum_trade(portfolio,quotes)
         await self.aside("intraday signals",self.desk.look())
@@ -171,6 +177,15 @@ class Fleet:
         await self.aside("Big Player Bot alerts",self.follower.look(MANUAL_POLICY_REASONS))
         if self.peaks and self.peaks.due(self.clock()):
             await asyncio.to_thread(self.peaks.step,self.broker,self.clock())
+
+    def candle_ended(self,now):
+        """Whether a quarter hour ended since the last round, for a provider that has its candle at once."""
+        return getattr(self.broker,"prompt_bars",False) and now//900!=self.last_poll//900
+
+    def pause(self):
+        """Seconds until the next round: five, or fewer when a candle ends before that."""
+        left = 900-self.clock().timestamp()%900+1
+        return min(5,left) if getattr(self.broker,"prompt_bars",False) else 5
 
     def current(self,quote):
         return bool(quote) and 0<=self.clock().timestamp()-quote["stamp"]<=30
@@ -264,6 +279,16 @@ class Fleet:
             self.depths[ticker] = (self.clock().timestamp(),depth)
         return depth
 
+    BOOK_AGE = 15            # seconds: an order book this fresh is good enough to look for a signal; an order always reads a new one
+
+    async def books(self,tickers):
+        """Reads many order books in one call, where the broker can."""
+        many = getattr(self.broker,"depths",None)
+        if many and len(tickers)>1:
+            found = await self.aside("order books",asyncio.to_thread(many,tickers))      # without it, each is read alone
+            stamp = self.clock().timestamp()
+            self.depths.update({t:(stamp,depth) for t,depth in (found or {}).items()})
+
     async def buyers(self,symbol,ticker):
         """The current order book for a sale. Without one (at the lower circuit limit nobody is buying) the position is still
         marked to its price, so the loss breaker sees it, and the next poll tries again."""
@@ -339,10 +364,14 @@ class Fleet:
         await self.bus.send(Event("Signal",e.symbol,{**e.values,"strategy":strategy,"confidence":confidence}))
 
     async def price_signal(self,e,rule,python):
-        bars,imbalance = e.values["bars"],e.values["depth"].get("imbalance") or 0
-        confidence = rustcore.run("fleet_signal",lambda: python(bars,imbalance),rule=rule,bars=bars,imbalance=imbalance)
+        confidence = self.confidence(rule,python,e.values["bars"],e.values["depth"])
         if confidence:
             await self.signal(e,rule,confidence)
+
+    @staticmethod
+    def confidence(rule,python,bars,depth):
+        imbalance = depth.get("imbalance") or 0
+        return rustcore.run("fleet_signal",lambda: python(bars,imbalance),rule=rule,bars=bars,imbalance=imbalance)
 
     async def analyst(self,e):
         await self.price_signal(e,"EMA 9/21",trend)
@@ -394,49 +423,116 @@ class Fleet:
             if db.execute("SELECT 1 FROM positions WHERE symbol=?",(e.symbol,)).fetchone():     # spares the AI half a minute
                 self.ledger.event(db,self.clock(),"RiskDecision",e.symbol,{"vetoes":["ALREADY_LONG"],"qty":0})
                 return
-        bars,row = e.values["bars"],e.values["row"]
-        product = e.values.get("product") or ("CNC" if row["tier"]=="TREND" else "MIS")
-        price = e.values["depth"]["ask"]
-        plan = bracket_plan(product,price,bars,e.values.get("bracket_bars"),self.clock())
-        chosen = experiments.on()
+        intent,why = await self.proposal(e.symbol,e.values)
+        if why:                                                      # whatever the AI would say
+            with self.ledger.tx() as db:
+                self.ledger.event(db,self.clock(),"RiskDecision",e.symbol,
+                                  {"vetoes":why.split(","),"qty":0,"plan":{k:intent[k] for k in ("entry","product","stop","target","expires")}})
+            return
+        await self.bus.send(Event("TradeIntent",e.symbol,{**e.values,"proposal":intent}))
+
+    async def proposal(self,symbol,v):
+        """(The order that a signal asks for, what refuses it already). The AI takes ten seconds or more, so it is only asked about an
+        order that the limits allow."""
+        bars,row = v["bars"],v["row"]
+        product = v.get("product") or ("CNC" if row["tier"]=="TREND" else "MIS")
+        price = v["depth"]["ask"]
+        plan = bracket_plan(product,price,bars,v.get("bracket_bars"),self.clock())
+        chosen,why = experiments.on(),None
         if chosen:
-            levels = "own_levels" in chosen and experiments.own_levels(price,e.values.get("bracket_bars") or bars,price*e.values["depth"]["spread"])
+            levels = "own_levels" in chosen and experiments.own_levels(price,v.get("bracket_bars") or bars,price*v["depth"]["spread"])
             if levels:
                 plan.update(stop=levels[0],target=levels[1])
             why = experiments.refusal(product,plan,price,self.ledger.positions(),self.ledger.report()["nav"],chosen)
-            if why:
-                with self.ledger.tx() as db:
-                    self.ledger.event(db,self.clock(),"RiskDecision",e.symbol,
-                                      {"vetoes":[why],"qty":0,"plan":{"entry":price,"product":product,**{k:plan[k] for k in ("stop","target","expires")}}})
+        order = dict(symbol=symbol,entry=price,stop=plan["stop"],target=plan["target"],
+                     product=product,expires=plan["expires"],tier=row["tier"],strategy=v["strategy"],
+                     confidence=v["confidence"],features=plan["features"],bar_time=bars[-1]["t"])
+        return order,why or await asyncio.to_thread(self.refusal,order,row,v["depth"])
+
+    def refusal(self,order,row,depth):
+        """What refuses the order, by what is known without another price call. The rest is checked when it is placed."""
+        held = [p["symbol"] for p in self.ledger.positions()]
+        facts,_ = self.facts(order["symbol"],row,held,order["features"]["multiplier"],depth)
+        return self.ledger.refusal(order,{**facts,"fresh":True,"halted":False},self.clock())
+
+    THINK = 25,110           # seconds before the end of a quarter hour in which the AI is asked ahead
+    AHEAD_FOR = 180          # seconds that such an answer is good for
+
+    async def think_ahead(self):
+        """Asks the AI just before a quarter hour ends about the stocks that would give a signal if it ended now. Its answer is then there
+        when the candle is. The finished candle still decides whether there is a signal, and every limit is checked again."""
+        now,form = self.clock().timestamp(),getattr(self.broker,"forming",None)
+        quarter,left = now//900,lambda: (now//900+1)*900-self.clock().timestamp()
+        if not (form and getattr(self.broker,"prompt_bars",False)) or quarter==self.thought or not self.THINK[0]<=left()<=self.THINK[1]:
+            return
+        self.thought,self.ahead = quarter,{}
+        if self.ledger.controls()["halted"] or service.read("entries.json",{}).get("paused"):
+            return
+        held = {p["symbol"] for p in self.ledger.positions()}
+        rows = [r for r in self.selected if r["symbol"] not in held and (self.bars.get(r["symbol"]) or [{"t":0}])[-1]["t"]==quarter*900-900]
+        await self.books(["NSE:"+r["symbol"]+"-EQ" for r in rows])
+        for row in rows:
+            symbol = row["symbol"]
+            if left()<self.THINK[0]:
                 return
-        intent = dict(symbol=e.symbol,entry=price,stop=plan["stop"],target=plan["target"],
-                      product=product,expires=plan["expires"],tier=row["tier"],strategy=e.values["strategy"],
-                      confidence=e.values["confidence"],features=plan["features"],bar_time=bars[-1]["t"])
-        await self.bus.send(Event("TradeIntent",e.symbol,{**e.values,"proposal":intent}))
+            if self.clock().timestamp()-self.last_poll>self.POLL_EVERY:
+                await self.aside("watch between stocks",self.guard())
+            bar = await asyncio.to_thread(form,symbol,15)
+            if not bar or bar["t"]!=quarter*900:
+                continue
+            bars = [b for b in [*self.bars[symbol],bar] if b["t"]>=bar["t"]-self.SIGNAL_DAYS*86400]
+            depth = await self.book("NSE:"+symbol+"-EQ",self.BOOK_AGE)
+            for rule,python in (("EMA 9/21",trend),("Volatility breakout",breakout)):
+                confidence = self.confidence(rule,python,bars,depth)
+                if confidence:
+                    order,why = await self.proposal(symbol,{"bars":bars,"row":row,"depth":depth,"strategy":rule,"confidence":confidence})
+                    if not why and left()>=self.THINK[0]:
+                        answer = await self.deliberate(order)
+                        self.ahead[symbol] = self.clock().timestamp(),order,answer
+                    break
+
+    def answered(self,order):
+        """The AI's answer from just before the candle ended, if it was about this order: the same rule, at hardly another price."""
+        at,asked,answer = self.ahead.pop(order["symbol"],(0,None,None))
+        age = self.clock().timestamp()-at
+        if (asked and not answer.get("reason") and 0<=age<=self.AHEAD_FOR and all(order[k]==asked[k] for k in ("strategy","product"))
+                and abs(order["entry"]/asked["entry"]-1)<=CONFIG["scanner"]["max_move"]):
+            return {**answer,"ahead":round(age)}
 
     async def debate(self,e):
         with self.ledger.tx() as db:
             self.ledger.event(db,self.clock(),e.kind,e.symbol,e.values["proposal"])
-        decision = await self.deliberate(e.values["proposal"])
+        decision = self.answered(e.values["proposal"]) or await self.deliberate(e.values["proposal"])
         await self.bus.send(Event("DebateResult",e.symbol,{**e.values,"decision":decision}))
 
     async def market(self,symbol,row,held,multiplier):
         """(What a book has to know about a stock right before an order, when that was)."""
         ticker = "NSE:"+symbol+"-EQ"
-        depth = await asyncio.to_thread(self.broker.depth,ticker)
-        quote = (await asyncio.to_thread(self.broker.quotes,[ticker])).get(ticker,{})
+        once = getattr(self.broker,"order_facts",None)
+        if once:
+            depth,quote,halted = await asyncio.to_thread(once,ticker)
+        else:
+            depth = await asyncio.to_thread(self.broker.depth,ticker)
+            quote = (await asyncio.to_thread(self.broker.quotes,[ticker])).get(ticker,{})
+            halted = await asyncio.to_thread(self.broker.halted)
         now = self.clock()
+        facts,snap = self.facts(symbol,row,held,multiplier,depth)
+        facts["exclusions"] += await self.compare(symbol,depth)
+        return {**facts,"fresh":0<=now.timestamp()-quote.get("stamp",0)<=30 and snap.get("session_date")==now.date().isoformat(),
+                "halted":halted},now
+
+    @staticmethod
+    def facts(symbol,row,held,multiplier,depth):
+        """(What the limits need to know about a stock and can know without another price call, the exchange's controls)."""
         snap = service.read("controls.json",{})
         controls = snap.get("symbols",{}).get(symbol,{})
         reasons = list(row["reasons"])
         if (depth["spread"]>CONFIG["scanner"]["max_spread"] or depth["depth"]<CONFIG["scanner"]["min_depth"]
                 or controls.get("surveillance") is not False or controls.get("circuit_locked") is not False):
             reasons.append("RECHECK_MARKET")
-        reasons += await self.compare(symbol,depth)
-        return {**depth,"fresh":0<=now.timestamp()-quote.get("stamp",0)<=30 and snap.get("session_date")==now.date().isoformat(),
-                "exclusions":reasons,"halted":await asyncio.to_thread(self.broker.halted),
+        return {**depth,"exclusions":reasons,
                 "sector":moneyflow.risk_sector(symbol,row.get("sector")),"max_correlation":observations.max_correlation(symbol,held),
-                "multiplier":multiplier*vix_multiplier(snap.get("regime",{}).get("vix")),"adv":math.exp(row.get("log_turnover") or 0)},now
+                "multiplier":multiplier*vix_multiplier(snap.get("regime",{}).get("vix")),"adv":math.exp(row.get("log_turnover") or 0)},snap
 
     async def compare(self,symbol,depth):
         """With a backup provider, a stock whose two prices differ is not bought: one of them is wrong."""
@@ -456,7 +552,18 @@ class Fleet:
         if not near and "RECHECK_MARKET" not in market["exclusions"]:
             market["exclusions"].append("RECHECK_MARKET")
         result = await asyncio.to_thread(self.ledger.entry,p,e.values["decision"],market,now)
-        await self.bus.send(Event("DecisionAudit",e.symbol,{"decision":result}))
+        after = self.clock().timestamp()-p["bar_time"]-900           # since the candle that gave the signal
+        await self.bus.send(Event("DecisionAudit",e.symbol,{"decision":result,"seconds":round(after,1)}))
+        if result=="APPROVED" and self.judge is models.assess and not models.enforced():
+            task = asyncio.create_task(self.aside("second opinion",self.second_opinion(e.symbol,p)))
+            self.tasks.add(task)
+            task.add_done_callback(self.tasks.discard)
+
+    async def second_opinion(self,symbol,order):
+        """What two small models say about a purchase, for the record. They can't refuse it, so it doesn't wait for them."""
+        view = await asyncio.to_thread(models.meta,order)
+        with self.ledger.tx() as db:
+            self.ledger.event(db,self.clock(),"SecondOpinion",symbol,view)
 
 
 def reprice(proposal,ask):
@@ -635,7 +742,7 @@ async def run(broker,ledger):
                         ledger.event(db,fleet.clock(),"SystemAlert",detail={"reason":type(exc).__name__,"detail":str(exc)[:160]})
             else:
                 await fleet.aside("missed square-off",fleet.recovery.step())
-            await asyncio.sleep(5)
+            await asyncio.sleep(fleet.pause())
     finally:
         fast.cancel()
         await asyncio.gather(fast,return_exceptions=True)
