@@ -17,9 +17,22 @@ STATE = RUNTIME/"india"
 STATE.mkdir(parents=True,exist_ok=True)
 
 
+def patiently(step,seconds=2.):
+    """Windows refuses to open a file that another program is replacing, and to replace one that it is reading. Both last for
+    milliseconds, so the step is tried again; a refusal that stays is raised."""
+    end = time.monotonic()+seconds
+    while True:
+        try:
+            return step()
+        except PermissionError:
+            if time.monotonic()>=end:
+                raise
+            time.sleep(.01)
+
+
 def read(name,default):
     try:
-        return json.loads((STATE/name).read_text(encoding="utf8"))
+        return json.loads(patiently(lambda:(STATE/name).read_text(encoding="utf8")))
     except FileNotFoundError:
         return default
 
@@ -31,7 +44,7 @@ def write(name,value):
             json.dump(value,stream,allow_nan=False)
             temp = Path(stream.name)
         try:
-            os.replace(temp,STATE/name)
+            patiently(lambda:os.replace(temp,STATE/name))
         finally:
             temp.unlink(missing_ok=True)
 
