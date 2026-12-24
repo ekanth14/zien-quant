@@ -86,9 +86,9 @@ function review() {
   $('w-costs').innerHTML = table(['Every purchase and sale worse by', '#After charges'], w.costs.worse.map(([x, net]) => `<tr><td>${num(x * 100, 2)} %</td><td class="num ${cls(net)}">${money(net)}</td></tr>`)) +
     `<p class="note">${w.costs.nothing_left == null ? 'These trades made no profit that worse prices could take away.' : `Nothing is left once each purchase and sale is ${num(w.costs.nothing_left * 100, 2)} % worse.`} Share counts and charges stay as they were.</p>`;
 }
-const REFUSED = {SECTOR_CAP: 'two of its sector are held, or its sector is unknown', ALREADY_LONG: 'held already', CORRELATION: 'moves too much like a share you hold',
+const REFUSED = {SECTOR_CAP: 'its sector is unknown', ALREADY_LONG: 'held already', CORRELATION: 'moves too much like a share you hold',
   SESSION: 'too late in the day', MARKET_CONTROLS: 'price moved, spread too wide or not safe to trade', DEBATE: 'the AI said no', META_LABEL_SKIP: 'the second model said no',
-  OPEN_CAP: 'four positions are open', DAILY_CAP: 'eight trades that day', INACTIVE: 'fleet stopped', LOSS_COOLDOWN: 'lost on it less than an hour before',
+  OPEN_CAP: 'too many positions are open', DAILY_CAP: 'too many trades that day', INACTIVE: 'fleet stopped', LOSS_COOLDOWN: 'lost on it less than an hour before',
   REWARD_AFTER_CHARGES: 'experiment: too little gain after charges', OPEN_RISK: 'experiment: too much at risk already'};
 async function loadRefused() {
   try {

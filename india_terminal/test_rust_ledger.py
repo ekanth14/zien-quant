@@ -149,7 +149,8 @@ class Replay(unittest.TestCase):
         temp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(temp.cleanup)
         self.dir = Path(temp.name)
-        calendar = patch.dict(CONFIG, calendar=YEARS)
+        # limits small enough to reach
+        calendar = patch.dict(CONFIG, calendar=YEARS, risk={**CONFIG["risk"], "open_cap": 4, "sector_cap": 2, "daily_cap": 8})
         calendar.start()
         self.addCleanup(calendar.stop)
 

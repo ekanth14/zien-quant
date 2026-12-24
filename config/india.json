@@ -121,13 +121,17 @@
     "risk_fraction": 0.005,
     "position_cap": 0.15,
     "participation": 0.01,
-    "daily_cap": 8,
-    "open_cap": 4,
-    "sector_cap": 2,
+    "daily_cap": 1000,
+    "open_cap": 1000,
+    "sector_cap": 1000,
     "loss_limit": 0.02,
     "drawdown_limit": 0.1,
     "stop_floor": 0.006,
     "hold_first_day": false
+  },
+  "replay": {
+    "open_cap": 4,
+    "sector_cap": 2
   },
   "scanner": {
     "min_turnover": 250000000,

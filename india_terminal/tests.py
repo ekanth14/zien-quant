@@ -286,6 +286,7 @@ class PaperTests(unittest.TestCase):
         self.assertEqual(len(self.book.report()["positions"]),1)
         self.assertEqual(len(self.book.report()["fills"]),1)
 
+    @patch.dict(CONFIG["risk"],open_cap=4,sector_cap=2)
     def test_portfolio_limits(self):
         for symbol in ("A","B","C","D"):
             sector = "First" if symbol in ("A","B") else "Second"
@@ -305,6 +306,7 @@ class PaperTests(unittest.TestCase):
         self.book.control("stop",self.now)
         self.assertIn("INACTIVE",self.entry())
 
+    @patch.dict(CONFIG["risk"],daily_cap=8)
     def test_daily_count_and_recent_loss_gates(self):
         with self.book.tx() as db:
             for i in range(CONFIG["risk"]["daily_cap"]):

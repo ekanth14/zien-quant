@@ -21,7 +21,7 @@ from .market import CONFIG, IST
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "rust" / "src" / "limits.rs"
 REQUIRE = os.environ.get("ZIEN_REQUIRE_RUST") == "1"
-RISK = CONFIG["risk"]
+RISK = {**CONFIG["risk"], "open_cap": 4, "sector_cap": 2, "daily_cap": 8}      # small enough to reach
 RULES = {"size": "LIMIT_SIZE", "bracket": "LIMIT_BRACKET", "stop_floor": "LIMIT_STOP", "risk": "LIMIT_RISK", "position": "LIMIT_POSITION",
          "liquidity": "LIMIT_LIQUIDITY", "cash": "LIMIT_CASH", "counts": "LIMIT_COUNTS"}
 PAISA = Fraction(1, 100)
@@ -225,7 +225,7 @@ class Rules(unittest.TestCase):
                         strategy="EMA 9/21", confidence=.65, features={}, bar_time=1)
         market = dict(ask=100.0, lower=1, upper=1e6, fresh=True, exclusions=[], halted=False, sector="IT", max_correlation=0, multiplier=1, adv=1e15)
         def entry(nav):
-            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder, patch.dict(RISK, initial_nav=nav), \
+            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder, patch.dict(CONFIG["risk"], initial_nav=nav), \
                     patch.object(risk_gate, "check_orders", return_value=[{"status": "agree", "qty": 0, "detail": ""}]):
                 book = Ledger(Path(folder) / "ledger.db")
                 with book.tx() as db:

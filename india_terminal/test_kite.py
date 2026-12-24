@@ -196,6 +196,13 @@ class Prices(Base):
         with self.assertRaisesRegex(base.ProviderError, "no depth"):
             k.depth("NSE:RELIANCE-EQ")
 
+    def test_many_order_books_in_one_call(self):
+        whole, half = QUOTES["NSE:RELIANCE"], {**QUOTE, "depth": {"buy": [], "sell": []}}
+        k = self.kite({"NSE:RELIANCE": whole, "NSE:BAJAJ-AUTO": half})
+        books = k.depths(["NSE:RELIANCE-EQ", "NSE:BAJAJ-AUTO-EQ", "NSE:UNKNOWN-EQ"])
+        self.assertEqual(list(books), ["NSE:RELIANCE-EQ"])                       # a book without buyers or sellers is left out
+        self.assertEqual((books["NSE:RELIANCE-EQ"]["bid"], len(self.cli.asked)), (1099.9, 1))
+
     def test_status(self):
         k = self.kite(QUOTES, {})
         s = k.status()

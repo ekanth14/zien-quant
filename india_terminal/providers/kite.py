@@ -201,6 +201,23 @@ class Kite(FullQuotes, Provider):
         r = self._full([split(tick)]).get(split(tick))
         if not r:
             raise ProviderError("Kite returned no depth")
+        return self._book(r)
+
+    def depths(self, tickers: List[str]) -> Dict[str, Dict[str, Any]]:
+        """Many order books, 500 in one call. A stock without buyers or sellers is left out."""
+        out = {}
+        for i in range(0, len(tickers), self.quote_batch):
+            chunk = tickers[i:i + self.quote_batch]
+            rows = self._full([split(t) for t in chunk])
+            for t in chunk:
+                try:
+                    out[t] = self._book(rows[split(t)])
+                except (KeyError, ProviderError):
+                    continue
+        return out
+
+    @staticmethod
+    def _book(r: Dict[str, Any]) -> Dict[str, Any]:
         bids, asks = ([(float(x["price"]), int(x["quantity"])) for x in (r.get("depth") or {}).get(side) or []
                        if (x.get("price") or 0) > 0] for side in ("buy", "sell"))
         return book(bids, asks, r.get("lower_circuit_limit"), r.get("upper_circuit_limit"), "Kite")

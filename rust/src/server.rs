@@ -26,6 +26,8 @@ const MAX_BODY: usize = 8192;
 const PATIENCE: Duration = Duration::from_secs(30);
 /// Seconds that these are shown before new ones are made, as in service.py and potential.py.
 const MARKETS_AGE: f64 = 60.0;
+/// Stocks the fleet watches unless the admin chose a number, as in `service.WATCHED`.
+const WATCHED: u64 = 20;
 const SCAN_AGE: f64 = 75.0;
 const RANKING_AGE: f64 = 1800.0;
 
@@ -388,7 +390,7 @@ impl Shared {
                 "/api/live/controls" => {
                     let (c, watch, entries) = (self.controls()?, self.file("watchlist.json")?, self.file("entries.json")?);
                     let or = |key: &str, other: Value| watch.get(key).cloned().unwrap_or(other);
-                    json!({"paused": flag(&entries, "paused"), "pinned": or("pinned", json!([])), "picks": or("picks", json!(5)),
+                    json!({"paused": flag(&entries, "paused"), "pinned": or("pinned", json!([])), "picks": or("picks", json!(WATCHED)),
                            "running": flag(&c, "running"), "halted": flag(&c, "halted")})
                     .to_string()
                 }

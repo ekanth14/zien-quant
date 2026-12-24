@@ -197,7 +197,7 @@ class Rotation(unittest.TestCase):
     def test_overnight_positions(self):
         self.assertEqual(self.picks([], []), ["NEW"])
         self.assertEqual(self.picks([], [{"symbol": "HELD"}]), ["NEW"])
-        self.assertEqual(self.picks([{"symbol": "KEPT"}], [{"symbol": "HELD"}]), ["KEPT"])               # the list stays during a trade
+        self.assertEqual(self.picks([{"symbol": "KEPT"}], [{"symbol": "HELD"}]), ["NEW"])
 
 
 class FleetSurvives(unittest.TestCase):

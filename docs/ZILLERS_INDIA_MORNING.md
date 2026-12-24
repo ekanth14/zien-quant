@@ -46,16 +46,20 @@ any time of day and without broker calls. The **Daily prices** check says how ma
 - `MARKET_CONTROLS`: after the AI debate, the selling price had moved by more than 0.1% (`max_move` in `config/india.json`), or
   the spread, order book, circuit or surveillance check failed. Within 0.1%, the fleet buys at the new price, with the stop and
   target moved along, and checks every limit again.
-- `SECTOR_CAP`: two positions in that sector are open already, or the stock has no known sector. ZILLERS fills missing sectors from
+- `SECTOR_CAP`: the stock has no known sector. ZILLERS fills missing sectors from
   NSE's index lists.
 
 ## During the session (09:15–15:30 IST)
 
 - **The Telegram group gets alerts.** Morning picks come at 09:00, then every paper BUY and SELL, safety alerts, and
   the daily summary at 15:45.
-- **Rotation.** At 09:20 and every 75 minutes, the fleet refreshes exchange controls (surveillance, circuits, depth for
-  the 25 most liquid stocks), then picks its stocks (scanner picks plus your pinned list). While it holds positions, it keeps the
-  list it has. After a restart it has none, so it picks once even with positions from the day before.
+- **Rotation.** At 09:20 and every 75 minutes, the fleet refreshes exchange controls (surveillance, circuits and order books:
+  every liquid stock on Kite, the 25 most traded on the other brokers), then picks its stocks: the scanner's best 20 plus your
+  pinned list. It also does this while it holds positions, and keeps watching them. If a refresh fails, the old list stays and
+  it tries again after 3 minutes.
+- **How many stocks it can hold.** There is no limit on positions, stocks of one sector or trades a day (`risk` in
+  `config/india.json`: 1,000 means none). A position takes up to 15% of the account, so the money lasts for six or seven. The
+  AI takes about half a minute a stock, so this PC can judge about 25 in a quarter hour. That's why 20 are watched.
 - **A failed cycle never stops the fleet.** A FYERS error or data gap during a poll is logged as a SystemAlert (with the
   reason) and the fleet carries on; only STOP FLEET, HALT or the session end stops it.
 - **Safety controls.** Use **HALT** (header button or `/halt` in Telegram) to stop everything; releasing a halt needs

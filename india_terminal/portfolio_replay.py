@@ -29,7 +29,7 @@ def rank_candidates(series, indices, sectors, model):
         volatility = pstdev(math.log(b["c"]/a["c"]) for a,b in zip(window[-61:-1],window[-60:]))
         score = momentum if model=="momentum" else -volatility
         candidates.append((score,symbol))
-    risk = CONFIG["risk"]
+    risk = CONFIG["replay"]
     sector_counts = defaultdict(int)
     selected = []
     for _,symbol in sorted(candidates,key=lambda x:(-x[0],x[1])):
@@ -100,7 +100,7 @@ def run(series, sectors, model, start, end, cash_in, stress=1):
                 else:
                     if desired<=held:
                         continue
-                    risk = CONFIG["risk"]
+                    risk = CONFIG["replay"]
                     if not held and (len(holdings)>=risk["open_cap"] or
                         sum(sectors[s]==sectors[symbol] for s in holdings)>=risk["sector_cap"]):
                         skipped += 1

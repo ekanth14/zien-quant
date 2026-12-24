@@ -43,6 +43,7 @@ class Fleet:
         self.processed = {}
         self.selected = []
         self.last_scan = None
+        self.scan_again = 0.                            # after a failed refresh: not before this time
         self.daily_checked = {}                         # symbol -> session date its daily promotions were checked
         self.last_poll = 0.                             # FYERS data budget: see poll()
         self.history_asked = {}                         # symbol -> (bar asked for, tries, when) for 15-minute history
@@ -78,21 +79,25 @@ class Fleet:
     async def rotate(self,e):
         now = self.clock()
         minute = now.hour*60+now.minute
-        # A trade in progress keeps the list it came from. After a restart there is no list yet, even with overnight positions.
-        if not 560<=minute<=870 or self.selected and self.ledger.positions():
+        if not 560<=minute<=870:
             return
         slot = (now.date(),(minute-560)//75)
-        if slot == self.last_scan:
+        if slot == self.last_scan or now.timestamp()<self.scan_again:
             return
         # The startup check refreshes exchange controls minutes before launch; under the shared FYERS budget a sweep
         # takes minutes, so the first rotation reuses a snapshot of this session that is under 15 minutes old.
-        if not controls_fresh(now,900):
-            await asyncio.to_thread(observations.refresh,self.broker,now)
-        scan = await asyncio.to_thread(service.scan)
+        try:
+            if not controls_fresh(now,900):
+                await self.meanwhile("watch during a stock scan",observations.refresh,self.broker,now)
+            scan = await self.meanwhile("watch during a stock scan",service.scan)
+        except Exception as exc:                           # the old list stays, and the poll that follows watches the positions
+            self.scan_again = now.timestamp()+self.SCAN_RETRY
+            self.failed("choosing stocks",exc)
+            return
         watch = service.read("watchlist.json",{})
         eligible = [r for r in scan["rows"] if not r["reasons"]]
         pinned = [r for r in scan["rows"] if r["symbol"] in watch.get("pinned",[])]   # risk still vetoes ineligible ones
-        picks = max(0,min(20,int(watch.get("picks",5))))
+        picks = max(0,min(20,int(watch.get("picks",service.WATCHED))))
         self.selected = list({r["symbol"]:r for r in eligible[:picks]+pinned}.values())
         self.last_scan = slot
         next_slot = 560+75*(slot[1]+1)
@@ -107,6 +112,7 @@ class Fleet:
     # therefore makes one batched quote call; depth and 15-minute history are read only when a decision needs them.
     POLL_EVERY = 10          # seconds between polls
     DEPTH_EVERY = 300        # an open position's circuit limits rarely move: re-read its book every 5 minutes
+    SCAN_RETRY = 180         # a failed choice of stocks is tried again after 3 minutes
     HISTORY_RETRY = 30       # a 15-minute bar not yet published by FYERS is asked for again after 30 s
 
     async def poll(self,e):
@@ -145,6 +151,8 @@ class Fleet:
             quote = quotes.get(ticker)
             if symbol not in chosen or not self.current(quote) or self.ledger.controls()["halted"]:
                 continue
+            if self.clock().timestamp()-self.last_poll>self.POLL_EVERY:      # reading many stocks takes a while
+                await self.aside("watch between stocks",self.guard())
             bars = await self.closed_bars(symbol,self.processed.get(symbol))
             if not bars:
                 continue
@@ -213,14 +221,18 @@ class Fleet:
             await self.aside("Big Player Bot exits",self.follower.trade(quotes))
 
     async def deliberate(self,proposal):
-        """The AI debate. It takes about half a minute, so the open positions are watched meanwhile."""
-        debate = asyncio.create_task(asyncio.to_thread(self.judge,proposal))
-        while not (await asyncio.wait({debate},timeout=self.POLL_EVERY))[0]:
+        """The AI debate. It takes about half a minute."""
+        return await self.meanwhile("watch during a debate",self.judge,proposal)
+
+    async def meanwhile(self,step,work,*args):
+        """The result of slow `work`. The open positions are watched until it is there."""
+        task = asyncio.create_task(asyncio.to_thread(work,*args))
+        while not (await asyncio.wait({task},timeout=self.POLL_EVERY))[0]:
             try:
                 await self.guard()
             except Exception as exc:                       # as in run(): the next round tries again
-                self.failed("watch during a debate",exc)
-        return debate.result()
+                self.failed(step,exc)
+        return task.result()
 
     HISTORY_DAYS = 30        # the intraday book compares a morning's volume with 14 sessions; it is one data call either way
     SIGNAL_DAYS = 12         # what the main account's signals and its flow check look at
@@ -375,6 +387,9 @@ class Fleet:
                 return
             key = f"{e.symbol}:{e.values['bars'][-1]['t']}"
             if db.execute("SELECT 1 FROM seen WHERE key=?",(key,)).fetchone():
+                return
+            if db.execute("SELECT 1 FROM positions WHERE symbol=?",(e.symbol,)).fetchone():     # spares the AI half a minute
+                self.ledger.event(db,self.clock(),"RiskDecision",e.symbol,{"vetoes":["ALREADY_LONG"],"qty":0})
                 return
         bars,row = e.values["bars"],e.values["row"]
         product = e.values.get("product") or ("CNC" if row["tier"]=="TREND" else "MIS")

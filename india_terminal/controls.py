@@ -31,6 +31,22 @@ def python_max_correlation(symbol,held):
     return max(scores) if scores else 0.
 
 
+def books(broker,liquid,pinned):
+    """The order books of the liquid stocks, given most traded first. A broker that sends many at once (Kite) is asked for all.
+    Elsewhere every book is a data call (FYERS Standard: 50 a minute, 5,000 a day), so only the most traded and pinned ones."""
+    many = getattr(broker,"depths",None)
+    if many:
+        found = many(["NSE:"+s+"-EQ" for s in liquid])
+        return {s:found["NSE:"+s+"-EQ"] for s in liquid if "NSE:"+s+"-EQ" in found}
+    out = {}
+    for s in dict.fromkeys(liquid[:int(CONFIG["scanner"].get("depth_sweep",25))]+[s for s in liquid if s in pinned]):
+        try:
+            out[s] = broker.depth("NSE:"+s+"-EQ")
+        except (ValueError,KeyError):
+            continue
+    return out
+
+
 def refresh(broker,now=None,clock=lambda:datetime.now(IST)):
     now = now or clock()
     trading = session(now)["status"]=="Open"
@@ -126,17 +142,10 @@ def refresh(broker,now=None,clock=lambda:datetime.now(IST)):
                         circuit_locked=not lower*1.001<quote["price"]<upper*.999)
         if info["surveillance"] is False and info.get("turnover",0)>=CONFIG["scanner"]["min_turnover"] and quote["price"]>=CONFIG["scanner"]["min_price"]:
             candidates.append(sym)
-    # Exact order book (spread, depth, broker circuits) only while the market is open, and only for the most liquid
-    # candidates plus pinned stocks: closed-market books are empty, and every book is a FYERS data call (50 a
-    # minute, 5,000 a day on Standard). The fleet picks at most 20 stocks, so the 25 most liquid are enough.
+    # Exact order book (spread, depth, broker circuits) only while the market is open: closed-market books are empty.
     if trading:
         pinned = set(service.read("watchlist.json",{}).get("pinned",[]))
-        sweep = sorted(candidates,key=lambda s:-rows[s].get("turnover",0))[:int(CONFIG["scanner"].get("depth_sweep",25))]
-        for sym in list(dict.fromkeys(sweep+[s for s in candidates if s in pinned])):
-            try:
-                depth = broker.depth("NSE:"+sym+"-EQ")
-            except (ValueError,KeyError):
-                continue
+        for sym,depth in books(broker,sorted(candidates,key=lambda s:-rows[s].get("turnover",0)),pinned).items():
             depth = {k:v for k,v in depth.items() if k not in ("bids","asks")}         # the levels are old in a moment
             rows[sym].update(**depth,circuit_locked=not depth["lower"]<quote_rows[sym]["price"]<depth["upper"])
     finished = clock()

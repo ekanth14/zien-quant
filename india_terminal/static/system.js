@@ -5,6 +5,7 @@ const {$, num, pct, money, when, esc, kv, table, api, toast} = Z;
 Z.header('SYSTEM');
 let busy = false;
 const share = (n, d = 1) => n == null ? '—' : (n * 100).toFixed(d) + '%';   // limits: no +/- sign
+const cap = n => n >= 1000 ? 'No limit' : n;                                   // config/india.json: 1,000 means none
 
 /** Leaves the page alone when nothing changed, so that a check in progress costs nothing and its animation doesn't start again. */
 const paint = (id, html) => { const e = $(id); if (e.painted !== html) { e.painted = html; e.innerHTML = html; } };
@@ -23,7 +24,7 @@ function paintChecks(s) {
   const r = s.risk || {};
   $('risk').innerHTML = kv('Starting paper capital', money(r.initial_nav)) + kv('Risk per trade', share(r.risk_fraction, 2)) +
     kv('Max capital per position', share(r.position_cap, 0)) + kv('Daily loss limit', share(r.loss_limit, 1)) + kv('Peak drawdown limit', share(r.drawdown_limit, 0)) +
-    kv('Entries per day', r.daily_cap) + kv('Open positions', r.open_cap) + kv('Per sector', r.sector_cap) + kv('Max share of bar volume', share(r.participation, 1)) +
+    kv('Entries per day', cap(r.daily_cap)) + kv('Open positions', cap(r.open_cap)) + kv('Per sector', cap(r.sector_cap)) + kv('Max share of bar volume', share(r.participation, 1)) +
     kv('Live order routing', s.live, 'dn');
   const ai = (a.checks || []).filter(c => ['Models', 'LLMs'].includes(c.group));
   $('ai').innerHTML = table(['System', 'Status', 'Evidence'], ai.map(c =>

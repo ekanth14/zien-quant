@@ -113,6 +113,9 @@ def python_markets(now=None):
     return rows
 
 
+WATCHED = 20     # stocks the fleet watches unless the admin chose a number: the local AI judges about 25 in a quarter hour
+
+
 def scan():
     return _scan(int(time.time()//75))
 

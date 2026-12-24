@@ -321,7 +321,7 @@ class Handler(BaseHTTPRequestHandler):
                 ctrl = ledger.controls()
                 watch = service.read("watchlist.json",{})
                 response = {"paused":bool(service.read("entries.json",{}).get("paused")),"pinned":watch.get("pinned",[]),
-                            "picks":watch.get("picks",5),"running":bool(ctrl["running"]),"halted":bool(ctrl["halted"])}
+                            "picks":watch.get("picks",service.WATCHED),"running":bool(ctrl["running"]),"halted":bool(ctrl["halted"])}
             elif path.startswith("/api/live/commands/"):
                 from .commands import CommandQueue
                 cmd = CommandQueue().get(int(path.rsplit("/",1)[1]))
@@ -578,7 +578,7 @@ class Handler(BaseHTTPRequestHandler):
                 bad = [x for x in pinned if x not in listed]
                 if bad or len(pinned)>25:
                     raise ValueError("Not listed NSE EQ: "+", ".join(bad[:5]) if bad else "At most 25 pinned stocks")
-                picks = int(body.get("picks",5))
+                picks = int(body.get("picks",service.WATCHED))
                 if not 0<=picks<=20:
                     raise ValueError("Scanner picks must be 0-20")
                 service.write("watchlist.json",{"pinned":pinned,"picks":picks,"at":time.time()})

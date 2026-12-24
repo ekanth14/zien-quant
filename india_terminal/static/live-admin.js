@@ -11,7 +11,7 @@ panel.innerHTML = `<div class="ph"><span><b>ADMIN CONTROLS</b> <em>paper only ·
   <span class="tools"><button class="btn primary" id="btn-manual">+ MANUAL TRADE</button><button class="btn" id="btn-stocks">STOCKS</button>
   <button class="btn" id="btn-pause">PAUSE BOT ENTRIES</button><span class="chip" id="ctl-state">…</span></span></div>
   <div id="positions-ctl"></div>
-  <details class="how"><summary>What these controls do</summary><p><b>Manual trade</b> buys through the running paper fleet at the live ask, with your stop and target. It skips the AI debate, because you decided, but must pass every ledger limit: NSE session, exchange controls (surveillance, circuit band, spread, depth), open-position, sector and daily caps, cooldowns, and a target worth at least 3× the round-trip charges. Your amount can only make the order smaller than the risk caps allow. The two <b>Intraday book</b> choices use that book's own money and limits; close them on the Bots page. <b>Close</b> sells at the live bid. <b>Edit</b> moves the stop and target (stop &lt; last price &lt; target). <b>Pause</b> stops new bot entries while exits keep working. <b>Stocks</b> pins stocks the bot always watches, plus N scanner picks.</p></details>`;
+  <details class="how"><summary>What these controls do</summary><p><b>Manual trade</b> buys through the running paper fleet at the live ask, with your stop and target. It skips the AI debate, because you decided, but must pass every ledger limit: NSE session, exchange controls (surveillance, circuit band, spread, depth), the cash you have, a known sector, correlation with what you hold, cooldowns, and a target worth at least 3× the round-trip charges. Your amount can only make the order smaller than the risk caps allow. The two <b>Intraday book</b> choices use that book's own money and limits; close them on the Bots page. <b>Close</b> sells at the live bid. <b>Edit</b> moves the stop and target (stop &lt; last price &lt; target). <b>Pause</b> stops new bot entries while exits keep working. <b>Stocks</b> pins stocks the bot always watches, plus N scanner picks.</p></details>`;
 document.body.insertAdjacentHTML('beforeend', `
 <dialog id="dlg-manual"><form method="dialog" id="f-manual"><h3>Manual paper trade <em>long only</em></h3>
   <label>Stock <input id="mt-sym" list="mt-syms" required autocomplete="off" placeholder="e.g. RELIANCE"></label><datalist id="mt-syms"></datalist>
@@ -22,7 +22,7 @@ document.body.insertAdjacentHTML('beforeend', `
   <p class="err" id="mt-err"></p><div class="row"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Continue</button></div></form></dialog>
 <dialog id="dlg-stocks"><form method="dialog" id="f-stocks"><h3>Stocks the bot trades</h3>
   <label>Pinned stocks (comma separated, max 25) <input id="st-pinned" placeholder="RELIANCE, TCS"></label>
-  <label>Plus scanner picks (0-20) <input id="st-picks" type="number" min="0" max="20" value="5"></label>
+  <label>Plus scanner picks (0-20) <input id="st-picks" type="number" min="0" max="20" value="20"></label>
   <p class="note">Pinned stocks are always watched; every trade still has to pass the exchange controls and risk limits.</p>
   <p class="err" id="st-err"></p><div class="row"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Continue</button></div></form></dialog>
 <dialog id="dlg-edit"><form method="dialog" id="f-edit"><h3>Edit <span id="ed-sym"></span></h3>
@@ -73,7 +73,7 @@ $('f-manual').addEventListener('submit', e => {
 });
 $('btn-stocks').addEventListener('click', () => {
   if (!needAdmin()) return;
-  $('st-pinned').value = (ctl.pinned || []).join(', '); $('st-picks').value = ctl.picks ?? 5; $('st-err').textContent = '';
+  $('st-pinned').value = (ctl.pinned || []).join(', '); $('st-picks').value = ctl.picks ?? 20; $('st-err').textContent = '';
   $('dlg-stocks').showModal();
 });
 $('f-stocks').addEventListener('submit', e => {

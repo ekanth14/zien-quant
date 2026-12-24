@@ -96,7 +96,7 @@ class ApprovedOrders(unittest.TestCase):
     @unittest.skipUnless(gate.binary(), "OCaml risk gate not built")
     def test_blocks_each_broken_limit(self):
         cases = [({}, "-"), ({"qty": 1501}, "POSITION_CAP"), ({"stop": 95.0}, "RISK"), ({"adv": 1e7}, "LIQUIDITY"), ({"cash": 149_999}, "CASH"),
-                 ({"open": 4}, "OPEN_CAP"), ({"stop": 99.5}, "STOP_FLOOR"), ({"target": 100}, "BRACKET"), ({"stop": 0}, "BRACKET,RISK"),
+                 ({"open": CONFIG["risk"]["open_cap"]}, "OPEN_CAP"), ({"stop": 99.5}, "STOP_FLOOR"), ({"target": 100}, "BRACKET"), ({"stop": 0}, "BRACKET,RISK"),
                  ({"qty": 0}, "QUANTITY"), ({"qty": 10.5}, "QUANTITY")]
         found = gate.check_orders([{**self.ORDER, **change} for change, _ in cases], CONFIG["risk"], timeout=15)
         self.assertEqual([v["detail"] for v in found], [detail for _, detail in cases])
