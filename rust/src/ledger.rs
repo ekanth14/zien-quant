@@ -616,10 +616,12 @@ fn run(book: &Book, body: &Row) -> Step<(Value, bool)> {
             let refused = answer["result"] != "APPROVED";
             return Ok((answer, refused));
         }
-        "bigplayer_start" => bigplayer::start(book, num(body, "budget")?.f(), object(get(body, "rules")?)?)?.into(),
-        "bigplayer_stop" => bigplayer::stop(book)?.into(),
-        "bigplayer_alert" => bigplayer::alert(book, body)?,
-        "bigplayer_trade" => bigplayer::trade(book, body)?.into(),
+        "bigplayer_start" => {
+            bigplayer::start(book, bigplayer::bot(body)?, num(body, "budget")?.f(), object(get(body, "rules")?)?)?.into()
+        }
+        "bigplayer_stop" => bigplayer::stop(book, bigplayer::bot(body)?)?.into(),
+        "bigplayer_alert" => bigplayer::alert(book, bigplayer::bot(body)?, body)?,
+        "bigplayer_trade" => bigplayer::trade(book, bigplayer::bot(body)?, body)?.into(),
         other => return Err(Error(format!("Unknown ledger operation {other}")).into()),
     };
     Ok((done, true))
@@ -640,7 +642,7 @@ pub fn call(request: &Request) -> Result<String> {
             "bots" => json!(wallets::snapshot(&tx)?).to_string(),
             "momentum" => json!(momentum::wallet(&tx)?).to_string(),
             "intraday" => json!(intraday::wallet(&tx)?).to_string(),
-            "bigplayer" => json!(bigplayer::wallet(&tx)?).to_string(),
+            "bigplayer" => json!(bigplayer::wallet(&tx, bigplayer::bot(body)?)?).to_string(),
             _ => report::report(&tx, num(object(get(body, "risk")?)?, "initial_nav")?, get(body, "tax")?)?,
         };
         return Ok(format!("{{\"value\":{value}}}"));

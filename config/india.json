@@ -74,6 +74,29 @@
     "ltcg": 0.125,
     "ltcg_exemption": 125000
   },
+  "fast": {
+    "risk_fraction": 0.003,
+    "position_cap": 0.25,
+    "open_cap": 4,
+    "loss_limit": 0.02,
+    "slippage": 0.0002,
+    "max_spread": 0.0006,
+    "book_share": 0.25,
+    "bar": 60,
+    "window": 30,
+    "last_entry": "14:30",
+    "book_lean": 0.4,
+    "record": true,
+    "rules": [
+      {"key": "drive", "name": "Opening drive", "signal": "open_drive", "stop_ranges": 0.25, "target_stops": 1.5},
+      {"key": "gap", "name": "Gap that runs on", "signal": "gap_go", "side": 1, "stop_ranges": 1.0, "target_stops": 1.5},
+      {"key": "range", "name": "Break of yesterday's range", "signal": "prior_break", "stop_ranges": 0.25, "target_stops": 1.5},
+      {"key": "leader", "name": "Stronger than the market", "signal": "leader", "stop_ranges": 0.25, "target_stops": 1.5, "minutes": 60},
+      {"key": "book", "name": "Order book pressure", "signal": "book_lean", "lean": 0.4, "stop_ranges": 0.25, "target_stops": 1.5, "minutes": 30},
+      {"key": "burst_book", "name": "Burst with the order book", "signal": "burst_follow", "lean": 0.2, "stop_ranges": 0.25, "target_stops": 3.0},
+      {"key": "break_book", "name": "Quiet break with the order book", "signal": "quiet_break", "lean": 0.2, "stop_ranges": 0.25, "target_stops": 3.0}
+    ]
+  },
   "bigplayer": {
     "risk_fraction": 0.0025,
     "position_cap": 0.2,

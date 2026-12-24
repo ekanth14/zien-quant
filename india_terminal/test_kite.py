@@ -83,16 +83,17 @@ class Base(unittest.TestCase):
 
 
 class ReadOnly(Base):
-    def test_only_the_three_read_commands_can_start(self):
+    def test_only_the_four_read_commands_can_start(self):
         k = self.kite()
         started = len(self.cli.calls)
         for command in (("orders", "place"), ("orders", "modify"), ("orders", "cancel"), ("gtt", "place"), ("request", "post"),
                         ("request", "get"), ("portfolio", "holdings"), ("portfolio", "convert"), ("alerts", "create"),
                         ("auth", "login"), ("auth", "logout"), ("config", "show")):
-            with self.assertRaises(base.ProviderError):
-                k._run(*command)
+            for start in (k._run, k._command):
+                with self.assertRaises(base.ProviderError):
+                    start(*command)
         self.assertEqual(len(self.cli.calls), started)
-        self.assertEqual(kite.READS, {("market", "quote"), ("historical", "candles"), ("doctor", "--no-live")})
+        self.assertEqual(kite.READS, {("market", "quote"), ("historical", "candles"), ("doctor", "--no-live"), ("stream", "ticks")})
 
     def test_the_cli_never_sees_other_brokers_keys(self):
         with patch.dict(os.environ, {"FYERS_ACCESS_TOKEN": "fy-SECRET", "DHAN_PIN": "1234", "KITE_ACCESS_TOKEN": "k-SECRET",
@@ -102,6 +103,52 @@ class ReadOnly(Base):
             self.assertEqual(seen["TEMP"], "t")
             self.assertLessEqual(set(seen), set(kite.ENVIRONMENT))
         self.assertFalse([n for n in kite.ENVIRONMENT if "TOKEN" in n or "KEY" in n or "PIN" in n or "ROOT" in n and n != "SYSTEMROOT"])
+
+
+class Feed:
+    """Stands in for subprocess.Popen: a feed that has already said `lines`."""
+
+    def __init__(self, *lines):
+        self.lines, self.killed = lines, False
+
+    def __call__(self, command, **options):
+        self.command, self.environment = command[2:], options["env"]
+        self.stdout = iter(l if isinstance(l, str) else json.dumps(l) for l in self.lines)
+        return self
+
+    def kill(self):
+        self.killed = True
+
+    def wait(self):
+        pass
+
+
+class Ticks(Base):
+    TICK = {"instrument_token": 738561, "last_price": 1100.0, "volume": 5000, "exchange_time": 0, "depth": QUOTE["depth"]}
+
+    def ticks(self, *lines, symbols=("RELIANCE", "NIFTY50", "UNKNOWN")):
+        self.feed = Feed(*lines)
+        with patch.object(kite.subprocess, "Popen", self.feed):
+            return self.kite().ticks(list(symbols))
+
+    def test_ticks_with_the_order_book(self):
+        now = time.time()
+        with patch.object(kite.time, "time", return_value=now):
+            got = list(self.ticks({**self.TICK, "exchange_time": int(now) - 3}, "not json", {"instrument_token": 5, "last_price": 1.0},
+                                  {**self.TICK, "last_price": 0}, [{"instrument_token": 256265, "last_price": 25000.0, "exchange_time": int(now) + 2}]))
+        self.assertEqual(got, [("RELIANCE", {"price": 1100.0, "stamp": float(int(now) - 3), "volume": 5000.0, "bids": [[1099.9, 10]], "asks": [[1100.1, 20]]}),
+                               ("NIFTY50", {"price": 25000.0, "stamp": now, "volume": 0.0, "bids": [], "asks": []})])      # the PC's clock is behind
+        self.assertEqual(self.feed.command, ["stream", "ticks", "--mode", "full", "--limit", "0", "--timeout-seconds", "7200", "--tokens", "738561", "256265"])
+        self.assertLessEqual(set(self.feed.environment), set(kite.ENVIRONMENT))
+
+    def test_a_refused_feed_says_why_and_can_be_closed(self):
+        ticks = self.ticks(refusal("MissingSession", "not logged in; run `kite auth login`"))
+        with self.assertRaises(base.SignedOut):
+            list(ticks)
+        ticks.close()
+        self.assertTrue(self.feed.killed)
+        with self.assertRaisesRegex(base.ProviderError, "none of these"):
+            self.ticks(symbols=["UNKNOWN"])
 
 
 class SignIn(Base):

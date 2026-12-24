@@ -57,6 +57,25 @@
     </details>
   </section>
   <section class="panel">
+    <div class="ph"><span><b>FAST DESK</b> <em>seven rules on live ticks, checked every second, each with its own paper money</em></span>
+      <form id="f-fast" class="tools" hidden>
+        <label class="muted">₹ for each rule <input type="number" name="budget" value="1000000" min="50000" max="1000000" step="1" required style="width:110px"></label>
+        <button class="btn primary">START FAST DESK</button>
+      </form>
+      <button id="d-stop" class="btn danger" hidden>STOP AND CLOSE</button></div>
+    <p class="note" id="d-note"></p>
+    <p class="note" id="d-feed" role="status"></p>
+    <div id="d-rules"></div>
+    <p class="note" id="d-study"></p>
+    <div id="d-held"></div><div id="d-alerts"></div><div id="d-closed"></div>
+    <details class="how"><summary>How it trades</summary>
+      <p>Kite sends each watched share's price and its five best buyers and sellers about once a second. The desk builds one-minute bars from them, and a rule acts within seconds of the minute that completes it. Stops and targets are checked every second.</p>
+      <p>This is not high-frequency trading as banks do it. Their computers stand inside the exchange and react thousands of times faster. A trade of ₹2 lakh also costs about 0.06 % in charges, and a price seldom moves that far within a minute, so these trades last minutes to hours.</p>
+      <p>Each trade risks 0.3 % of the rule's money, charges and spread included, and is worth 25 % of it at most. A rule holds four shares at most, stops for the day after a loss of 2 %, opens nothing after 14:30 and closes everything at 15:00. It never borrows and never asks the AI.</p>
+      <p>It trades the shares that the bots watch, if Zerodha allows them intraday and buyers and sellers are within 0.06 % of each other. Orders fill from the order book seen after the decision, a quarter of the visible orders at most, and pay 0.02 % extra on every fill except at a target.</p>
+    </details>
+  </section>
+  <section class="panel">
     <div class="ph"><span><b>MOMENTUM PORTFOLIO</b> <em id="p-meta">the 12 steadiest risers among the most traded shares, reviewed monthly</em></span>
       <form id="f-momentum" class="tools" hidden>
         <label class="muted">Wallet ₹ <input type="number" name="budget" value="500000" min="100000" max="1000000" step="1" required style="width:110px"></label>

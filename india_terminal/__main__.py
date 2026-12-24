@@ -441,6 +441,11 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(401,{"error":"Sign in to view your paper account"})
                 from . import bigplayer
                 response = bigplayer.view(ledger)
+            elif path=="/api/fast":
+                if not self.may_see():
+                    return self.send(401,{"error":"Sign in to view your paper account"})
+                from . import fastdesk
+                response = fastdesk.view(ledger)
             elif path=="/api/experiments":
                 from . import experiments
                 response = experiments.view()
@@ -646,12 +651,13 @@ class Handler(BaseHTTPRequestHandler):
                 experiments.switch(body.get("name"),body.get("on"))
                 with ledger.tx() as db:
                     ledger.event(db,now,"Experiment",detail={"name":body["name"],"on":body["on"]})
-            elif path=="/api/bigplayer":
+            elif path in ("/api/bigplayer","/api/fast"):
                 from . import bigplayer
+                bot = path[5:]
                 if body.get("action")=="start":
-                    bigplayer.start(ledger,float(body["budget"]),now)
+                    bigplayer.start(ledger,float(body["budget"]),now,bot)
                 elif body.get("action")=="stop":
-                    bigplayer.stop(ledger,now)
+                    bigplayer.stop(ledger,now,bot)
                 else:
                     raise ValueError("Unknown action")
             elif path=="/api/bots":

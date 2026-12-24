@@ -39,4 +39,5 @@ It takes many trading days until these figures mean anything. They leave out sig
 
 Intraday trades must be closed at 15:00. If prices are missing just then, for example because the internet is down, ZILLERS settles them
 later from that day's one-minute prices: at the first price after the stop, the target or 15:00 was due, whichever came first. Without
-those prices the position stays open, and ZILLERS keeps trying. This covers the main account, the intraday book and the Big Player Bot.
+those prices the position stays open, and ZILLERS keeps trying. This covers the main account, the intraday book, the Big
+Player Bot and the [fast desk](FAST_DESK.md).

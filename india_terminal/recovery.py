@@ -14,7 +14,7 @@ The idea and its rules come from pull request 6 by chethanchintu."""
 import asyncio
 from datetime import datetime, timedelta
 
-from . import bigplayer, intraday
+from . import bigplayer, fastdesk, intraday
 from .market import CONFIG, IST, session
 
 HOLE = 180                                                   # seconds: the longest pause allowed between the bars
@@ -76,7 +76,7 @@ class Recovery:
 
         def settle(book):
             def close(symbol, price, why, at, sign):
-                side = level(price,"target" if book is bigplayer else why,sign)          # that bot takes off its own slippage
+                side = level(price,"target" if book is not intraday else why,sign)       # those bots take off their own slippage
                 book.trade(ledger,{symbol:{"price":price,"stamp":at.timestamp()}},{symbol:{"bids":side,"asks":side}},at)
             return close
 
@@ -92,7 +92,7 @@ class Recovery:
         for p in ledger.positions():
             if p["product"]=="MIS" and p["opened"][:10]>=(latest or "") and missed(p["opened"],p["last_bar"],now):
                 out.append((p["symbol"],p["last_bar"],p,lambda price,at,p=p: due(p,price,at),main))
-        for book,wallets in ((intraday,lambda w: [w]),(bigplayer,lambda w: w["rules"].values())):
+        for book,wallets in ((intraday,lambda w: [w]),*((b,lambda w: w["rules"].values()) for b in (bigplayer,fastdesk.Wallets))):
             try:
                 w = book.wallet(ledger)
             except (ValueError,OSError,RuntimeError) as exc:      # one unreadable book does not keep the others waiting

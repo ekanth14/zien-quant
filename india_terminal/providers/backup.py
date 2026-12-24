@@ -27,6 +27,10 @@ class WithBackup(Provider):
         self.lock, self.answers = threading.Lock(), Counter()
         self.failures, self.rest_until, self.since, self.why = 0, 0.0, None, None
 
+    @property
+    def ticks(self):
+        return self.first.ticks or self.second.ticks
+
     # ---- who answers
     def _failed(self, exc):
         with self.lock:

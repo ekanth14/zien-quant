@@ -227,8 +227,11 @@ class FleetSurvives(unittest.TestCase):
 
         class Fleet:
             def __init__(self, ledger, broker):
-                self.bus = self
+                self.bus = self.fast = self
                 self.clock = lambda: datetime(2026, 12, 1, 11, 0, tzinfo=IST)
+
+            async def run(self):                                                    # the fast desk's own loop
+                raise ValueError("no live prices")
 
             async def send(self, event):
                 if event.kind == "Poll":

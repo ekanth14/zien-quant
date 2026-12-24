@@ -1,4 +1,4 @@
-/* ZILLERS India Bots: SIP and grid paper wallets, the intraday book, the Big Player Bot and the momentum portfolio. */
+/* ZILLERS India Bots: SIP and grid paper wallets, the intraday book, the Big Player Bot, the fast desk and the momentum portfolio. */
 (() => {
   const {$, money, esc, cls, stockLink, kv, table, api, toast} = Z;
   Z.header('BOTS');
@@ -97,60 +97,91 @@
     if (name === 'resume' && !confirm('Allow new trades again? The fall is then counted from today\'s worth.')) return;
     change({action: name, on: name in book.wallet ? !book.wallet[name] : true}, 'Saved');
   });
-  // ---------------------------------------------------------------- Big Player Bot
-  const DOES = {follow_a: 'With the alert, stop 0.3 % away', follow_b: 'With the alert, stop 0.6 % away', reverse_a: 'Against the alert, stop 0.3 % away',
-    reverse_b: 'Against the alert, stop 0.6 % away', fresh_run: "With the alert, if the price is still near the day's average",
-    fade_stretch: 'Sells short after a very large rise in one bar', smooth_run: 'With the alert, if the price moved almost straight'};
+  // ---------------------------------------------------------------- the Big Player Bot and the fast desk: rules side by side, each with its own money
   const REFUSED = {INACTIVE: 'fleet or bot stopped', TOO_LATE: 'too late in the day', TOO_SLOW: 'price came too late', MARKET_CONTROLS: 'not safe to trade',
     NOT_INTRADAY: 'not allowed intraday', ORDER_BOOK: 'no buyers or sellers', SPREAD: 'spread too wide', OTHER_DIRECTION: 'only after a rise', NO_DATA: 'figures missing',
-    CONDITION: 'condition not met', ALREADY_HELD: 'holds it already', OPEN_CAP: 'holds five', DAY_LOSS: 'lost 2 % today', NO_ROOM: 'too small a trade', BAND: "outside the day's price limits"};
+    CONDITION: 'condition not met', BOOK_AGAINST: 'order book disagrees', ALREADY_HELD: 'holds it already', OPEN_CAP: 'holds its most', DAY_LOSS: 'lost 2 % today',
+    NO_ROOM: 'too small a trade', BAND: "outside the day's price limits"};
   const did = a => { const [side, n] = a.split(' '); return n ? `${side === 'LONG' ? 'bought' : 'sold short'} ${Z.num(+n)}` : `<span class="muted">${REFUSED[a] || esc(a)}</span>`; };
   const at = iso => Z.when(Date.parse(iso) / 1000);
-  let big = null;
-  function paintBig(p) {
-    big = p;
-    const w = p.wallet, s = p.study, idle = !w || (w.stopped && !w.held.length), named = Object.fromEntries(p.rules.map(r => [r.key, r.name]));
-    const past = Object.fromEntries(((s && s.rules) || []).map(r => [r.key, r])), signed = (x, d = 2) => x == null ? '—' : Z.pct(x, d);
-    $('f-bigplayer').hidden = !idle; $('b-stop').hidden = !w || w.stopped;
-    $('b-note').textContent = !w ? 'Not started. Its four plain rules lost money on past alerts, so treat it as an experiment. It trades while the paper fleet runs.'
-      : idle ? 'Stopped, and every position is closed. You can start it again.'
-      : w.stopped ? 'Stopping: its positions are closed at the next prices.' : `Started ${at(w.started)} with ${money(w.budget)} for each rule. It waits for strong alerts until 14:00 each day.`;
-    $('b-rules').innerHTML = table(['Rule', 'What it does', ...(w ? ['#Worth', '#Trades', '#Won', '#Net', '#Open'] : []), '#Past trades', '#Won then', '#Average then'], p.rules.map(r => {
-      const now = w && w.by[r.key], then = past[r.key] || {};
-      return `<tr><td>${esc(r.name)}</td><td>${DOES[r.key] || ''}</td>` + (!w ? '' : !now ? '<td colspan="5" class="muted">from the next start</td>'
-        : `<td class="num">${money(now.worth)}</td><td class="num">${now.trades}</td><td class="num">${now.trades ? Z.share(now.won / now.trades, 0) : '—'}</td>` +
-          `<td class="num ${cls(now.net)}">${money(now.net)}</td><td class="num">${now.open}</td>`) +
-        `<td class="num">${then.trades ? Z.num(then.trades) : '—'}</td><td class="num">${then.trades ? Z.share(then.won, 0) : '—'}</td>` +
-        `<td class="num ${then.trades ? cls(then.net) : ''}">${then.trades ? signed(then.net) : '—'}</td></tr>`;
-    }));
-    const doubtful = ((s && s.rules) || []).filter(r => r.net > 0 && r.net < 2 * r.error).map(r => named[r.key]);
-    $('b-study').textContent = !s ? '' : `Past trades: ${Z.num(s.alerts)} strong alerts on ${s.stocks} shares from ${day(s.from)} to ${day(s.to)}, on 15-minute prices, after charges but without the spread. ` +
-      (doubtful.length ? `${doubtful.join(' and ')} came out ahead, but by too little to rule out chance. ` : '') + 'Smooth run needs one-minute prices, which the archive lacks, so it is untested.';
-    $('b-held').innerHTML = idle || !w.held.length ? '' : '<p class="note">Open positions</p>' + table(['Rule', 'Stock', 'Side', '#Shares', '#Price paid', '#Price now', '#Stop', '#Target', 'Until', '#Net'], w.held.map(l =>
-      `<tr><td>${esc(named[l.rule] || l.rule)}</td><td>${stockLink(l.symbol)}</td><td>${SIDE[l.side]}</td><td class="num">${Z.num(l.qty)}</td><td class="num">${Z.num(l.entry, 2)}</td><td class="num">${Z.num(l.mark, 2)}</td>` +
-      `<td class="num">${Z.num(l.stop, 2)}</td><td class="num">${l.target == null ? '—' : Z.num(l.target, 2)}</td><td>${l.why ? 'closing' : esc(l.until.slice(11, 16))}</td><td class="num ${cls(l.net)}">${money(l.net)}</td></tr>`));
-    $('b-alerts').innerHTML = !w || !w.alerts.length ? '' : '<p class="note">Latest alerts, and what each rule did</p>' + table(['Time', 'Stock', 'Alert', ...p.rules.map(r => r.name)], w.alerts.slice(0, 8).map(a =>
-      `<tr><td>${at(a.at)}</td><td>${stockLink(a.symbol)}</td><td>${a.side === 'buying' ? 'Buying' : 'Selling'}</td>${p.rules.map(r => `<td>${a.answers[r.key] ? did(a.answers[r.key]) : ''}</td>`).join('')}</tr>`));
-    $('b-closed').innerHTML = !w || !w.closed.length ? '' : '<p class="note">Latest trades</p>' + table(['Rule', 'Stock', 'Side', 'Ended by', '#Shares', '#In', '#Out', '#Charges', '#Net'], w.closed.slice(-12).reverse().map(t =>
-      `<tr><td>${esc(named[t.rule] || t.rule)}</td><td>${stockLink(t.symbol)}</td><td>${SIDE[t.side]}</td><td>${esc(ENDED[t.why] || t.why)}</td><td class="num">${Z.num(t.qty)}</td><td class="num">${Z.num(t.entry, 2)}</td>` +
-      `<td class="num">${Z.num(t.exit, 2)}</td><td class="num">${money(t.charges)}</td><td class="num ${cls(t.net)}">${money(t.net)}</td></tr>`));
-  }
-  async function loadBig() {
-    if (!Z.maySee()) {
-      big = null; $('f-bigplayer').hidden = $('b-stop').hidden = true;
-      for (const id of ['b-rules', 'b-held', 'b-alerts', 'b-closed']) $(id).innerHTML = '';
-      $('b-study').textContent = ''; $('b-note').textContent = 'Sign in to start the Big Player Bot or see yours.';
-      return;
+  const listed = names => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  /* `path`: its address on the server; `id`: the first letter of its elements' ids; `does`: what each rule does, in words. */
+  function ruleBot({path, id, name, does, note, study, alerts, extra = () => {}}) {
+    const form = $('f-' + path), stop = $(id + '-stop'), el = part => $(`${id}-${part}`);
+    let shown = null;
+    function paint(p) {
+      shown = p;
+      const w = p.wallet, s = p.study, idle = !w || (w.stopped && !w.held.length), named = Object.fromEntries(p.rules.map(r => [r.key, r.name]));
+      const past = Object.fromEntries(((s && s.rules) || []).map(r => [r.key, r])), signed = (x, d = 2) => x == null ? '—' : Z.pct(x, d);
+      form.hidden = !idle; stop.hidden = !w || w.stopped;
+      el('note').textContent = !w ? note.fresh : idle ? 'Stopped, and every position is closed. You can start it again.'
+        : w.stopped ? 'Stopping: its positions are closed at the next prices.' : `Started ${at(w.started)} with ${money(w.budget)} for each rule. ${note.waits}`;
+      el('rules').innerHTML = table(['Rule', 'What it does', ...(w ? ['#Worth', '#Trades', '#Won', '#Net', '#Open'] : []), '#Past trades', '#Won then', '#Average then'], p.rules.map(r => {
+        const now = w && w.by[r.key], then = past[r.key] || {};
+        return `<tr><td>${esc(r.name)}</td><td>${does[r.key] || ''}</td>` + (!w ? '' : !now ? '<td colspan="5" class="muted">from the next start</td>'
+          : `<td class="num">${money(now.worth)}</td><td class="num">${now.trades}</td><td class="num">${now.trades ? Z.share(now.won / now.trades, 0) : '—'}</td>` +
+            `<td class="num ${cls(now.net)}">${money(now.net)}</td><td class="num">${now.open}</td>`) +
+          `<td class="num">${then.trades ? Z.num(then.trades) : '—'}</td><td class="num">${then.trades ? Z.share(then.won, 0) : '—'}</td>` +
+          `<td class="num ${then.trades ? cls(then.net) : ''}">${then.trades ? signed(then.net) : '—'}</td></tr>`;
+      }));
+      const doubtful = ((s && s.rules) || []).filter(r => r.net > 0 && r.net < 2 * r.error).map(r => named[r.key]);
+      el('study').textContent = s ? study(s, doubtful) : '';
+      el('held').innerHTML = idle || !w.held.length ? '' : '<p class="note">Open positions</p>' + table(['Rule', 'Stock', 'Side', '#Shares', '#Price paid', '#Price now', '#Stop', '#Target', 'Until', '#Net'], w.held.map(l =>
+        `<tr><td>${esc(named[l.rule] || l.rule)}</td><td>${stockLink(l.symbol)}</td><td>${SIDE[l.side]}</td><td class="num">${Z.num(l.qty)}</td><td class="num">${Z.num(l.entry, 2)}</td><td class="num">${Z.num(l.mark, 2)}</td>` +
+        `<td class="num">${Z.num(l.stop, 2)}</td><td class="num">${l.target == null ? '—' : Z.num(l.target, 2)}</td><td>${l.why ? 'closing' : esc(l.until.slice(11, 16))}</td><td class="num ${cls(l.net)}">${money(l.net)}</td></tr>`));
+      el('alerts').innerHTML = !w || !w.alerts.length ? '' : alerts(w.alerts, p.rules, named);
+      el('closed').innerHTML = !w || !w.closed.length ? '' : '<p class="note">Latest trades</p>' + table(['Rule', 'Stock', 'Side', 'Ended by', '#Shares', '#In', '#Out', '#Charges', '#Net'], w.closed.slice(-12).reverse().map(t =>
+        `<tr><td>${esc(named[t.rule] || t.rule)}</td><td>${stockLink(t.symbol)}</td><td>${SIDE[t.side]}</td><td>${esc(ENDED[t.why] || t.why)}</td><td class="num">${Z.num(t.qty)}</td><td class="num">${Z.num(t.entry, 2)}</td>` +
+        `<td class="num">${Z.num(t.exit, 2)}</td><td class="num">${money(t.charges)}</td><td class="num ${cls(t.net)}">${money(t.net)}</td></tr>`));
+      extra(p, idle);
     }
-    try { paintBig(await api('bigplayer')); } catch (e) { $('b-note').textContent = e.message; }
+    async function load() {
+      if (!Z.maySee()) {
+        shown = null; form.hidden = stop.hidden = true;
+        for (const part of ['rules', 'held', 'alerts', 'closed']) el(part).innerHTML = '';
+        el('study').textContent = ''; el('note').textContent = `Sign in to start the ${name} or see yours.`; extra(null, true);
+        return;
+      }
+      try { paint(await api(path)); } catch (e) { el('note').textContent = e.message; }
+    }
+    async function change(body, done) {
+      try { await api(path, body); toast(done); } catch (err) { toast(err.message, false); }
+      load();
+    }
+    form.addEventListener('submit', e => { e.preventDefault(); change({action: 'start', budget: Number(new FormData(e.target).get('budget'))}, `${name} started`); });
+    stop.addEventListener('click', () => {
+      if (confirm(`Stop the ${name} and close all its positions at the next prices?`)) change({action: 'stop'}, 'Stopped. Its positions close while the market is open.');
+    });
+    return {load, repaint: () => shown && paint(shown)};
   }
-  async function changeBig(body, done) {
-    try { await api('bigplayer', body); toast(done); } catch (err) { toast(err.message, false); }
-    loadBig();
-  }
-  $('f-bigplayer').addEventListener('submit', e => { e.preventDefault(); changeBig({action: 'start', budget: Number(new FormData(e.target).get('budget'))}, 'Big Player Bot started'); });
-  $('b-stop').addEventListener('click', () => {
-    if (confirm('Stop the Big Player Bot and close all its positions at the next prices?')) changeBig({action: 'stop'}, 'Stopped. Its positions close while the market is open.');
+  const big = ruleBot({
+    path: 'bigplayer', id: 'b', name: 'Big Player Bot',
+    does: {follow_a: 'With the alert, stop 0.3 % away', follow_b: 'With the alert, stop 0.6 % away', reverse_a: 'Against the alert, stop 0.3 % away',
+      reverse_b: 'Against the alert, stop 0.6 % away', fresh_run: "With the alert, if the price is still near the day's average",
+      fade_stretch: 'Sells short after a very large rise in one bar', smooth_run: 'With the alert, if the price moved almost straight'},
+    note: {fresh: 'Not started. Its four plain rules lost money on past alerts, so treat it as an experiment. It trades while the paper fleet runs.', waits: 'It waits for strong alerts until 14:00 each day.'},
+    study: (s, doubtful) => `Past trades: ${Z.num(s.alerts)} strong alerts on ${s.stocks} shares from ${day(s.from)} to ${day(s.to)}, on 15-minute prices, after charges but without the spread. ` +
+      (doubtful.length ? `${listed(doubtful)} came out ahead, but by too little to rule out chance. ` : '') + 'Smooth run needs one-minute prices, which the archive lacks, so it is untested.',
+    alerts: (rows, rules) => '<p class="note">Latest alerts, and what each rule did</p>' + table(['Time', 'Stock', 'Alert', ...rules.map(r => r.name)], rows.slice(0, 8).map(a =>
+      `<tr><td>${at(a.at)}</td><td>${stockLink(a.symbol)}</td><td>${a.side === 'buying' ? 'Buying' : 'Selling'}</td>${rules.map(r => `<td>${a.answers[r.key] ? did(a.answers[r.key]) : ''}</td>`).join('')}</tr>`)),
+  });
+  const FEED = {connecting: 'Connecting to Kite\'s live prices.', needs_kite: 'The fast desk needs Kite as the data provider. Choose it on the System page.'};
+  const fast = ruleBot({
+    path: 'fast', id: 'd', name: 'fast desk',
+    does: {drive: "With the price when it leaves the busy first quarter hour's range", gap: 'Buys a stock that opens well above yesterday\'s close and keeps rising',
+      range: "With the price when it passes yesterday's high or low on a busy day", leader: 'With a stock that moves much further than the NIFTY 50 in the same direction',
+      book: 'With the side that wants far more shares, if the price already moves that way', burst_book: 'With a sudden burst of trading, if the order book agrees',
+      break_book: 'With the price when it leaves a quiet hour, if the order book agrees'},
+    note: {fresh: 'Not started. No rule reliably paid for its charges on past prices, so treat it as an experiment. It trades while the paper fleet runs on Kite prices.', waits: 'It opens trades until 14:30 each day.'},
+    study: (s, doubtful) => `Past trades: ${s.stocks} shares on one-minute prices from ${day(s.cut)} to ${day(s.to)}, after charges. The exits were chosen on the months before. ` +
+      (doubtful.length ? `${listed(doubtful)} came out ahead, but by too little to rule out chance. ` : '') + 'The three order-book rules are untested, because no archive has past order books.',
+    alerts: (rows, rules, named) => '<p class="note">Latest signals, and what the rules did</p>' + table(['Time', 'Stock', '#Price', 'Rules'], rows.slice(0, 12).map(a =>
+      `<tr><td>${at(a.at)}</td><td>${stockLink(a.symbol)}</td><td class="num">${Z.num(a.price, 2)}</td><td>${Object.entries(a.answers).map(([k, v]) => `${esc(named[k] || k)}: ${did(v)}`).join('<br>')}</td></tr>`)),
+    extra: (p, idle) => {
+      const f = (p && p.feed) || {}, old = !f.stamp || Date.now() / 1000 - f.stamp > 60;
+      $('d-feed').textContent = idle || !p ? '' : old ? 'No live prices right now. They come while the paper fleet runs and the market is open.'
+        : f.problem ? `Live prices broke off: ${f.problem}` : FEED[f.state] || `Live: ${Z.num(f.rate, 1)} price updates a second, ${f.ready} of ${f.stocks} stocks ready.`;
+    },
   });
   // ---------------------------------------------------------------- momentum portfolio
   const WHY = {stop: '25 % under its price', trend: 'below its average', rank: 'left the best 24', stopped: 'portfolio stopped'};
@@ -227,7 +258,7 @@
     try { await api('bots', b); toast('Paper bot created'); load(); } catch (err) { toast(err.message, false); }
   });
   api('markets').then(m => { $('symbols').innerHTML = m.rows.filter(r => r.universe_rank).map(r => `<option value="${esc(r.symbol)}">`).join(''); }).catch(() => {});
-  const loadAll = () => load().then(() => Promise.all([loadBook(), loadBig(), loadPortfolio()]));
-  Z.on(what => what === 'units' && portfolio ? (load(), book && paintBook(book), big && paintBig(big), paintPortfolio(portfolio)) : loadAll());
+  const loadAll = () => load().then(() => Promise.all([loadBook(), big.load(), fast.load(), loadPortfolio()]));
+  Z.on(what => what === 'units' && portfolio ? (load(), book && paintBook(book), big.repaint(), fast.repaint(), paintPortfolio(portfolio)) : loadAll());
   loadAll();
 })();

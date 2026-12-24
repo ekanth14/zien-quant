@@ -22,14 +22,14 @@ import time
 from contextlib import closing
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from ..market import IST
 from .angel import book
 from .base import FullQuotes, Provider, ProviderError, SignedOut, cached_file, daily_stamp, download, shared_pace, split
 
 MASTER_URL = "https://api.kite.trade/instruments/NSE"
-READS = {("market", "quote"), ("historical", "candles"), ("doctor", "--no-live")}
+READS = {("market", "quote"), ("historical", "candles"), ("doctor", "--no-live"), ("stream", "ticks")}
 ENVIRONMENT = ("SYSTEMROOT", "SYSTEMDRIVE", "APPDATA", "LOCALAPPDATA", "USERPROFILE", "HOME", "TEMP", "TMP", "TMPDIR",
                "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "KITE_CONFIG", "HTTPS_PROXY", "https_proxy", "SSL_CERT_FILE")
 INDEX_NAMES = {"NIFTY50": "NIFTY 50", "NIFTYBANK": "NIFTY BANK", "INDIAVIX": "INDIA VIX", "NIFTYIT": "NIFTY IT",
@@ -114,13 +114,8 @@ class Kite(FullQuotes, Provider):
     # ------------------------------------------------------------------------------------------ calls
     def _run(self, group: str, command: str, *args: str) -> Any:
         """One read-only Kite CLI command and its JSON answer."""
-        if (group, command) not in READS:
-            raise ProviderError("ZILLERS only reads market data from Kite")
         try:
-            done = subprocess.run([self.exe, "--json", group, command, *args], capture_output=True, text=True,
-                                  encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, timeout=TIMEOUT,
-                                  env={k: os.environ[k] for k in ENVIRONMENT if k in os.environ},
-                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            done = subprocess.run(self._command(group, command, *args), capture_output=True, timeout=TIMEOUT, **self._quiet())
         except subprocess.TimeoutExpired:
             raise ProviderError("Kite did not answer in time") from None
         except OSError as exc:
@@ -129,13 +124,51 @@ class Kite(FullQuotes, Provider):
             reply = json.loads(done.stdout)
         except ValueError:
             raise ProviderError(f"Kite CLI returned an unreadable response (exit {done.returncode})") from None
+        self._refusal(reply)
+        return reply
+
+    def _command(self, group: str, command: str, *args: str) -> List[str]:
+        if (group, command) not in READS:
+            raise ProviderError("ZILLERS only reads market data from Kite")
+        return [self.exe, "--json", group, command, *args]
+
+    @staticmethod
+    def _quiet() -> Dict[str, Any]:
+        return dict(text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL,
+                    env={k: os.environ[k] for k in ENVIRONMENT if k in os.environ},
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+    @staticmethod
+    def _refusal(reply: Any) -> None:
         error = reply.get("error") if isinstance(reply, dict) and reply.get("ok") is False else None
         if error:
             kind, message = str(error.get("type")), str(error.get("message"))
             if kind in ("MissingSession", "TokenException") or "TokenException" in message or "session expired" in message:
                 raise SignedOut("Kite is signed out: " + SIGN_IN)
             raise ProviderError("Kite: " + message[:100])
-        return reply
+
+    def ticks(self, symbols: List[str], seconds: int = 7200) -> "Ticks":
+        """The live ticks of these stocks for `seconds`, so that nothing runs on for long if ZILLERS is ended by force. "NIFTY50" and the other names in INDEX_NAMES are indices."""
+        names = {}
+        for symbol in symbols:
+            try:
+                names[self.instrument("INDEX" if symbol in INDEX_NAMES else "EQ", symbol)[1]] = symbol
+            except ProviderError:
+                continue
+        if not names:
+            raise ProviderError("Kite knows none of these stocks")
+        return Ticks(self, names, self._command("stream", "ticks", "--mode", "full", "--limit", "0", "--timeout-seconds",
+                                                str(int(seconds)), "--tokens", *map(str, names)))
+
+    @staticmethod
+    def _tick(r: Dict[str, Any]) -> Dict[str, Any]:
+        bids, asks = ([[float(x["price"]), int(x["quantity"])] for x in (r.get("depth") or {}).get(side) or []
+                       if (x.get("price") or 0) > 0] for side in ("buy", "sell"))
+        now, stamp = time.time(), r.get("exchange_time") or r.get("last_trade_time") or 0
+        if 0 < stamp - now <= CLOCK_SLACK:
+            stamp = now
+        return {"price": float(r["last_price"]), "stamp": float(stamp), "volume": float(r.get("volume") or 0),
+                "bids": bids, "asks": asks}
 
     def _call(self, kind: str, group: str, command: str, *args: str) -> Any:
         """_run() in its turn; a rate-limit refusal (your own Kite windows share the limit) is tried twice more."""
@@ -255,3 +288,30 @@ class Kite(FullQuotes, Provider):
             raise ProviderError("Kite returned no NIFTY 50 price")
         ends = last_reset(datetime.now(IST)) + timedelta(days=1)
         return {"valid": True, "realtime": True, "provider": self.name, "expires": ends.timestamp()}
+
+
+class Ticks:
+    """(symbol, tick) as Kite sends them, about one a second for a busy stock, with the five best buyers and sellers. `close` ends it from
+    any thread."""
+
+    def __init__(self, kite: Kite, names: Dict[int, str], command: List[str]):
+        self.kite, self.names = kite, names
+        try:
+            self.feed = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, **kite._quiet())
+        except OSError as exc:
+            raise ProviderError(f"Kite CLI could not start ({type(exc).__name__})") from None
+
+    def __iter__(self) -> Iterator[Tuple[str, Dict[str, Any]]]:
+        for line in self.feed.stdout:
+            try:
+                reply = json.loads(line)
+            except ValueError:
+                continue
+            self.kite._refusal(reply)
+            for r in reply if isinstance(reply, list) else [reply]:
+                if isinstance(r, dict) and r.get("instrument_token") in self.names and (r.get("last_price") or 0) > 0:
+                    yield self.names[r["instrument_token"]], self.kite._tick(r)
+
+    def close(self) -> None:
+        self.feed.kill()
+        self.feed.wait()

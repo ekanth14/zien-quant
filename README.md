@@ -162,6 +162,8 @@ Each has its own paper money and its own limits, and stays off until you start i
   [The rules and the test](docs/INTRADAY.md).
 - **Big Player Bot:** seven rules that follow or bet against the Flow page's strongest alerts. The four plain ones clearly lost money on
   past prices, two did slightly better than nothing but within chance, and one is untested. [The rules and the test](docs/BIG_PLAYER_BOT.md).
+- **Fast desk:** seven intraday rules on Kite's live prices, checked every second. On past prices none of the four that could be tested
+  reliably paid for its charges, and the three that read the order book are untested. [The rules and the test](docs/FAST_DESK.md).
 
 The main account also has [five switches](docs/EXPERIMENTS.md) for different stops, targets and limits. All are off, and none of the
 four that could be tested made its rules profitable.
@@ -302,7 +304,7 @@ GitHub runs them on Windows and Linux for every change, checks that Rust, C++ an
 | `rattle/` | The proof of the risk limits |
 | `scripts/` | FYERS login, start scripts and builds |
 | `installer/macos/` | Mac installer |
-| `docs/` | Guides: [mornings](docs/ZILLERS_INDIA_MORNING.md), [Quant page](docs/ZILLERS_INDIA_QUANT.md), [Telegram](docs/ZILLERS_INDIA_TELEGRAM.md), [momentum portfolio](docs/MOMENTUM.md), [intraday book](docs/INTRADAY.md), [Big Player Bot](docs/BIG_PLAYER_BOT.md), [experiments](docs/EXPERIMENTS.md), [practice](docs/PRACTICE.md), [data providers](docs/ZILLERS_INDIA_DATA_PROVIDERS.md), [FYERS login](docs/FYERS_CONNECTION.md), [Zerodha Kite login](docs/KITE_CONNECTION.md), [C++ and OCaml](docs/NATIVE_BUILDS.md), [LEAN](docs/ZILLERS_INDIA_LEAN.md), [backtest engines](docs/OPEN_SOURCE_ENGINES.md) |
+| `docs/` | Guides: [mornings](docs/ZILLERS_INDIA_MORNING.md), [Quant page](docs/ZILLERS_INDIA_QUANT.md), [Telegram](docs/ZILLERS_INDIA_TELEGRAM.md), [momentum portfolio](docs/MOMENTUM.md), [intraday book](docs/INTRADAY.md), [Big Player Bot](docs/BIG_PLAYER_BOT.md), [fast desk](docs/FAST_DESK.md), [experiments](docs/EXPERIMENTS.md), [practice](docs/PRACTICE.md), [data providers](docs/ZILLERS_INDIA_DATA_PROVIDERS.md), [FYERS login](docs/FYERS_CONNECTION.md), [Zerodha Kite login](docs/KITE_CONNECTION.md), [C++ and OCaml](docs/NATIVE_BUILDS.md), [LEAN](docs/ZILLERS_INDIA_LEAN.md), [backtest engines](docs/OPEN_SOURCE_ENGINES.md) |
 | `work/` | Your local environments and data, ignored by Git |
 
 ## Good to know

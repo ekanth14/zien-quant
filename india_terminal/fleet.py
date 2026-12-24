@@ -7,7 +7,7 @@ import math
 import os
 import time
 from uuid import uuid4
-from . import bigplayer_desk, controls as observations, experiments
+from . import bigplayer_desk, controls as observations, experiments, fastdesk
 from . import india_rules, indicators, intraday_desk, lab, models, momentum, moneyflow, paperbots, peakwatch, radar, recovery, rustcore, scanner, service
 from .ledger import Ledger
 from .market import CONFIG, IST, session
@@ -55,6 +55,7 @@ class Fleet:
         self.noted = set()                              # what went wrong with the other books today
         self.desk = intraday_desk.Desk(self)            # the intraday book
         self.follower = bigplayer_desk.Desk(self)       # the Big Player Bot
+        self.fast = fastdesk.Desk(self,MANUAL_POLICY_REASONS)          # the fast desk; it also has a loop of its own: see run()
         self.recovery = recovery.Recovery(self)
         self.moved = {}                                 # stock -> the last bar its stop and target were judged by
         self.radar = self.peaks = None                  # run() switches them on: they save what they see
@@ -131,7 +132,7 @@ class Fleet:
         await self.aside("intraday watch",self.desk.begin(now))
         listed += self.desk.symbols()
         await self.aside("Big Player Bot",self.follower.begin())
-        listed += self.follower.symbols()
+        listed += self.follower.symbols()+self.fast.symbols()
         if portfolio:
             listed += [*portfolio["lots"],*(b["symbol"] for b in portfolio["buys"])]
         quotes = await self.quotes(listed)
@@ -144,6 +145,7 @@ class Fleet:
         await self.exits(open_positions,quotes)
         await self.aside("intraday exits",self.desk.trade(quotes))
         await self.aside("Big Player Bot exits",self.follower.trade(quotes))
+        await self.aside("fast desk exits",self.fast.trade(quotes))
         await self.aside("experiments",self.move_levels(quotes))
         chosen = {r["symbol"] for r in self.selected}
         for symbol,row in symbols.items():
@@ -212,13 +214,14 @@ class Fleet:
     async def guard(self):
         """Watches every open position's stop and target while a poll is waiting for the AI."""
         positions,desk = self.ledger.positions(),self.desk
-        held = [p["symbol"] for p in positions]+[*(desk.wallet or {}).get("held",{})]+self.follower.symbols()
+        held = [p["symbol"] for p in positions]+[*(desk.wallet or {}).get("held",{})]+self.follower.symbols()+self.fast.symbols()
         if held and session(self.clock())["status"]=="Open":
             self.last_poll = self.clock().timestamp()
             quotes = await self.quotes(held)
             await self.exits(positions,quotes)
             await self.aside("intraday exits",desk.trade(quotes))
             await self.aside("Big Player Bot exits",self.follower.trade(quotes))
+            await self.aside("fast desk exits",self.fast.trade(quotes))
 
     async def deliberate(self,proposal):
         """The AI debate. It takes about half a minute."""
@@ -614,20 +617,25 @@ def controls_fresh(now,max_age):
 async def run(broker,ledger):
     fleet = Fleet(ledger,broker)
     fleet.radar,fleet.peaks = radar.Watch(),peakwatch.Watch()
-    while ledger.controls()["running"]:
-        await fleet.bus.send(Event("Heartbeat","",{}))
-        try:
-            await operator_commands(fleet)
-        except Exception as exc:                          # a bad command never stops the fleet
-            with ledger.tx() as db:
-                ledger.event(db,fleet.clock(),"SystemAlert",detail={"reason":"command "+type(exc).__name__})
-        if session(fleet.clock())["status"]=="Open":
+    fast = asyncio.create_task(fleet.fast.run())
+    try:
+        while ledger.controls()["running"]:
+            await fleet.bus.send(Event("Heartbeat","",{}))
             try:
-                await fleet.bus.send(Event("Rotation","",{}))
-                await fleet.bus.send(Event("Poll","",{}))
-            except Exception as exc:                      # one failed cycle (a FYERS 429, a data gap) never stops the fleet
+                await operator_commands(fleet)
+            except Exception as exc:                          # a bad command never stops the fleet
                 with ledger.tx() as db:
-                    ledger.event(db,fleet.clock(),"SystemAlert",detail={"reason":type(exc).__name__,"detail":str(exc)[:160]})
-        else:
-            await fleet.aside("missed square-off",fleet.recovery.step())
-        await asyncio.sleep(5)
+                    ledger.event(db,fleet.clock(),"SystemAlert",detail={"reason":"command "+type(exc).__name__})
+            if session(fleet.clock())["status"]=="Open":
+                try:
+                    await fleet.bus.send(Event("Rotation","",{}))
+                    await fleet.bus.send(Event("Poll","",{}))
+                except Exception as exc:                      # one failed cycle (a FYERS 429, a data gap) never stops the fleet
+                    with ledger.tx() as db:
+                        ledger.event(db,fleet.clock(),"SystemAlert",detail={"reason":type(exc).__name__,"detail":str(exc)[:160]})
+            else:
+                await fleet.aside("missed square-off",fleet.recovery.step())
+            await asyncio.sleep(5)
+    finally:
+        fast.cancel()
+        await asyncio.gather(fast,return_exceptions=True)

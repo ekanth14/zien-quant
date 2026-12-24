@@ -7,7 +7,8 @@ no leverage, the AI is not asked, and nothing here touches the main account, the
 The rules, their settings and the way a trade is simulated come from pull request 6 by chethanchintu. `study` shows what they would
 have done on this archive: they lost money after charges, so the bot is an experiment and stays off until somebody starts it.
 
-Rust (rust/src/bigplayer.rs) does the work; the `python_...` functions are the reference and the fallback."""
+Rust (rust/src/bigplayer.rs) does the work; the `python_...` functions are the reference and the fallback. The fast desk (fast.py) keeps
+its rules' wallets with the same code: `bot` says whose they are, and names the settings in config/india.json and the tables."""
 from datetime import datetime, timedelta
 import json
 import math
@@ -19,31 +20,35 @@ from .market import CONFIG, IST, charges_inr, session
 STUDY = Path(__file__).with_name("bigplayer_study.json")
 
 
-def _call(ledger, op, python, now=None, **fields):
-    return ledger._core("bigplayer"+op,python,now,rules=CONFIG["bigplayer"],**fields)
+BOT = "bigplayer"
+NAMES = {"bigplayer":("BigPlayer","The Big Player Bot"),"fast":("Fast","The fast desk")}      # in the journal, on the page
 
 
-def wallet(ledger):
-    return _call(ledger,"",lambda: python_wallet(ledger))
+def _call(ledger, op, python, bot, now=None, **fields):
+    return ledger._core("bigplayer"+op,python,now,rules={"bot":bot,**CONFIG[bot]},**fields)
 
 
-def start(ledger, budget, now):
-    return _call(ledger,"_start",lambda: python_start(ledger,budget,now),now,budget=float(budget))
+def wallet(ledger, bot=BOT):
+    return _call(ledger,"",lambda: python_wallet(ledger,bot),bot)
 
 
-def stop(ledger, now):
+def start(ledger, budget, now, bot=BOT):
+    return _call(ledger,"_start",lambda: python_start(ledger,budget,now,bot),bot,now,budget=float(budget))
+
+
+def stop(ledger, now, bot=BOT):
     """No new trades; what is held is sold at the next price."""
-    return _call(ledger,"_stop",lambda: python_stop(ledger,now),now)
+    return _call(ledger,"_stop",lambda: python_stop(ledger,now,bot),bot,now)
 
 
-def alert(ledger, found, market, now):
+def alert(ledger, found, market, now, bot=BOT):
     """{rule: what it did}: "LONG 34", "SHORT 12" or why it did nothing. {} when this alert has had its answer already."""
-    return _call(ledger,"_alert",lambda: python_alert(ledger,found,market,now),now,alert=found,market=market)
+    return _call(ledger,"_alert",lambda: python_alert(ledger,found,market,now,bot),bot,now,alert=found,market=market)
 
 
-def trade(ledger, quotes, books, now):
+def trade(ledger, quotes, books, now, bot=BOT):
     """Marks every position to `quotes` and closes what is due into `books`: {stock: {"bids": [...], "asks": [...]}}."""
-    return _call(ledger,"_trade",lambda: python_trade(ledger,quotes,books,now),now,quotes=quotes,books=books)
+    return _call(ledger,"_trade",lambda: python_trade(ledger,quotes,books,now,bot),bot,now,quotes=quotes,books=books)
 
 
 # ------------------------------------------------------------------------------------------------------------------- signs
@@ -70,6 +75,13 @@ def straight(minutes):
 
 def sign_of(rule, found):
     """(1 to buy first or -1 to sell first, the stop as a part of the price), or why the rule leaves this alert alone."""
+    if "signal" in rule:                                   # the fast desk: `found` says which of its signals fired, and to which side
+        up = (found.get("signals") or {}).get(rule["signal"])
+        if not up or up!=rule.get("side",up):
+            return "NO_SIGNAL"
+        if up*found.get("lean",0.0)<rule.get("lean",-math.inf):
+            return "BOOK_AGAINST"
+        return (up,rule["stop_ranges"]*found["range"]) if found.get("range") else "NO_DATA"
     up = 1 if found["side"]=="buying" else -1
     if rule.get("only") not in (None,found["side"]):
         return "OTHER_DIRECTION"
@@ -90,26 +102,26 @@ def sign_of(rule, found):
 
 
 # ----------------------------------------------------------------------------------------------------------------- wallets
-def schema(db):
-    db.execute("CREATE TABLE IF NOT EXISTS bigplayer(id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL)")
-    db.execute("CREATE TABLE IF NOT EXISTS bigplayer_trades(id INTEGER PRIMARY KEY, run TEXT NOT NULL, data TEXT NOT NULL)")
+def schema(db, bot=BOT):
+    db.execute(f"CREATE TABLE IF NOT EXISTS {bot}(id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL)")
+    db.execute(f"CREATE TABLE IF NOT EXISTS {bot}_trades(id INTEGER PRIMARY KEY, run TEXT NOT NULL, data TEXT NOT NULL)")
 
 
-def _read(db):
-    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='bigplayer'").fetchone():
+def _read(db, bot):
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(bot,)).fetchone():
         return None
-    row = db.execute("SELECT data FROM bigplayer").fetchone()
+    row = db.execute(f"SELECT data FROM {bot}").fetchone()
     return json.loads(row[0]) if row else None
 
 
-def _write(db, w):
-    db.execute("INSERT OR REPLACE INTO bigplayer VALUES(1,?)",(json.dumps(w),))
+def _write(db, w, bot):
+    db.execute(f"INSERT OR REPLACE INTO {bot} VALUES(1,?)",(json.dumps(w),))
 
 
-def _needed(db):
-    w = _read(db)
+def _needed(db, bot):
+    w = _read(db,bot)
     if w is None:
-        raise ValueError("The Big Player Bot has not been started")
+        raise ValueError(NAMES[bot][1]+" has not been started")
     return w
 
 
@@ -134,38 +146,38 @@ def _active(db, w):
     return bool(control["running"]) and not control["halted"] and control["mode"]=="PAPER"
 
 
-def python_wallet(ledger):
+def python_wallet(ledger, bot=BOT):
     with ledger.tx() as db:
-        return _read(db)
+        return _read(db,bot)
 
 
-def python_start(ledger, budget, now):
+def python_start(ledger, budget, now, bot=BOT):
     most = CONFIG["risk"]["initial_nav"]
     if not 50_000<=budget<=most:
         raise ValueError(f"Each rule needs between Rs 50,000 and Rs {most:.0f}")
     with ledger.tx() as db:
-        w = _read(db)
+        w = _read(db,bot)
         if w and (not w["stopped"] or any(r["held"] for r in w["rules"].values())):
-            raise ValueError("The Big Player Bot is already running")
-        schema(db)
+            raise ValueError(NAMES[bot][1]+" is already running")
+        schema(db,bot)
         fresh = lambda: {"cash":float(budget),"charges":0.0,"opening":float(budget),"held":{},"days":[]}
-        _write(db,{"budget":float(budget),"started":now.isoformat(),"stopped":False,"day":"","rules":{r["key"]:fresh() for r in CONFIG["bigplayer"]["rules"]}})
-        ledger.event(db,now,"BigPlayerStart",detail={"budget":float(budget)})
+        _write(db,{"budget":float(budget),"started":now.isoformat(),"stopped":False,"day":"","rules":{r["key"]:fresh() for r in CONFIG[bot]["rules"]}},bot)
+        ledger.event(db,now,NAMES[bot][0]+"Start",detail={"budget":float(budget)})
 
 
-def python_stop(ledger, now):
+def python_stop(ledger, now, bot=BOT):
     with ledger.tx() as db:
-        w = _needed(db)
+        w = _needed(db,bot)
         w["stopped"] = True
-        _write(db,w)
-        ledger.event(db,now,"BigPlayerStop")
+        _write(db,w,bot)
+        ledger.event(db,now,NAMES[bot][0]+"Stop")
 
 
-def python_alert(ledger, found, market, now):
-    limits,symbol,moment = CONFIG["bigplayer"],found["symbol"],now.timestamp()
+def python_alert(ledger, found, market, now, bot=BOT):
+    limits,symbol,moment = CONFIG[bot],found["symbol"],now.timestamp()
     with ledger.tx() as db:
-        w = _needed(db)
-        key = f"bigplayer:{symbol}:{found['t']}"
+        w = _needed(db,bot)
+        key = f"{bot}:{symbol}:{found['t']}"
         if db.execute("SELECT 1 FROM seen WHERE key=?",(key,)).fetchone():
             return {}
         db.execute("INSERT INTO seen VALUES(?)",(key,))
@@ -175,7 +187,7 @@ def python_alert(ledger, found, market, now):
         flat = _minutes(CONFIG["calendar"]["mis_flat"])
         general = ("INACTIVE" if not _active(db,w) or w["stopped"] else
                    "TOO_LATE" if session(now)["status"]!="Open" or _clock(moment)[1]>=_minutes(limits["last_entry"]) else
-                   "TOO_SLOW" if not 0<=moment-found["t"]-900<=limits["window"] else
+                   "TOO_SLOW" if not 0<=moment-found["t"]-limits.get("bar",900)<=limits["window"] else
                    "MARKET_CONTROLS" if not market.get("fresh") or market.get("exclusions") or market.get("halted") is not False else
                    "NOT_INTRADAY" if not market.get("leverage") else
                    "ORDER_BOOK" if not 0<bid<ask else
@@ -186,6 +198,8 @@ def python_alert(ledger, found, market, now):
             if r is None:                                  # a rule added after the start: it begins with the next one
                 continue
             value,wish = worth(r),sign_of(rule,found)
+            if wish=="NO_SIGNAL":
+                continue
             why = (general or (wish if isinstance(wish,str) else None) or ("ALREADY_HELD" if symbol in r["held"] else None)
                    or ("OPEN_CAP" if len(r["held"])>=limits["open_cap"] else None)
                    or ("DAY_LOSS" if value<=r["opening"]*(1-limits["loss_limit"]) else None))
@@ -208,7 +222,8 @@ def python_alert(ledger, found, market, now):
                 continue
             entry = grid(_take(asks if sign>0 else bids,qty,sign)[1]*(1+sign*limits["slippage"]),sign>0)
             limit = grid(entry*(1-sign*away),sign<0)
-            target = grid(entry*(1+sign*rule["target"]),sign>0) if "target" in rule else None
+            aim = rule["target_stops"]*away if "target_stops" in rule else rule.get("target")
+            target = grid(entry*(1+sign*aim),sign>0) if aim is not None else None
             if not (0<market.get("lower",0)<=min(limit,target or limit) and max(limit,target or limit)<=market.get("upper",0)):
                 answers[rule["key"]] = "BAND"
                 continue
@@ -221,8 +236,8 @@ def python_alert(ledger, found, market, now):
             r["held"][symbol] = {"side":side,"qty":qty,"entry":entry,"stop":limit,"target":target,"until":until.isoformat(),"fee":fee,"mark":entry,
                                  "stamp":moment,"opened":now.isoformat(),"alert":found["t"],"why":""}
             answers[rule["key"]] = f"{side} {qty}"
-        ledger.event(db,now,"BigPlayerAlert",symbol,{"t":found["t"],"side":found["side"],"price":found["price"],"answers":answers})
-        _write(db,w)
+        ledger.event(db,now,NAMES[bot][0]+"Alert",symbol,{"t":found["t"],"side":found["side"],"price":found["price"],"answers":answers})
+        _write(db,w,bot)
         return answers
 
 
@@ -242,10 +257,10 @@ def due(w, lot, price, now):
     return "stopped" if w["stopped"] else ""
 
 
-def python_trade(ledger, quotes, books, now):
-    moment,filled,slip = now.timestamp(),0,CONFIG["bigplayer"]["slippage"]
+def python_trade(ledger, quotes, books, now, bot=BOT):
+    moment,filled,slip = now.timestamp(),0,CONFIG[bot]["slippage"]
     with ledger.tx() as db:
-        w = _needed(db)
+        w = _needed(db,bot)
         if not _active(db,w) or session(now)["status"]!="Open":
             return 0
         _roll(w,now)
@@ -273,7 +288,7 @@ def python_trade(ledger, quotes, books, now):
                 done = {"rule":key,"symbol":symbol,"side":lot["side"],"qty":qty,"entry":lot["entry"],"exit":price,"stop":lot["stop"],
                         "target":lot["target"],"gross":gross,"charges":paid+fee,"net":gross-fee-paid,"why":why,"alert":lot["alert"],
                         "opened":lot["opened"],"closed":now.isoformat()}
-                db.execute("INSERT INTO bigplayer_trades(run,data) VALUES(?,?)",(w["started"],json.dumps(done)))
+                db.execute(f"INSERT INTO {bot}_trades(run,data) VALUES(?,?)",(w["started"],json.dumps(done)))
                 lot.update(qty=lot["qty"]-qty,fee=lot["fee"]-paid)
                 if not lot["qty"]:
                     del r["held"][symbol]
@@ -281,16 +296,16 @@ def python_trade(ledger, quotes, books, now):
             if r["days"] and r["days"][-1][0]==w["day"]:
                 r["days"].pop()
             r["days"].append([w["day"],worth(r)])
-        _write(db,w)
+        _write(db,w,bot)
         return filled
 
 
 # -------------------------------------------------------------------------------------------------------------------- page
-def trades(ledger, run=None):
+def trades(ledger, run=None, bot=BOT):
     with ledger.tx() as db:
-        if _read(db) is None:
+        if _read(db,bot) is None:
             return []
-        return [json.loads(r[0]) for r in db.execute("SELECT data FROM bigplayer_trades WHERE ? IS NULL OR run=? ORDER BY id",(run,run))]
+        return [json.loads(r[0]) for r in db.execute(f"SELECT data FROM {bot}_trades WHERE ? IS NULL OR run=? ORDER BY id",(run,run))]
 
 
 def summary(done):
@@ -306,14 +321,14 @@ def summary(done):
             "days":len({t["opened"][:10] for t in done}),"factor":sum(x for x in nets if x>0)/lost if lost else None}
 
 
-def view(ledger):
-    w = wallet(ledger)
-    study = json.loads(STUDY.read_text(encoding="utf-8")) if STUDY.exists() else None
-    out = {"rules":CONFIG["bigplayer"]["rules"],"study":study,"wallet":None}
+def view(ledger, bot=BOT, path=STUDY):
+    w = wallet(ledger,bot)
+    study = json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+    out = {"rules":CONFIG[bot]["rules"],"study":study,"wallet":None}
     if w:
-        done = trades(ledger,w["started"])
+        done = trades(ledger,w["started"],bot)
         with ledger.tx() as db:
-            rows = db.execute("SELECT stamp,symbol,detail FROM events WHERE kind='BigPlayerAlert' AND stamp>=? ORDER BY id DESC LIMIT 30",(w["started"],))
+            rows = db.execute("SELECT stamp,symbol,detail FROM events WHERE kind=? AND stamp>=? ORDER BY id DESC LIMIT 30",(NAMES[bot][0]+"Alert",w["started"]))
             alerts = [{"at":at,"symbol":symbol,**json.loads(detail)} for at,symbol,detail in rows]
         out["wallet"] = {**{k:w[k] for k in ("budget","started","stopped")},"alerts":alerts,"closed":done[-50:],
                          "by":{key:{"worth":worth(r),"open":len(r["held"]),"charges":r["charges"],**summary([t for t in done if t["rule"]==key])}

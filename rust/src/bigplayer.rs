@@ -12,26 +12,42 @@ use crate::python::{Moment, dumps, truthy};
 use crate::stats::py_sum;
 use crate::{Error, Result};
 
-const TABLES: &str = "CREATE TABLE IF NOT EXISTS bigplayer(id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL);
-     CREATE TABLE IF NOT EXISTS bigplayer_trades(id INTEGER PRIMARY KEY, run TEXT NOT NULL, data TEXT NOT NULL)";
+/// Whose wallets these are. The fast desk (`fast.py`) keeps its rules' money with the same code.
+pub struct Bot {
+    table: &'static str,
+    journal: &'static str,
+    name: &'static str,
+}
+
+const BIG_PLAYER: Bot = Bot { table: "bigplayer", journal: "BigPlayer", name: "The Big Player Bot" };
+const FAST: Bot = Bot { table: "fast", journal: "Fast", name: "The fast desk" };
+
+/// The bot that the request's `rules` belong to.
+pub fn bot(body: &Row) -> Result<&'static Bot> {
+    match text(object(get(body, "rules")?)?, "bot")? {
+        "bigplayer" => Ok(&BIG_PLAYER),
+        "fast" => Ok(&FAST),
+        other => Err(Error(format!("Unknown bot {other}"))),
+    }
+}
 
 /// What is stored, if the bot was ever started.
-pub fn wallet(db: &Connection) -> Result<Option<Row>> {
-    let made = "SELECT 1 FROM sqlite_master WHERE type='table' AND name='bigplayer'";
-    if db.query_row(made, [], |_| Ok(())).optional()?.is_none() {
+pub fn wallet(db: &Connection, bot: &Bot) -> Result<Option<Row>> {
+    let made = "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?";
+    if db.query_row(made, [bot.table], |_| Ok(())).optional()?.is_none() {
         return Ok(None);
     }
-    let found: Option<String> = db.query_row("SELECT data FROM bigplayer", [], |r| r.get(0)).optional()?;
+    let found: Option<String> = db.query_row(&format!("SELECT data FROM {}", bot.table), [], |r| r.get(0)).optional()?;
     found.map(|data| parse(&data)).transpose()
 }
 
-fn write(book: &Book, wallet: Row) -> Result<()> {
-    book.db.execute("INSERT OR REPLACE INTO bigplayer VALUES(1,?)", params![dumps(&wallet.into())])?;
+fn write(book: &Book, bot: &Bot, wallet: Row) -> Result<()> {
+    book.db.execute(&format!("INSERT OR REPLACE INTO {} VALUES(1,?)", bot.table), params![dumps(&wallet.into())])?;
     Ok(())
 }
 
-fn needed(book: &Book) -> Step<Row> {
-    wallet(book.db)?.map_or_else(|| refuse("The Big Player Bot has not been started"), Ok)
+fn needed(book: &Book, bot: &Bot) -> Step<Row> {
+    wallet(book.db, bot)?.map_or_else(|| refuse(format!("{} has not been started", bot.name)), Ok)
 }
 
 fn inner<'a>(row: &'a mut Row, key: &str) -> Result<&'a mut Row> {
@@ -62,34 +78,38 @@ fn roll(w: &mut Row, today: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn start(book: &Book, budget: f64, rules: &Row) -> Step<()> {
+pub fn start(book: &Book, bot: &Bot, budget: f64, rules: &Row) -> Step<()> {
     let most = book.start()?.f();
     if !(50_000.0..=most).contains(&budget) {
         return refuse(format!("Each rule needs between Rs 50,000 and Rs {most:.0}"));
     }
-    if let Some(w) = wallet(book.db)? {
+    if let Some(w) = wallet(book.db, bot)? {
         let holds = object(get(&w, "rules")?)?.values().any(|r| truthy(r.get("held")));
         if !truthy(w.get("stopped")) || holds {
-            return refuse("The Big Player Bot is already running");
+            return refuse(format!("{} is already running", bot.name));
         }
     }
-    book.db.execute_batch(TABLES)?;
+    let table = bot.table;
+    book.db.execute_batch(&format!(
+        "CREATE TABLE IF NOT EXISTS {table}(id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL);
+         CREATE TABLE IF NOT EXISTS {table}_trades(id INTEGER PRIMARY KEY, run TEXT NOT NULL, data TEXT NOT NULL)"
+    ))?;
     let mut fresh = Row::new();
     for rule in listed(rules)? {
         let own = json!({"cash": budget, "charges": 0.0, "opening": budget, "held": {}, "days": []});
         fresh.insert(text(object(rule)?, "key")?.into(), own);
     }
     let w = json!({"budget": budget, "started": book.now.iso(), "stopped": false, "day": "", "rules": fresh});
-    write(book, object(&w)?.clone())?;
-    Ok(book.event("BigPlayerStart", "", &json!({"budget": budget}))?)
+    write(book, bot, object(&w)?.clone())?;
+    Ok(book.event(&format!("{}Start", bot.journal), "", &json!({"budget": budget}))?)
 }
 
 /// No new trades; what is held is sold at the next price.
-pub fn stop(book: &Book) -> Step<()> {
-    let mut w = needed(book)?;
+pub fn stop(book: &Book, bot: &Bot) -> Step<()> {
+    let mut w = needed(book, bot)?;
     w.insert("stopped".into(), true.into());
-    write(book, w)?;
-    Ok(book.event("BigPlayerStop", "", &json!({}))?)
+    write(book, bot, w)?;
+    Ok(book.event(&format!("{}Stop", bot.journal), "", &json!({}))?)
 }
 
 fn listed(rules: &Row) -> Result<&Vec<Value>> {
@@ -99,6 +119,18 @@ fn listed(rules: &Row) -> Result<&Vec<Value>> {
 /// The side (1 to buy first, -1 to sell first) and the stop as a part of the price, or why the rule leaves this alert alone.
 fn sign_of(rule: &Row, found: &Row) -> Result<std::result::Result<(f64, f64), &'static str>> {
     let figure = |row: &Row, key: &str| row.get(key).and_then(Value::as_f64);
+    // The fast desk: `found` says which of its signals fired, and to which side.
+    if let Some(signal) = rule.get("signal").and_then(Value::as_str) {
+        let up = found.get("signals").and_then(|s| s.get(signal)).and_then(Value::as_f64).unwrap_or(0.0);
+        if up == 0.0 || figure(rule, "side").is_some_and(|side| side != up) {
+            return Ok(Err("NO_SIGNAL"));
+        }
+        if up * figure(found, "lean").unwrap_or(0.0) < figure(rule, "lean").unwrap_or(f64::NEG_INFINITY) {
+            return Ok(Err("BOOK_AGAINST"));
+        }
+        let Some(range) = figure(found, "range").filter(|x| *x != 0.0) else { return Ok(Err("NO_DATA")) };
+        return Ok(Ok((up, f(rule, "stop_ranges")? * range)));
+    }
     let direction = text(found, "side")?;
     let up = if direction == "buying" { 1.0 } else { -1.0 };
     if rule.get("only").and_then(Value::as_str).is_some_and(|only| only != direction) {
@@ -129,12 +161,12 @@ fn sign_of(rule: &Row, found: &Row) -> Result<std::result::Result<(f64, f64), &'
 }
 
 /// `{rule: what it did}`; empty when this alert has had its answer already.
-pub fn alert(book: &Book, body: &Row) -> Step<Value> {
+pub fn alert(book: &Book, bot: &Bot, body: &Row) -> Step<Value> {
     let row = |key: &str| object(get(body, key)?);
     let (found, market, rules) = (row("alert")?, row("market")?, row("rules")?);
     let (symbol, moment) = (text(found, "symbol")?, book.now.unix());
-    let mut w = needed(book)?;
-    let key = format!("bigplayer:{symbol}:{}", get(found, "t")?);
+    let mut w = needed(book, bot)?;
+    let key = format!("{}:{symbol}:{}", bot.table, get(found, "t")?);
     if book.db.query_row("SELECT 1 FROM seen WHERE key=?", [&key], |_| Ok(())).optional()?.is_some() {
         return Ok(json!({}));
     }
@@ -144,7 +176,8 @@ pub fn alert(book: &Book, body: &Row) -> Step<Value> {
     let figure = |key: &str| market.get(key).and_then(Value::as_f64).unwrap_or(0.0);
     let (bids, asks) = (levels(market.get("bids"))?, levels(market.get("asks"))?);
     let (bid, ask) = bids.first().zip(asks.first()).map_or((0.0, 0.0), |(b, a)| (b.0, a.0));
-    let age = moment - f(found, "t")? - 900.0;
+    let bar = rules.get("bar").and_then(Value::as_f64).unwrap_or(900.0);
+    let age = moment - f(found, "t")? - bar;
     let late = !book.market_open() || (ist(moment).1 / 60.0) as i64 >= minutes(text(rules, "last_entry")?)?;
     let sound = truthy(market.get("fresh")) && !truthy(market.get("exclusions")) && market.get("halted") == Some(&false.into());
     let general = [
@@ -164,12 +197,14 @@ pub fn alert(book: &Book, body: &Row) -> Step<Value> {
         // A rule added after the start begins with the next one.
         let Some(r) = inner(&mut w, "rules")?.get_mut(name).and_then(Value::as_object_mut) else { continue };
         let answer = answer(book, rule, r, found, general, [&bids, &asks], [figure("lower"), figure("upper")], rules)?;
-        answers.insert(name.into(), answer.into());
+        if answer != "NO_SIGNAL" {
+            answers.insert(name.into(), answer.into());
+        }
     }
     let answers = Value::from(answers);
     let noted = json!({"t": get(found, "t")?, "side": get(found, "side")?, "price": get(found, "price")?, "answers": answers});
-    book.event("BigPlayerAlert", symbol, &noted)?;
-    write(book, w)?;
+    book.event(&format!("{}Alert", bot.journal), symbol, &noted)?;
+    write(book, bot, w)?;
     Ok(answers)
 }
 
@@ -193,6 +228,7 @@ fn answer(
         (value <= f(r, "opening")? * (1.0 - limit("loss_limit")?), "DAY_LOSS"),
     ];
     let (sign, away) = match (general, wish) {
+        (_, Err("NO_SIGNAL")) => return Ok("NO_SIGNAL".into()),
         (Some(why), _) | (None, Err(why)) => return Ok(why.into()),
         (None, Ok(wish)) => wish,
     };
@@ -219,7 +255,9 @@ fn answer(
     let Some((_, average)) = take(offers, quantity, sign, None).filter(|_| quantity > 0) else { return Ok("NO_ROOM".into()) };
     let entry = grid(average * (1.0 + sign * slip), sign > 0.0);
     let stop = grid(entry * (1.0 - sign * away), sign < 0.0);
-    let target = rule.get("target").and_then(Value::as_f64).map(|t| grid(entry * (1.0 + sign * t), sign > 0.0));
+    let part = |key: &str| rule.get(key).and_then(Value::as_f64);
+    let aim = part("target_stops").map(|stops| stops * away).or(part("target"));
+    let target = aim.map(|t| grid(entry * (1.0 + sign * t), sign > 0.0));
     let other = target.unwrap_or(stop);
     if !(0.0 < lower && lower <= stop.min(other) && stop.max(other) <= upper) {
         return Ok("BAND".into());
@@ -239,10 +277,10 @@ fn answer(
 }
 
 /// Marks every position and closes what is due into the visible order books. The answer is the number of fills.
-pub fn trade(book: &Book, body: &Row) -> Step<i64> {
+pub fn trade(book: &Book, bot: &Bot, body: &Row) -> Step<i64> {
     let (quotes, books) = (object(get(body, "quotes")?)?, object(get(body, "books")?)?);
     let (today, moment, slip) = (book.today(), book.now.unix(), f(object(get(body, "rules")?)?, "slippage")?);
-    let mut w = needed(book)?;
+    let mut w = needed(book, bot)?;
     if !active(&controls(book.db)?) || !book.market_open() {
         return Ok(0);
     }
@@ -300,7 +338,8 @@ pub fn trade(book: &Book, body: &Row) -> Step<i64> {
                                 "exit": price, "stop": get(&lot, "stop")?, "target": get(&lot, "target")?, "gross": gross,
                                 "charges": paid + fee, "net": gross - fee - paid, "why": why, "alert": get(&lot, "alert")?,
                                 "opened": get(&lot, "opened")?, "closed": book.now.iso()});
-            book.db.execute("INSERT INTO bigplayer_trades(run,data) VALUES(?,?)", params![run, dumps(&closed)])?;
+            let into = format!("INSERT INTO {}_trades(run,data) VALUES(?,?)", bot.table);
+            book.db.execute(&into, params![run, dumps(&closed)])?;
             add(&mut lot, "fee", -paid)?;
             lot.insert("qty".into(), (quantity - sold).into());
             if sold == quantity {
@@ -317,6 +356,6 @@ pub fn trade(book: &Book, body: &Row) -> Step<i64> {
         }
         days.push(json!([today, value]));
     }
-    write(book, w)?;
+    write(book, bot, w)?;
     Ok(filled)
 }

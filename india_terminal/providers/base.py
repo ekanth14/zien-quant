@@ -158,6 +158,7 @@ class Provider:
     realtime = False
     history_rate = 2.0
     quote_batch = 50
+    ticks = None                    # a provider that sends every tick has a method here (kite.py), for the fast desk
 
     def __init__(self, runtime: Path = RUNTIME):
         self.runtime = Path(runtime)

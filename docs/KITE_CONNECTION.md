@@ -37,13 +37,13 @@ If you weren't signed in when ZILLERS started, it uses Yahoo instead. Sign in, t
 | Order book | The best five buy and sell prices, and the circuit limits |
 | Candles | 1, 5, 15 and 60 minutes, and daily |
 
-ZILLERS asks for prices every few seconds, as it does with the other brokers. It doesn't use Kite's tick stream, option chains, holdings
-or funds.
+ZILLERS asks for prices every few seconds, as it does with the other brokers. Only the [fast desk](FAST_DESK.md), once you start it, also
+listens to Kite's tick stream. ZILLERS doesn't use option chains, holdings or funds.
 
 ## Safety
 
-The Kite CLI can also place real orders. ZILLERS can't make it do that: it starts only `market quote`, `historical candles` and
-`doctor --no-live`, and refuses every other command. A test checks this.
+The Kite CLI can also place real orders. ZILLERS can't make it do that: it starts only `market quote`, `historical candles`,
+`stream ticks` and `doctor --no-live`, and refuses every other command. A test checks this.
 
 While you're signed in, though, any other program on your computer can use the Kite CLI too. To end the session early, run:
 

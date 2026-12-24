@@ -10,13 +10,15 @@ BAR = radar.BAR
 
 
 class Desk:
+    BOT = bigplayer.BOT                                    # whose wallets: the fast desk uses the same ones
+
     def __init__(self, fleet):
         self.fleet,self.ledger = fleet,fleet.ledger
         self.wallet = None
         self.quarter = None                                # the last quarter hour whose alerts it has answered
 
     async def begin(self):
-        self.wallet = await asyncio.to_thread(bigplayer.wallet,self.ledger)
+        self.wallet = await asyncio.to_thread(bigplayer.wallet,self.ledger,self.BOT)
 
     def held(self):
         """{stock: its positions}, over all rules."""
@@ -46,7 +48,7 @@ class Desk:
                 except ValueError:                         # one-sided at a circuit limit: marked now, tried again at the next poll
                     continue
                 books[symbol] = {"bids":book.get("bids"),"asks":book.get("asks")}
-        await asyncio.to_thread(bigplayer.trade,self.ledger,prices,books,self.fleet.clock())
+        await asyncio.to_thread(bigplayer.trade,self.ledger,prices,books,self.fleet.clock(),self.BOT)
         await self.begin()
 
     async def look(self, policy):
