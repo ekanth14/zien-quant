@@ -261,6 +261,23 @@ class PaperTests(unittest.TestCase):
         with self.assertRaises(ValueError):book.control("start",self.now,mode="OBSERVE")
         with self.assertRaises(ValueError):book.control("start",self.now,mode="LIVE")
 
+    def test_releasing_without_a_halt_changes_nothing(self):
+        def journal():
+            with self.book.tx() as db:
+                return [r[0] for r in db.execute("SELECT kind FROM events WHERE kind IN ('START','STOP','HALT','RELEASE') ORDER BY id")]
+        self.book.control("release",self.now)
+        self.assertTrue(self.book.controls()["running"])                 # the running bots go on
+        self.assertEqual((self.entry(),journal()),("APPROVED",["START"]))
+        self.book.control("stop",self.now)
+        with self.book.tx() as db:
+            generation=db.execute("SELECT max(id) FROM events WHERE kind='STOP'").fetchone()[0]
+        self.book.control("release",self.now)
+        self.book.control("start",self.now,expected_generation=generation)          # nor does it break off a start
+        self.book.control("halt",self.now)
+        self.book.control("release",self.now)
+        self.assertEqual([self.book.controls()[k] for k in ("halted","running","reason")],[0,0,""])       # after a halt, a start is yours
+        self.assertEqual(journal(),["START","STOP","START","HALT","RELEASE"])
+
     def test_deterministic_vetoes(self):
         cases=[({"fresh":False},"MARKET_CONTROLS"),({"halted":True},"MARKET_CONTROLS"),({"lower":99.5},"BAND_OR_BRACKET"),
                ({"sector":None},"SECTOR_CAP"),({"multiplier":0},"MARGIN")]

@@ -51,8 +51,8 @@ mod telegram;
 mod validation;
 mod wallets;
 
-/// Raised with every change to a request or a response. `rustcore.py` refuses any other version.
-const VERSION: c_int = 10;
+/// Raised with every change to a request, a response or a rule. `rustcore.py` refuses any other version.
+const VERSION: c_int = 11;
 
 #[derive(Debug)]
 pub struct Error(String);

@@ -10,9 +10,15 @@ const cap = n => n >= 1000 ? 'No limit' : n;                                   /
 /** Leaves the page alone when nothing changed, so that a check in progress costs nothing and its animation doesn't start again. */
 const paint = (id, html) => { const e = $(id); if (e.painted !== html) { e.painted = html; e.innerHTML = html; } };
 
-function paintChecks(s) {
+function paintChecks(s, controls) {
   const a = s.startup || {}, now = a.running && a.now;
-  paint('verdict', a.running ? `<span class="wait">${now ? `Testing ${esc(now.name)}… ${(a.checks || []).length} done` : 'Starting the checks…'}</span>` : esc(a.verdict || 'Checks have not run'));
+  const stopped = !a.running && !controls.running && (a.checks || []).some(c => c.group === 'Launch' && c.status === 'ok');
+  const release = document.querySelector('[data-action=release]');
+  release.disabled = !controls.halted;
+  release.title = controls.halted ? '' : 'No halt is on, so there is nothing to release';
+  paint('verdict', a.running ? `<span class="wait">${now ? `Testing ${esc(now.name)}… ${(a.checks || []).length} done` : 'Starting the checks…'}</span>` : esc(a.verdict || 'Checks have not run') +
+    (!stopped ? '' : controls.halted ? '. <span class="warn">A halt has stopped the paper bots since then.</span> RELEASE HALT ends it, then START ALL starts them again.' :
+      '. <span class="warn">The paper bots have been stopped since then.</span> START ALL starts them again.'));
   paint('checks', table(['Group', 'Check', 'Status', '#ms', 'Detail'], (a.checks || []).map(c =>
     `<tr><td>${esc(c.group)}</td><td>${esc(c.name)}</td><td><span class="st ${esc(c.status)}">${esc(c.status.toUpperCase())}</span></td>` +
     `<td class="num">${num(c.latency_ms)}</td><td class="muted" style="white-space:normal;min-width:240px">${esc(c.detail)}</td></tr>`),
@@ -123,8 +129,8 @@ $('experiments').addEventListener('click', async e => {
 
 async function load() {
   try {
-    const [s, p, u] = await Promise.all([api('system'), api('providers'), api('universe?limit=0')]);
-    const running = paintChecks(s); paintProvider(p); paintUniverse(u);
+    const [s, p, u, controls] = await Promise.all([api('system'), api('providers'), api('universe?limit=0'), api('status')]);
+    const running = paintChecks(s, controls); paintProvider(p); paintUniverse(u);
     const now = (s.fleet || {}).backup;
     if (now && now.why && Date.now() / 1000 - s.fleet.stamp < 300) {
       $('prov-now').hidden = false;
@@ -164,7 +170,7 @@ document.querySelectorAll('[data-action]').forEach(b => b.addEventListener('clic
     body.password = pw;
   }
   busy = true;
-  try { await api('control', body); toast(`${b.textContent.trim()}: sent`); await Z.refresh(); await load(); }
+  try { await api('control', body); toast(body.action === 'release' ? 'Halt released. START ALL starts the paper bots again.' : `${b.textContent.trim()}: sent`); await Z.refresh(); await load(); }
   catch (e) { toast(e.message, false); }
   finally { busy = false; }
 }));

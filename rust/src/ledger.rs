@@ -385,6 +385,8 @@ impl<'a> Book<'a> {
         let set = |sql: &str| self.db.execute(sql, []);
         match action {
             "halt" => set("UPDATE controls SET halted=1,running=0,reason='Operator halt'")?,
+            // No halt to release: running bots go on, and a start isn't broken off.
+            "release" if !truthy(current.get("halted")) => return Ok(()),
             "release" => set("UPDATE controls SET halted=0,running=0,reason=''")?,
             "stop" => set("UPDATE controls SET running=0")?,
             "start" => {

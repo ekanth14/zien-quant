@@ -123,6 +123,8 @@ class Ledger:
             if action == "halt":
                 db.execute("UPDATE controls SET halted=1,running=0,reason='Operator halt'")
             elif action == "release":
+                if not current["halted"]:
+                    return                                 # no halt to release: running bots go on, and a start isn't broken off
                 db.execute("UPDATE controls SET halted=0,running=0,reason=''")
             elif action == "start":
                 generation = db.execute("SELECT coalesce(max(id),0) FROM events WHERE kind IN ('HALT','STOP','RELEASE')").fetchone()[0]

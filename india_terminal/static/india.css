@@ -24,6 +24,7 @@
 details.how{margin-top:8px;font-size:11px;color:var(--muted)}
 details.how summary{cursor:pointer;color:var(--txt);width:max-content;max-width:100%}
 details.how p{margin:6px 0 0;line-height:1.55;max-width:1100px}
+.btn:disabled,.btn:disabled:hover{opacity:.4;cursor:not-allowed;transform:none;border-color:var(--line)}
 .btn.sm{padding:2px 9px;font-size:10.5px}
 .toast{position:fixed;right:16px;bottom:56px;z-index:60;max-width:min(420px,calc(100vw - 32px));padding:10px 14px;border-radius:var(--radius-sm);
   background:var(--bg2);border:1px solid var(--line);box-shadow:var(--shadow);font-size:12px;display:none}
