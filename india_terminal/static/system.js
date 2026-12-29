@@ -50,7 +50,7 @@ function paintProvider(p) {
     `<label class="muted">Backup <select id="prov-2">${(p.backups || []).map(c => `<option value="${esc(c.key)}"${c.key === p.backup ? ' selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>` +
     `<button class="btn sm" id="prov-save">SAVE</button></div>` +
     `<p class="note">With a backup, the second broker answers when the first one fails or its prices stop moving, and the bots skip a stock while the two prices differ by more than 0.5 %.</p>` +
-    `<p class="note">Real-time data comes with your own Dhan (Data API plan), FYERS, Angel One, Upstox or Zerodha account. Put the keys in <code>.env</code>; only the worker process reads them, never this page. Zerodha Kite needs no key: run <code>kite auth login</code> in your own terminal each morning. See docs/ZILLERS_INDIA_DATA_PROVIDERS.md. The paper fleet only starts on a real-time provider.</p>`;
+    `<p class="note">Real-time data comes with your own Dhan (Data API plan), FYERS, Angel One, Upstox or Zerodha account. Put the keys in <code>.env</code>; only the worker process reads them, never this page. Zerodha Kite needs no key: run <code>kite auth login</code> in your own terminal each morning. Kite MCP is a second way to the same prices and serves best as a backup; its sign-in is in docs/KITE_CONNECTION.md. See docs/ZILLERS_INDIA_DATA_PROVIDERS.md. The paper fleet only starts on a real-time provider.</p>`;
   $('prov-save').addEventListener('click', async () => {
     if (!Z.signedIn()) return Z.signIn();
     try { const r = await api('providers', {choice: $('prov').value, backup: $('prov-2').value}); toast(`Provider set to ${r.choice}. ${r.note}`); load(); }

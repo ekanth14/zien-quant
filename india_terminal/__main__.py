@@ -701,9 +701,10 @@ def make_server(port, ledger):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("command",nargs="?",default="serve",choices=["serve","setup","reset-admin","check","sync","universe","telegram","token","chartfeed"])
+    parser.add_argument("command",nargs="?",default="serve",choices=["serve","setup","reset-admin","check","sync","universe","telegram","token","chartfeed","kite-mcp"])
     parser.add_argument("--setup",action="store_true",help="telegram: link the bot to your group (send /setup there)")
     parser.add_argument("--test",action="store_true",help="telegram: send one test message to the group")
+    parser.add_argument("--forget",action="store_true",help="kite-mcp: sign out of Kite's MCP server")
     parser.add_argument("--port",type=int,default=8900)
     parser.add_argument("--symbol",default="BPCL")
     parser.add_argument("--mode",choices=["PAPER","OBSERVE"],default="PAPER")
@@ -732,6 +733,9 @@ def main():
         print(f"FYERS token: {'valid' if left>1800 else 'EXPIRED' if left<=0 else 'expires soon'} "
               f"(until {datetime.fromtimestamp(exp,IST):%d %b %H:%M} IST)")
         sys.exit(0 if left>1800 else 2)
+    elif args.command=="kite-mcp":
+        from .providers import kite_mcp
+        sys.exit(kite_mcp.main(args.forget))
     elif args.command=="telegram":
         # Its own process: the only one that reads the Telegram bot token from .env.
         from . import telegram_bot

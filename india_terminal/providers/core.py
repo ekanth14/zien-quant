@@ -22,6 +22,7 @@ from .base import Provider, ProviderError, split
 from .dhan import Dhan
 from .fyers import FyersProvider
 from .kite import Kite
+from .kite_mcp import KiteMcp
 from .upstox import Upstox
 from .yahoo import Yahoo, yahoo_symbol
 
@@ -176,7 +177,8 @@ class CoreFyers(FyersProvider):
 
 
 _CLASSES = {"DHAN": CoreDhan, "FYERS": CoreFyers, "ANGEL": CoreAngel, "UPSTOX": CoreUpstox, "YAHOO": CoreYahoo,
-            "KITE": Kite}                                     # its network calls are made by the Kite CLI, itself in Rust
+            "KITE": Kite,                                     # its network calls are made by the Kite CLI, itself in Rust
+            "KITE_MCP": KiteMcp}
 
 
 def make(name: str) -> Provider:

@@ -4,7 +4,7 @@ own account) and Yahoo (no account, may be delayed). All implement the broker in
 Choosing: the admin picks one on the System page ("provider.json" in the runtime state); "AUTO" takes the
 first one that is set up (Dhan, FYERS, Angel One, Upstox, Kite), else Yahoo. Dhan comes first: it allows
 1,000 stocks per quote call and 100,000 data calls a day, against FYERS' 50 symbols and 5,000 a day. A chosen provider whose keys are
-missing or rejected falls back to Yahoo, and the reason is shown. A second real-time provider can be chosen as a
+missing or rejected falls back to Yahoo, and the reason is shown. Kite's MCP server is only used when it is chosen. A second real-time provider can be chosen as a
 backup (backup.py): it answers when the first one fails, and takes its place when the first is not set up.
 
 Keys: build() loads .env. Only the worker process (python -m india_terminal check/sync) calls it; the
@@ -18,11 +18,11 @@ from typing import Dict, Optional, Tuple
 
 from .base import Provider, ProviderError, split, ticker
 
-NAMES = ("DHAN", "FYERS", "ANGEL", "UPSTOX", "KITE", "YAHOO")
+NAMES = ("DHAN", "FYERS", "ANGEL", "UPSTOX", "KITE", "KITE_MCP", "YAHOO")
 CHOICES = ("AUTO",) + NAMES
 BACKUPS = ("OFF",) + NAMES[:-1]          # real-time providers only: a price that may be late must never fill an order
 LABELS = {"DHAN": "Dhan (Data API)", "FYERS": "FYERS", "ANGEL": "Angel One SmartAPI", "UPSTOX": "Upstox",
-          "KITE": "Zerodha Kite (Kite CLI)", "YAHOO": "Yahoo (no account, may be delayed)"}
+          "KITE": "Zerodha Kite (Kite CLI)", "KITE_MCP": "Zerodha Kite (Kite MCP)", "YAHOO": "Yahoo (no account, may be delayed)"}
 
 
 def choice() -> str:
@@ -41,7 +41,7 @@ def set_choice(name: str, actor: str = "", backup: Optional[str] = None) -> Dict
     from .. import service
     name, second = str(name).upper(), backup_choice() if backup is None else str(backup).upper()
     if name not in CHOICES:
-        raise ValueError("Choose AUTO, DHAN, FYERS, ANGEL, UPSTOX, KITE or YAHOO")
+        raise ValueError("Choose AUTO, DHAN, FYERS, ANGEL, UPSTOX, KITE, KITE_MCP or YAHOO")
     if second not in BACKUPS:
         raise ValueError("Choose OFF or a real-time provider as the backup")
     if second == name:
@@ -70,6 +70,9 @@ def _make(name: str) -> Provider:
     if name == "KITE":
         from .kite import Kite
         return Kite()
+    if name == "KITE_MCP":
+        from .kite_mcp import KiteMcp
+        return KiteMcp()
     from .yahoo import Yahoo
     return Yahoo()
 

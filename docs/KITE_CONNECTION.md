@@ -3,6 +3,8 @@
 ZILLERS can read live NSE prices through the [Kite CLI](https://github.com/zerodha/kite-cli), Zerodha's own free command-line tool.
 You need a Zerodha account. You don't need an API plan or a key, and nothing goes in `.env`.
 
+There is a second way, [Kite MCP](#kite-mcp-as-a-backup), which works well as a backup.
+
 ## Once: install the Kite CLI
 
 ZILLERS was written for version 0.2.8. In PowerShell:
@@ -56,3 +58,39 @@ kite auth logout
 - Kite allows one price call and three candle calls a second. All parts of ZILLERS keep to that together, but Kite windows you open
   yourself share the same limits.
 - Only one Kite CLI session per account works at a time. Kite's website and phone app aren't affected.
+
+## Kite MCP as a backup
+
+[Kite MCP](https://mcp.kite.trade) is Zerodha's own server for AI assistants. It's free with a Zerodha account and needs no program and no key.
+ZILLERS can read prices, order books and candles from it.
+
+1. Sign in, in ZILLERS' folder:
+
+   ```powershell
+   work\india-venv\Scripts\python.exe -m india_terminal kite-mcp
+   ```
+
+   Kite's page opens in your browser. It names this program "Local market data reader". Only Kite's page sees your password.
+2. On the **System** page, choose **Zerodha Kite (Kite MCP)** as the **Backup**, press **SAVE** and restart ZILLERS.
+
+When the Kite CLI has no answer, for example because it's signed out, ZILLERS then asks the MCP server.
+
+| | Kite CLI | Kite MCP |
+|---|---|---|
+| Prices, order book, candles | yes | yes |
+| Live ticks for the [fast desk](FAST_DESK.md) | yes | no |
+| Decisions right after a candle ends | yes | no, only in the next regular round |
+| Sign-in | every trading day | usually every trading day; the command tells you how long it lasts |
+
+**It has no read-only access.** Kite's page asks you to allow all of its tools, and some of them can place orders. Triggers (GTT) and alerts
+don't even need a second approval. ZILLERS can't use any of these: it asks only for quotes and candles, and for the state and the end of its
+own session. A test checks this. The access token lies in `work/runtime/kite_mcp.json` on this computer, so don't share that file. To sign out
+and delete it:
+
+```powershell
+work\india-venv\Scripts\python.exe -m india_terminal kite-mcp --forget
+```
+
+Zerodha made this server for AI assistants and doesn't say whether other programs may use it all day. That's why AUTO never chooses it, and why
+it's better as a backup than as the main provider. Zerodha doesn't say either whether signing in here ends the Kite CLI's session. If it does, sign
+in to the CLI again.

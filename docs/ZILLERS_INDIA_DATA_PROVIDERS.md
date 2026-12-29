@@ -1,7 +1,7 @@
 # ZILLERS India: market-data providers
 
-ZILLERS India reads NSE prices through one of six providers, which you choose on the **System** page.
-**AUTO** uses the first provider that is set up, checked in the order Dhan, FYERS, Angel One, Upstox, Zerodha Kite. If none is, it uses Yahoo.
+ZILLERS India reads NSE prices through one of seven providers, which you choose on the **System** page.
+**AUTO** uses the first provider that is set up, checked in the order Dhan, FYERS, Angel One, Upstox, Zerodha Kite (CLI). If none is, it uses Yahoo.
 Dhan comes first because its limits are far higher: 1,000 stocks per quote call and 100,000 data calls a day, against FYERS' 50 symbols per call and 5,000 a day.
 
 | Provider | Cost | Real time | What you need |
@@ -11,9 +11,10 @@ Dhan comes first because its limits are far higher: 1,000 stocks per quote call 
 | Dhan | Data API plan, ₹499 + GST a month | yes | `DHAN_CLIENT_ID`, then `DHAN_PIN` + `DHAN_TOTP_SECRET` (automatic login) or `DHAN_ACCESS_TOKEN` (24 hours) |
 | Upstox | free with an Upstox account (some premium feeds need Upstox Plus) | yes | `UPSTOX_ANALYTICS_TOKEN` |
 | Zerodha Kite | free with a Zerodha account | yes | the Kite CLI and a daily `kite auth login` (see [Zerodha Kite login](KITE_CONNECTION.md)); nothing in `.env` |
+| Zerodha Kite MCP | free with a Zerodha account | yes, but no live ticks | a sign-in on Kite's page (see [Kite MCP as a backup](KITE_CONNECTION.md#kite-mcp-as-a-backup)); nothing in `.env`. AUTO never chooses it |
 | Yahoo Finance | free, no account | **may be delayed** | nothing |
 
-Put the keys in `.env` in the project root. That file is git-ignored. Zerodha Kite has no key: the Kite CLI keeps its own session.
+Put the keys in `.env` in the project root. That file is git-ignored. Zerodha Kite has no key: the Kite CLI keeps its own session, and the Kite MCP session is kept in the git-ignored runtime folder.
 
 - **Who reads the keys:** only the worker process (`python -m india_terminal check` / `sync`). The dashboard never reads them.
 - **What the dashboard sees:** which provider is active, and why it fell back if it did. It never sees the keys themselves.
@@ -64,7 +65,7 @@ prices may be late.
 - **Rate limits:**
   - Angel One history: about 3 requests a second; the terminal uses 2.5.
   - Upstox: the terminal uses 4 requests a second.
-  - Zerodha Kite: one quote call (up to 500 stocks) and just under three candle calls a second, across all ZILLERS processes.
+  - Zerodha Kite: one quote call (up to 500 stocks) and just under three candle calls a second, across all ZILLERS processes. The CLI and the MCP server share this pace.
   - Yahoo: the terminal uses 2 a second.
 - **Market halt:**
   - FYERS and Upstox report the NSE market status directly.

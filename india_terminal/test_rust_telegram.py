@@ -142,7 +142,7 @@ class Passes(Case):
         rng = random.Random(11)
         self.step(at("2026-11-19", "08:00"))                   # the first pass only notes where the events are
         texts = []
-        for day in ("2026-11-19", "2026-11-20", "2026-11-22", "2026-11-23", "2026-11-25"):
+        for day, broker in (("2026-11-19", "FYERS"), ("2026-11-20", "KITE"), ("2026-11-22", "FYERS"), ("2026-11-23", "KITE_MCP"), ("2026-11-25", "KITE")):
             for clock in ("08:59", "09:00", "10:30", "11:15", "14:59", "15:44", "15:45", "23:30"):
                 now = at(day, clock)
                 if 10 <= now.hour < 15 and day != "2026-11-22" and not self.book.controls()["halted"]:
@@ -160,11 +160,11 @@ class Passes(Case):
                 self.files["fleet.json"] = {"stamp": now.timestamp() - rng.choice([10, 120, 301, 4000])}
                 self.files["startup.json"] = {"verdict": rng.choice(["Not on board · Quote", "All checks passed", None]),
                                               "running": rng.random() < .3}
-                login = rng.choice([None, None, *logins.TEXTS.values()])
+                login = rng.choice([None, None, *[logins.TEXTS[broker]] * 2])
                 with self.subTest(now=str(now)):
                     texts += self.step(now, login=login)
         text = "\n".join(texts)
-        for part in ("BUY ", "SELL ", "🔻", "Morning picks", "Daily summary", "System checks", "FYERS login needed", "Kite login needed", "heartbeat lost", "HALT",
+        for part in ("BUY ", "SELL ", "🔻", "Morning picks", "Daily summary", "System checks", "FYERS login needed", "Kite login needed", "Kite MCP login needed", "heartbeat lost", "HALT",
                      "Paper fleet started", "Entry skipped"):
             self.assertIn(part, text)
 

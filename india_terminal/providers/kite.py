@@ -22,7 +22,7 @@ import time
 from contextlib import closing
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 from ..market import IST, session
 from .angel import book
@@ -176,14 +176,17 @@ class Kite(FullQuotes, Provider):
                 "bids": bids, "asks": asks}
 
     def _call(self, kind: str, group: str, command: str, *args: str) -> Any:
-        """_run() in its turn; a rate-limit refusal (your own Kite windows share the limit) is tried twice more."""
+        return self._paced(kind, lambda: self._run(group, command, *args))
+
+    def _paced(self, kind: str, ask: Callable[[], Any]) -> Any:
+        """The answer in its turn; a rate-limit refusal (your own Kite windows share the limit) is tried twice more."""
         for attempt in range(3):
             self.runtime.mkdir(parents=True, exist_ok=True)
             with closing(sqlite3.connect(self.runtime / "kite.db", timeout=30, isolation_level=None)) as con:
                 wait = shared_pace(con, kind, QUOTE_GAP if kind == "quote" else CANDLE_GAP)
             time.sleep(wait)
             try:
-                return self._run(group, command, *args)
+                return ask()
             except ProviderError as exc:
                 if attempt == 2 or not ("HTTP 429" in str(exc) or "too many requests" in str(exc).lower()):
                     raise
@@ -214,8 +217,11 @@ class Kite(FullQuotes, Provider):
                 continue
         if not names:
             return {}
-        reply = self._call("quote", "market", "quote", *names)
+        reply = self._quote_rows(list(names))
         return {names[k]: r for k, r in reply.items() if k in names and isinstance(r, dict)}
+
+    def _quote_rows(self, names: List[str]) -> Dict[str, Any]:
+        return self._call("quote", "market", "quote", *names)
 
     @staticmethod
     def _prev_close(r: Dict[str, Any]) -> Optional[float]:
@@ -275,16 +281,18 @@ class Kite(FullQuotes, Provider):
         if tf not in INTERVAL:
             raise ProviderError(f"Kite has no {tf}-minute candles")
         interval, span = INTERVAL[tf]
-        token = str(self.instrument(kind, symbol)[1])
+        token = self.instrument(kind, symbol)[1]
         cursor = start.replace(hour=0, minute=0, second=0, microsecond=0) if tf >= 1440 else start
         rows: List[Dict[str, Any]] = []
         while cursor < end:
             until = min(end, cursor + timedelta(days=span))
-            reply = self._call("candles", "historical", "candles", "--instrument-token", token, "--interval", interval,
-                               "--from", cursor.strftime("%Y-%m-%d %H:%M:%S"), "--to", until.strftime("%Y-%m-%d %H:%M:%S"))
-            rows += self._parse(reply.get("candles") or [], tf)
+            rows += self._parse(self._candle_rows(token, interval, *(t.strftime("%Y-%m-%d %H:%M:%S") for t in (cursor, until))), tf)
             cursor = until + timedelta(seconds=1)
         return rows
+
+    def _candle_rows(self, token: int, interval: str, since: str, until: str) -> List[list]:
+        return self._call("candles", "historical", "candles", "--instrument-token", str(token), "--interval", interval,
+                          "--from", since, "--to", until).get("candles") or []
 
     @staticmethod
     def _parse(candles: List[list], tf: int) -> List[Dict[str, Any]]:

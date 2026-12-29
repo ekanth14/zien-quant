@@ -28,6 +28,27 @@ The settings are under `experiments` in [`config/india.json`](../config/india.js
 work\india-venv\Scripts\python.exe -m india_terminal.experiments
 ```
 
+## Why the rules are not reversed
+
+Someone who loses money may think that doing the opposite would win. On past prices it doesn't. These are average results per trade after
+charges, for the same signals as they are and turned around, measured on 29 December 2026:
+
+| Where | Trades | As it is | Turned around |
+| --- | --- | --- | --- |
+| Main account, delivery, EMA 9/21 | 10,470 | −0.24% | −0.38% |
+| Main account, delivery, breakout | 4,477 | −0.27% | −0.36% |
+| Main account, intraday, EMA 9/21 | 10,488 | −0.09% | −0.12% |
+| Main account, intraday, breakout | 4,479 | −0.10% | −0.11% |
+| Intraday book, six rule and side pairs | 22,790 | −0.06% to −0.10% | −0.10% to −0.14% |
+| Fast desk, nineteen rules | 23,231 | −0.14% to +0.02% | −0.04% to −0.41% |
+
+Before charges the rules make almost nothing, between −0.08% and +0.07% a trade. So turning them around earns nothing either, and the
+charges stay the same: about 0.1% for an intraday trade and 0.3% for delivery, with slippage. The rules lose because of the charges, not because
+they point the wrong way.
+
+The [momentum portfolio](MOMENTUM.md) turned around, buying the steadiest fallers instead of the steadiest risers, made 7.9% a year from 2019
+to 2026. As it is, it made 26.5%, and the NIFTY 50 made 11.6%.
+
 ## What the refused signals would have made
 
 The [P&L page](http://127.0.0.1:8900/pnl) follows every signal that the main account refused, as if it had been bought as planned, and

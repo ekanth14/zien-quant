@@ -5,12 +5,12 @@ use it (test_nse_mcp.py checks that). NSE is asked only while someone has the pa
 import json
 import math
 import threading
-import urllib.request
 from calendar import monthrange
 from datetime import date, datetime, timedelta
 
 from . import service
 from .market import IST, session
+from .mcp_client import Conversation
 from .scanner import last_close_date
 
 DAILY = "https://mcp.nseindia.in/bhavcopy/cm/mcp"
@@ -18,7 +18,6 @@ LIVE = "https://mcp.nseindia.in/cmmkt/mcp"
 STATE = "nse_indices.json"
 RETRY = 900                                                  # seconds until the next try once the market has closed
 EVERY = 60                                                   # NSE renews the live values once a minute
-LIMIT = 2_000_000                                            # bytes in one answer
 # (group, name in the daily file, name in the live feed)
 BOARD = [("Market",a,b or a.upper()) for a,b in (
     ("Nifty 50",""),("Nifty Next 50",""),("Nifty Midcap 150",""),("Nifty Smallcap 250","NIFTY SMLCAP 250"),("Nifty 500",""))]
@@ -33,43 +32,12 @@ LOCK = threading.Lock()
 WORKER = None
 
 
-class Server:
-    """One conversation with an MCP server over HTTP."""
-
-    def __init__(self, url):
-        self.url,self.session,self.count = url,None,0
-        self._post("initialize",{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"mcp-client","version":"1.0"}})
-        self._post("notifications/initialized",notify=True)
-
-    def _post(self, method, params=None, notify=False):
-        self.count += 1
-        body = {"jsonrpc":"2.0","method":method}
-        if params is not None:
-            body["params"] = params
-        if not notify:
-            body["id"] = self.count
-        headers = {"Content-Type":"application/json","Accept":"application/json, text/event-stream","User-Agent":"mcp-client/1.0",
-                   "MCP-Protocol-Version":"2025-06-18"}
-        if self.session:
-            headers["Mcp-Session-Id"] = self.session
-        with urllib.request.urlopen(urllib.request.Request(self.url,json.dumps(body).encode(),headers),timeout=12) as response:
-            raw = response.read(LIMIT+1)
-            self.session = response.headers.get("Mcp-Session-Id") or self.session
-        if len(raw)>LIMIT:
-            raise ValueError("NSE's answer is too large")
-        if notify:
-            return None
-        text = raw.decode("utf-8")
-        if not text.lstrip().startswith("{"):                # an event stream: the last event is the answer
-            text = next((line[5:] for line in reversed(text.splitlines()) if line.startswith("data:")),"")
-        reply = json.loads(text)
-        if "result" not in reply:
-            raise ValueError("NSE refused the request")
-        return reply["result"]
+class Server(Conversation):
+    who = "NSE"
 
     def ask(self, tool, **arguments):
         """The tool's answer. NSE reports some of its errors as plain text or inside a normal answer."""
-        result = self._post("tools/call",{"name":tool,"arguments":arguments})
+        result = self.tool(tool,arguments)
         try:
             answer = json.loads(result["content"][0]["text"])
         except (KeyError,IndexError,TypeError,ValueError) as exc:
