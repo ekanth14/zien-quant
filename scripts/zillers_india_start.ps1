@@ -2,6 +2,7 @@
 .SYNOPSIS
   (Re)start ZILLERS India on this computer only: the terminal (http://127.0.0.1:<Port>), the chart feed and,
   when configured in .env, the Telegram bot. The terminal listens on 127.0.0.1 only; nothing is published.
+  Ollama, which runs the AI debate's model, is started too when it is installed and not running yet.
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\zillers_india_start.ps1
 #>
@@ -42,4 +43,22 @@ $hasBot = (Test-Path $envFile) -and (Select-String -Path $envFile -Pattern '^IND
 if ($hasBot) {
   Write-Host "Starting the ZILLERS India Telegram bot"
   Start-Process -FilePath $python -ArgumentList @("-m", "india_terminal", "telegram") -WorkingDirectory $root -WindowStyle Minimized
+}
+
+# Ollama runs the AI debate's model. START ALL refuses to start the paper fleet without it.
+function Test-Ollama {
+  try { $null = Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:11434/api/version" -TimeoutSec 3; $true } catch { $false }
+}
+if (-not (Test-Ollama)) {
+  $ollama = (Get-Command ollama.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+  if (-not $ollama) { $ollama = "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe" }
+  if (Test-Path $ollama) {
+    Write-Host "Starting Ollama for the AI debate"
+    $env:OLLAMA_HOST = "127.0.0.1:11434"       # this computer only
+    Start-Process -FilePath $ollama -ArgumentList "serve" -WindowStyle Minimized
+    for ($i = 0; $i -lt 20 -and -not (Test-Ollama); $i++) { Start-Sleep -Seconds 1 }
+    if (-not (Test-Ollama)) { Write-Warning "Ollama does not answer yet. RUN CHECKS on the System page shows when it does." }
+  } else {
+    Write-Warning "Ollama is not installed (https://ollama.com). The paper fleet needs it for the AI debate."
+  }
 }

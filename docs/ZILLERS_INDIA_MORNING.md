@@ -6,7 +6,7 @@ Paper trading on live NSE prices from the broker chosen on the System page. Live
 
 1. **Laptop ready.** Plugged in, with the lid open. Sleep stops the terminal and the bot, so ZILLERS keeps the computer awake on market
    days from 08:45 to 16:00 while the paper bots run. Closing the lid still sends most laptops to sleep.
-   Make sure Ollama is running (the LLM debate needs it).
+   Ollama must be installed (the LLM debate needs it). The start script in step 3 starts it if it isn't running.
 2. **Renew the broker login.** With **Kite**, run `kite auth login` in your own terminal: Zerodha ends every session at about 06:00.
    With FYERS, see the login window in the next step.
 3. **Start ZILLERS.** In the project folder, run:

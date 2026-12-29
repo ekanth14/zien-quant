@@ -29,7 +29,7 @@ $ollama = $false
 for ($i = 0; $i -lt 24 -and -not $ollama; $i++) {
   try { $null = Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:11434/api/version" -TimeoutSec 3; $ollama = $true } catch { Start-Sleep -Seconds 5 }
 }
-Log "ollama: $(if ($ollama) { 'running' } else { 'not reachable (RUN CHECKS will show it)' })"
+Log "ollama: $(if ($ollama) { 'running' } else { 'not running yet (the launcher starts it)' })"
 
 # 3. Terminal + chart feed + Telegram bot (the launcher replaces any older instance; the paper fleet keeps running).
 if ($DryRun) {
