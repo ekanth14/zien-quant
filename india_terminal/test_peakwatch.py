@@ -109,9 +109,45 @@ class Collected(unittest.TestCase):
             watch.step(broker, clock(9, 16))
         self.assertEqual(broker.asked, [2, 1, 2, 1])
         start = clock(9, 15).timestamp()
-        self.assertEqual(peakwatch.highest(start, start + 900), {"AAA": 100.0, "BBB": 100.0})
+        self.assertEqual(peakwatch.extremes(start, start + 900), {"AAA": (100.0, 100.0), "BBB": (100.0, 100.0)})
         peakwatch.store([("AAA", start + 90, 100.5, 5100, 103.0, 98.0)])               # the day's high rose to 103 in between
-        self.assertEqual(peakwatch.highest(start, start + 900)["AAA"], 103.0)
+        self.assertEqual(peakwatch.extremes(start, start + 900)["AAA"], (103.0, 100.0))         # its low of 98 is older
+        peakwatch.store([("AAA", start + 120, 100.2, 5200, 103.0, 97.5)])
+        self.assertEqual(peakwatch.extremes(start, start + 900)["AAA"], (103.0, 97.5))
+
+    def test_order_books_of_a_quarter_hour(self):
+        rules = {"samples": 10, "spread": .0018, "depth": 40000}
+        row = lambda i, bid=100.0, wanted=1000, ask=100.1, offered=1000, bids=3e5, asks=1e5: (900 + 30 * i, bid, wanted, ask, offered, bids, asks)
+        calm = [row(i) for i in range(30)]
+        self.assertEqual(peakwatch.book_facts(calm, rules), (30, .5, 0.0))
+        rising = [row(i, bid=100 + .1 * i, ask=100.1 + .1 * i) for i in range(30)]       # each step: a new best bid, and the old best offer is gone
+        self.assertAlmostEqual(peakwatch.book_facts(rising, rules)[2], 4.0)              # 2,000 shares in 30 seconds, the usual level is 1,000
+        growing = [row(i, wanted=1000 + 100 * i) for i in range(20)]
+        self.assertAlmostEqual(peakwatch.book_facts(growing, rules)[2], 1900 / ((1950 + 1000) / 2) / 9.5)
+        self.assertIsNone(peakwatch.book_facts(calm[:9], rules))
+        for bad in ({"ask": 100.5}, {"wanted": 100}, {"ask": 99.0}):                     # wide, thin, crossed
+            self.assertIsNone(peakwatch.book_facts([row(i, **bad) for i in range(30)], rules), bad)
+
+    def test_the_books_come_with_the_prices(self):
+        """One call for both, one row a share once the quarter hour is over. A share nobody sells has none."""
+        asked = []
+        class Broker:
+            quote_batch = 500
+            def rows_and_books(self, tickers):
+                asked.append(len(tickers))
+                side = lambda p: [(p, 1000), (p - .1, 500)]
+                return ({t: [100.0, 99.0, 101.0, 98.0, 99.5, 100.0, 5000] for t in tickers},
+                        {"NSE:AAA-EQ": {"bids": side(100.0), "asks": [(100.1, 800)]}, "NSE:BBB-EQ": {"bids": side(100.0), "asks": []}})
+        watch, start = peakwatch.Watch(), datetime(2026, 12, 7, 10, 0, 5, tzinfo=IST)
+        with patch.object(radar, "watched", return_value=["AAA", "BBB"]):
+            for k in range(31):
+                watch.step(Broker(), start + timedelta(seconds=30 * k))
+        self.assertEqual(asked, [2] * 31)
+        bar = int(start.timestamp() // 900 * 900)
+        found = peakwatch.books()
+        self.assertEqual(list(found), [("AAA", bar)])
+        self.assertEqual(found["AAA", bar][0], 30)
+        self.assertAlmostEqual(found["AAA", bar][1], (149950 - 80080) / (149950 + 80080))
 
     @unittest.skipUnless(rustcore.ready() or REQUIRE, "Rust core not built")
     def test_the_same_cards_in_rust(self):

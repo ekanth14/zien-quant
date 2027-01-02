@@ -47,10 +47,14 @@ class Orders(unittest.TestCase):
     def orders(self, bars, daily=DAILY, bid=99.95, ask=100.0, imbalance=0.0, ex_date=False, now=NOW, **morning):
         rules = {**RULES, "morning": {**RULES["morning"], **morning}}
         with patch.dict(CONFIG, intraday=rules):
-            python = intraday.python_orders(bars, daily, bid, ask, imbalance, ex_date, now)
-            rust = rustcore.call("intraday_orders", now.timestamp(), bars=bars, daily=daily, bid=bid, ask=ask, imbalance=imbalance,
-                                 ex_date=ex_date, at=now.isoformat(), rules=rules, stop_floor=CONFIG["risk"]["stop_floor"])
-        self.assertEqual(json.dumps(python), json.dumps(rust))
+            python, turned = (intraday.python_orders(bars, daily, bid, ask, imbalance, ex_date, now, flip) for flip in (False, True))
+            rust = [rustcore.call("intraday_orders", now.timestamp(), bars=bars, daily=daily, bid=bid, ask=ask, imbalance=imbalance, flip=flip,
+                                  ex_date=ex_date, at=now.isoformat(), rules=rules, stop_floor=CONFIG["risk"]["stop_floor"]) for flip in (False, True)]
+        self.assertEqual(json.dumps([python, turned]), json.dumps(rust))
+        for o, other in zip(python, turned, strict=True):                              # the mirror image: the other side, stop and target swapped
+            self.assertEqual({o["side"], other["side"]}, {"LONG", "SHORT"})
+            self.assertEqual((other["stop"], other["target"], other["entry"]), (o["target"], o["stop"], bid if o["side"] == "LONG" else ask))
+            self.assertEqual(other["strategy"], o["strategy"] + ", reversed")
         return python
 
     def names(self, *args, **kw):
@@ -71,7 +75,7 @@ class Orders(unittest.TestCase):
 
     def test_a_rally_that_fails(self):
         today = [bar(0, 100, 100.2, 99.8, 100, 5000), bar(1, 100, 102.6, 99.9, 102.5), bar(2, 102.4, 102.5, 100.9, 101)]
-        self.assertNotIn(("Short failed rally", "SHORT"), self.names(month() + today, bid=101))
+        self.assertNotIn(("Short failed rally", "SHORT"), self.names(month() + today, bid=101.0))
         today[2] = bar(2, 102.4, 102.7, 99.5, 99.8)
         self.assertNotIn(("Short failed rally", "SHORT"), self.names(month() + today, bid=99.8))        # already below the average
         today[1] = bar(1, 101, 102.6, 101.5, 102.5)
@@ -216,6 +220,17 @@ class Wallet(unittest.TestCase):
                 self.assertEqual(self.enter(o, m, decision), "DUPLICATE")
         self.assertEqual(self.wallet["held"], {})
 
+    def test_a_reversed_order_is_judged_by_what_the_signal_asked_for(self):
+        bought = order(side="SHORT", stop=102.0, target=99.0, flipped=True)                 # was: buy at 100, stop 99, target 102
+        sold = order(side="LONG", stop=98.0, target=101.0, flipped=True)                    # was: sell at 100, stop 101, target 98
+        self.assertEqual(self.enter({**bought, "stop": 101.1, "bar": 1}), "REWARD_RISK")
+        self.assertEqual(self.enter({**sold, "bar": 2}), "APPROVED")                        # the same figures refuse an ordinary purchase
+        self.assertEqual(self.enter(order("B", "LONG", stop=98.0, target=101.0, bar=3)), "REWARD_RISK")
+        self.assertEqual(self.enter({**bought, "symbol": "B", "bar": 4}), "APPROVED")
+        self.now = NOW.replace(hour=13, minute=5)
+        self.assertEqual(self.enter({**bought, "symbol": "C", "bar": 5}, market(sector="Oil")), "LATE_LONG")
+        self.assertEqual(self.enter({**sold, "symbol": "C", "bar": 6}, market(sector="Oil")), "APPROVED")
+
     def test_asking_first_writes_nothing(self):
         self.assertEqual(self.enter(decision=None), "")
         self.do("switch", "shorts", False)
@@ -324,6 +339,12 @@ class Wallet(unittest.TestCase):
     def test_starting_and_switching(self):
         self.assertIn("already running", self.do("start", 200_000, True))
         self.assertIn("Unknown switch", self.do("switch", "nonsense", True))
+        self.assertFalse(self.wallet.get("flip"))
+        seen = lambda: [intraday.view(book)["wallet"]["flip"] for book in self.books]  # what the Bots page shows
+        self.assertEqual(seen(), [False, False])
+        self.do("switch", "flip", True)
+        self.assertTrue(self.wallet["flip"])
+        self.assertEqual(seen(), [True, True])
         self.do("switch", "stop", True)
         self.assertIn("needs between", self.do("start", 10_000, True))
         self.assertIn("needs between", self.do("start", 1e9, True))

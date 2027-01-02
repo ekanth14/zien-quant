@@ -10,6 +10,9 @@ request 6 by chethanchintu. None of them has proved itself yet: they are experim
   Short failed rally              a close more than 1 % above the day's average price, then one below the previous low
   Short gap fade, failed high     switched off: the author switched them off too
 
+The wallet's "flip" switch, off at first, does the opposite of what the rules say: a purchase becomes a short sale and the other way round,
+with stop and target swapped. On past prices that lost more than the rules themselves.
+
 Rust (rust/src/intraday.rs) does the work; the `python_...` functions are the reference and the fallback."""
 from datetime import datetime
 import json
@@ -19,6 +22,7 @@ from . import indicators, lab, orderbook, risk_gate, rustcore
 from .market import CONFIG, IST, charges_inr, session
 
 SIDES = {"LONG":(1,"BUY","SELL"),"SHORT":(-1,"SELL","BUY")}
+OTHER = {"LONG":"SHORT","SHORT":"LONG"}
 TICKS = ((250,.01),(1000,.05),(5000,.1),(10000,.5),(20000,1.0),(math.inf,5.0))
 BAR = 900
 
@@ -98,7 +102,7 @@ def _morning(bars, daily, ex_date, now, rules):
     return found
 
 
-def python_orders(bars, daily, bid, ask, imbalance, ex_date, now):
+def python_orders(bars, daily, bid, ask, imbalance, ex_date, now, flip=False):
     rules,floor,found = CONFIG["intraday"],CONFIG["risk"]["stop_floor"],[]
 
     def add(name, side, confidence, stop, target, cover=None):
@@ -128,13 +132,16 @@ def python_orders(bars, daily, bid, ask, imbalance, ex_date, now):
                 add("Volatility breakout",side,.8,stop,target)
             if sign*(fast[-1]-slow[-1])>0 and sign*(close[-1]-fast[-1])>=0:
                 add("EMA 9/21",side,.75 if sign*(fast[-2]-slow[-2])<=0 else .65,stop,target)
+    if flip:
+        found = [{**o,"strategy":o["strategy"]+", reversed","side":OTHER[o["side"]],"entry":bid if o["side"]=="LONG" else ask,
+                  "stop":o["target"],"target":o["stop"],"flipped":True} for o in found]
     return found
 
 
-def orders(bars, daily, bid, ask, imbalance, ex_date, now):
-    """What the last closed 15-minute bar suggests, best first. `daily`: closed daily bars before today."""
-    return rustcore.run("intraday_orders",lambda: python_orders(bars,daily,bid,ask,imbalance,ex_date,now),bars=bars,daily=daily,bid=bid,
-                        ask=ask,imbalance=imbalance,ex_date=ex_date,at=now.isoformat(),rules=CONFIG["intraday"],
+def orders(bars, daily, bid, ask, imbalance, ex_date, now, flip=False):
+    """What the last closed 15-minute bar suggests, or with `flip` the opposite. `daily`: closed daily bars before today."""
+    return rustcore.run("intraday_orders",lambda: python_orders(bars,daily,bid,ask,imbalance,ex_date,now,flip),bars=bars,daily=daily,bid=bid,
+                        ask=ask,imbalance=imbalance,ex_date=ex_date,at=now.isoformat(),flip=bool(flip),rules=CONFIG["intraday"],
                         stop_floor=CONFIG["risk"]["stop_floor"])
 
 
@@ -152,7 +159,8 @@ def start(ledger, budget, shorts, now):
 
 
 def switch(ledger, name, on, now):
-    """"shorts", "guard" (no new trades after three stops in four hours), "resume" (after a 10 % fall) or "stop"."""
+    """"shorts", "guard" (no new trades after three stops in four hours), "flip" (do the opposite of the rules), "resume" (after a 10 %
+    fall) or "stop"."""
     return _call(ledger,"_switch",lambda: python_switch(ledger,name,on,now),now,switch=name,on=bool(on))
 
 
@@ -270,7 +278,7 @@ def python_start(ledger, budget, shorts, now):
 def python_switch(ledger, name, on, now):
     with ledger.tx() as db:
         w = _needed(db)
-        if name in ("shorts","guard"):
+        if name in ("shorts","guard","flip"):
             w[name] = bool(on)
         elif name=="resume":
             w["peak"] = worth(w)
@@ -309,6 +317,9 @@ def python_enter(ledger, order, market, decision, now):
         age = lambda t: (now-datetime.fromisoformat(t["closed"])).total_seconds()
         control = db.execute("SELECT * FROM controls").fetchone()
         manual,sector = bool(order.get("inr")),market.get("sector")
+        buys,gain,risk = sign>0,target-price,price-stop
+        if order.get("flipped"):                           # the rules for purchases judge what the signal asked for
+            buys,gain,risk = sign<0,stop-price,price-target
         veto = []
 
         def check(ok, reason):
@@ -326,8 +337,8 @@ def python_enter(ledger, order, market, decision, now):
         check(w["entries"]<rules["daily_cap"],"DAILY_CAP")
         check(not last or last["net"]>=0 or age(last)>3600,"LOSS_COOLDOWN")
         check(not w["guard"] or sum(t["why"]=="stop" and age(t)<4*3600 for t in past)<3,"STOP_GUARD")
-        check(sign<0 or manual or now.astimezone(IST).strftime("%H:%M")<rules["last_long"],"LATE_LONG")
-        check(sign<0 or manual or target-price>=rules["long_reward_risk"]*(price-stop),"REWARD_RISK")
+        check(not buys or manual or now.astimezone(IST).strftime("%H:%M")<rules["last_long"],"LATE_LONG")
+        check(not buys or manual or gain>=rules["long_reward_risk"]*risk,"REWARD_RISK")
         if decision is None:
             return ",".join(veto)
         db.execute("INSERT INTO seen VALUES(?)",(key,))
@@ -449,7 +460,7 @@ def view(ledger):
             g["gross"] += t["gross"]
             g["net"] += t["net"]
         paused = ("day" if value<=w["opening"]*(1-rules["loss_limit"]) else "drawdown" if value<=w["peak"]*(1-rules["drawdown_limit"]) else None)
-        out["wallet"] = {**{k:w[k] for k in ("budget","started","stopped","shorts","guard","entries","charges","days","opening")},"worth":value,
+        out["wallet"] = {**{k:w[k] for k in ("budget","started","stopped","shorts","guard","entries","charges","days","opening")},"flip":bool(w.get("flip")),"worth":value,
                          "net":value-w["budget"],
                          "gross":sum(t["gross"] for t in done)+sum(_gain(lot) for lot in w["held"].values()),"free":free(w),"exposure":exposure(w),"paused":paused,"closed":done[-50:],
                          "by":sorted(groups.values(),key=lambda g:-g["trades"]),

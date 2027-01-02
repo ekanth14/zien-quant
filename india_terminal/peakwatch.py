@@ -7,7 +7,8 @@ below the day's average price and a bounce that failed, before 12:30. A new high
 it right.
 
 The rules and the study behind STUDY come from pull request 6 by chethanchintu. Rust (rust/src/peakwatch.rs) does the work;
-`python_cards` is the reference. `Watch` collects the prices while the paper fleet runs."""
+`python_cards` is the reference. `Watch` collects the prices while the paper fleet runs, and sums up the order books that come with
+them for the radar."""
 from contextlib import closing
 from datetime import datetime
 import json
@@ -23,6 +24,7 @@ STRICT = {**EARLY, "fade": None, "average": True, "bounce": .2, "until": 750}
 END = 930                                                    # minutes after midnight: 15:30
 PAUSE = 60                                                   # minutes without a new high or call after which a card rests
 KEEP = 60                                                    # days of samples
+KEEP_BOOKS = 400                                             # days of order-book sums: one small row a share and quarter hour
 TICKS = "radar_ticks.db"
 STUDY = json.loads(Path(__file__).with_name("peakwatch_study.json").read_text(encoding="utf-8"))
 
@@ -163,11 +165,32 @@ def past(card):
     return out
 
 
+def book_facts(samples, rules):
+    """(samples, lean, flow) of the order books of one quarter hour, or None when too few of them were good enough. `samples`: (time,
+    best bid, its shares, best ask, its shares, rupees on all five bids, rupees on all five asks).
+
+    lean: how much more money waits on the buyers' side, from -1 to 1, on average.
+    flow: how much faster the best bid grew than the best offer, in usual sizes of the best level a minute. This is the order flow
+    imbalance of Cont, Kukanov and Stoikov (2014), from two looks a minute where they had every change, so it is much coarser."""
+    good = [s for s in samples if 0<s[1]<s[3] and (s[3]-s[1])/((s[3]+s[1])/2)<=rules["spread"] and min(s[1]*s[2],s[3]*s[4])>=rules["depth"]]
+    if len(good)<rules["samples"]:
+        return None
+    lean = sum((s[5]-s[6])/(s[5]+s[6]) for s in good)/len(good)
+    grown,seconds = 0,0.0
+    for (t,bid,wanted,ask,offered,*_),(t2,bid2,wanted2,ask2,offered2,*_) in zip(good,good[1:]):
+        if t2-t<=150:
+            seconds += t2-t
+            grown += (wanted2 if bid2>=bid else 0)-(wanted if bid2<=bid else 0)-(offered2 if ask2<=ask else 0)+(offered if ask2>=ask else 0)
+    usual = sum((s[2]+s[4])/2 for s in good)/len(good)
+    return len(good),lean,grown/usual/(seconds/60) if seconds else 0.0
+
+
 class Watch:
     """Samples the radar's shares every half minute, or every minute when that takes several requests."""
 
     def __init__(self):
         self.day,self.names,self.at,self.every = None,[],0.0,30
+        self.bar,self.books = None,{}                        # the running quarter hour and its order books
 
     def due(self, now):
         return CONFIG["radar"]["live"] and now.timestamp()-self.at>=self.every and session(now)["status"]=="Open"
@@ -180,10 +203,44 @@ class Watch:
             store([],drop=now.timestamp()-86400*KEEP)
         batch = 50 if getattr(broker,"name","")=="FYERS" else int(getattr(broker,"quote_batch",50) or 50)
         self.every = 30 if batch>=len(self.names) else 60
-        rows,tickers = {},[f"NSE:{s}-EQ" for s in self.names]
+        rows,books,tickers = {},{},[f"NSE:{s}-EQ" for s in self.names]
         for i in range(0,len(tickers),batch):
-            rows.update(moneyflow.quote_rows(broker,tickers[i:i+batch]))
+            some,theirs = moneyflow.rows_and_books(broker,tickers[i:i+batch])
+            rows.update(some)
+            books.update(theirs)
         store([(t[4:-3],now.timestamp(),r[0],r[6],r[2],r[3]) for t,r in rows.items() if r[0]])
+        self.note(books,now.timestamp())
+
+    def note(self, books, t):
+        """Keeps the order books until their quarter hour is over, and then what they said."""
+        bar = int(t//900*900)
+        if bar!=self.bar:
+            facts = {s:book_facts(rows,CONFIG["radar"]["book"]) for s,rows in self.books.items()}
+            if any(facts.values()):
+                store_books([(s,self.bar,*f) for s,f in facts.items() if f])
+            self.bar,self.books = bar,{}
+        for ticker,b in books.items():
+            if b["bids"] and b["asks"]:
+                worth = [float(sum(p*n for p,n in side)) for side in (b["bids"],b["asks"])]
+                self.books.setdefault(ticker[4:-3],[]).append((t,*b["bids"][0],*b["asks"][0],*worth))
+
+
+def store_books(rows):
+    with closing(sqlite3.connect(_path(),timeout=10)) as db, db:
+        db.execute("CREATE TABLE IF NOT EXISTS books (symbol TEXT, t INTEGER, samples INTEGER, lean REAL, flow REAL, PRIMARY KEY (symbol, t)) "
+                   "WITHOUT ROWID")
+        db.execute("DELETE FROM books WHERE t<?",(rows[0][1]-86400*KEEP_BOOKS,))
+        db.executemany("INSERT OR REPLACE INTO books VALUES (?,?,?,?,?)",rows)
+
+
+def books():
+    """{(symbol, bar): (samples, lean, flow)}, everything that `store_books` kept."""
+    if not _path().exists():
+        return {}
+    with data.readonly(_path()) as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE name='books'").fetchone():
+            return {}
+        return {(s,t):(n,lean,flow) for s,t,n,lean,flow in db.execute("SELECT symbol,t,samples,lean,flow FROM books")}
 
 
 def store(rows, drop=None):
@@ -196,10 +253,12 @@ def store(rows, drop=None):
         db.executemany("INSERT OR REPLACE INTO ticks VALUES (?,?,?,?,?,?)",rows)
 
 
-def highest(start, end):
-    """{symbol: highest price} between two moments, from the samples and from a day's high that rose in between."""
+def extremes(start, end):
+    """{symbol: (highest, lowest price)} between two moments, from the samples and from a day's high or low that moved in between."""
     if not _path().exists():
         return {}
     with data.readonly(_path()) as db:
-        rows = db.execute("SELECT symbol,max(price),min(high),max(high) FROM ticks WHERE t>=? AND t<=? GROUP BY symbol",(start,end)).fetchall()
-    return {s:max(top,after) if before and after>before else top for s,top,before,after in rows}
+        rows = db.execute("SELECT symbol,max(price),min(price),min(high),max(high),max(low),min(low) FROM ticks WHERE t>=? AND t<=? "
+                          "GROUP BY symbol",(start,end)).fetchall()
+    return {s:(max(top,risen) if high and risen>high else top,min(bottom,fallen) if fallen and fallen<low else bottom)
+            for s,top,bottom,high,risen,low,fallen in rows}

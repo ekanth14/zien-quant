@@ -202,20 +202,30 @@ async function loadRadar() {
     const further = a => { const f = a.further; return !f ? '<td class="num">—</td>' : `<td class="num" title="${esc(`From ${f.count} earlier big buying alerts, scaled by this bar's own rise. ` +
       `The highest price in the next hour: ${signed(f.middle)} in the middle case, above ${signed(f.top)} in one of ten. ${whole(f.one)} reached +1 %, ${whole(f.two)} reached +2 %.` +
       (f.again ? ' This share already had a big buying alert today.' : ''))}">${signed(f.low)} to ${signed(f.high)}</td>`; };
-    $('r-alerts').innerHTML = Z.table(['Bar from', 'Stock', 'What', '#Price', '#Against the market', '#Volume', '#High of the next hour'], d.alerts.map(a =>
+    const open = Z.status && Z.status.session && Z.status.session.status === 'Open', up = a => a.side === 'buying';
+    const turn = ({turn: t, ...a}) => t.state === 'turned' ? `<span class="${up(a) ? 'dn' : 'up'}">${up(a) ? 'Turned down' : 'Recovered'} at ${clock(t.t)}</span>, ${Math.round(t.back * 100)} % of the move undone`
+      : t.state === 'went on' ? `New ${up(a) ? 'high' : 'low'} at ${clock(t.t)}` : t.state === 'no turn' ? 'No turn within the hour' : open ? 'Watching' : '—';
+    const book = b => !b ? '—' : `<span title="${esc(`${b.samples} order books during the bar. The side of the move had ${signed(b.lean)} more money waiting, and its best price level grew by ` +
+      `${num(b.flow, 2)} usual sizes a minute more than the other.`)}">${{with: 'Behind the move', against: 'Against the move', unclear: 'Unclear'}[b.says]}</span>`;
+    $('r-alerts').innerHTML = Z.table(['Bar from', 'Stock', 'What', '#Price', '#Vs market', '#Volume', 'Since then', 'Order books', '#Next hour’s high'], d.alerts.map(a =>
       `<tr><td>${clock(a.t)}</td><td>${Z.stockLink(a.symbol)}</td><td>${word(a)}</td><td class="num">${num(a.price, 2)}</td>` +
-      `<td class="num ${Z.cls(a.move)}">${of100(a.move)}</td><td class="num">${num(a.volume, 1)}× usual</td>${further(a)}</tr>`),
+      `<td class="num ${Z.cls(a.move)}">${of100(a.move)}</td><td class="num">${num(a.volume, 1)}× usual</td><td>${turn(a)}</td><td>${book(a.book)}</td>${further(a)}</tr>`),
       d.day ? 'Nothing unusual in the latest session.' : 'The radar needs 15 sessions of 15-minute prices for at least 30 shares.', true);
     const median = (h, m) => { const x = h.after.find(a => a.minutes === m); return `<td class="num">${of100(x && x.median)}</td>`; };
     const rose = d.history.flatMap(h => h.after.map(a => a.rose)).filter(v => v != null), share = v => Math.round(v * 100);
-    $('r-history').innerHTML = !d.history.length ? '' : Z.table(['After earlier alerts', '#Alerts', '#15 min', '#30 min', '#60 min'], d.history.map(h =>
-      `<tr><td>${word(h)}</td><td class="num">${num(h.alerts)}</td>${[15, 30, 60].map(m => median(h, m)).join('')}</tr>`)) +
+    const line = (h, name, n) => `<tr><td>${name}</td><td class="num">${num(n)}</td>${[15, 30, 60].map(m => median(h, m)).join('')}</tr>`;
+    $('r-history').innerHTML = !d.history.length ? '' : Z.table(['After earlier alerts', '#Alerts', '#15 min', '#30 min', '#60 min'], [
+      ...d.history.map(h => line(h, word(h), h.alerts)),
+      ...d.turns.filter(h => h.turned).map(h => line(h, `${word(h)}, once it ${h.side === 'buying' ? 'turned down' : 'recovered'}`, h.turned)),
+      ...d.books.filter(h => h.alerts).map(h => line(h, `${word({...h, tier: 'all'})}, order books ${h.says === 'with' ? 'behind it' : 'against it'}`, h.alerts))]) +
       `<p class="note">The middle move against the market over the last ${d.sessions} sessions, before costs.` + (!rose.length ? '' : ` The share did better than the market after ` +
       `${share(Math.min(...rose))} to ${share(Math.max(...rose))} % of these alerts. Near 50 % means that an alert doesn't say where the price goes next: it is a reason to look, not to buy.`) + '</p>';
     drawPeaks(d.peaks, clock);
     const w = d.rules.watch, b = d.rules.big;
     $('r-rules').textContent = `Every 15-minute bar is compared with the middle move of all watched shares and with the same share's earlier sessions. An alert needs a move of at least ${w.move / 100} % ` +
       `against the market, ${w.unusual} times the usual size, on ${w.volume} times the usual volume. "Big" needs ${b.move / 100} %, ${b.unusual} times and ${b.volume} times. NSE doesn't publish who trades, so this shows that something happened, not who did it. ` +
+      `"Since then" follows each alert for an hour: it has turned once a bar closes with ${Math.round(d.rules.turn.back * 100)} % of the move undone, before any new high or low. Selling such a turned rise short lost 0.14 % a trade after charges ` +
+      'in a year of past prices (1,929 trades), and after big rises the result was no better than chance. The order books come with the prices while the paper bots run on Kite, about twice a minute; nobody has tested yet whether they help, so the table above will show it. ' +
       'The high of the next hour comes from what followed earlier alerts. On past prices it was a little too low: it expected 40 % of the shares to gain another 1 %, and 51 % did.';
   } catch (e) { $('r-meta').textContent = e.message; }
 }

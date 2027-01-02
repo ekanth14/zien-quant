@@ -183,6 +183,13 @@ def quote_rows(broker, tickers: List[str]) -> Dict[str, list]:
     return out
 
 
+def rows_and_books(broker, tickers: List[str]):
+    """(quote_rows, {ticker: order book} as far as the same answer holds them)."""
+    if hasattr(broker, "rows_and_books"):
+        return broker.rows_and_books(tickers)
+    return quote_rows(broker, tickers), {}
+
+
 def day_file(day) -> Path:
     return SNAPS / f"{day.isoformat()}.json"
 

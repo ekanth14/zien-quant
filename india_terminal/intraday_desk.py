@@ -105,7 +105,10 @@ class Desk:
             daily = [b for b in await asyncio.to_thread(service.records,symbol,"1d",80) if b["t"]<midnight]
             events = service.read("corporate_actions.json",{}).get(symbol,{}).get("events",[])
             ex_date = any(e["date"]==now.date().isoformat() for e in events)
-            found = intraday.orders(bars,daily,depth["bid"],depth["ask"],depth.get("imbalance") or 0,ex_date,now)
+            flip = bool(self.wallet.get("flip"))
+            found = intraday.orders(bars,daily,depth["bid"],depth["ask"],depth.get("imbalance") or 0,ex_date,now,flip)
+            if flip:                                       # the watch list chose the side that the signal has to have
+                sides = tuple(intraday.OTHER[s] for s in sides)
             facts = {"sector":moneyflow.risk_sector(symbol,row.get("sector")),"leverage":listed.get(symbol)}
             refused = {}
             for order in sorted((o for o in found if o["side"] in sides),key=lambda o:-o["confidence"]):

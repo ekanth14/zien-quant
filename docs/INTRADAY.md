@@ -34,6 +34,13 @@ the target, the stop counts.
   fail.
 - Everything is closed by 15:00.
 
+## Doing the opposite
+
+**Trade the opposite**, a button on the Bots page, turns every rule around from the next trade on: what would be bought is sold short, and
+the stop and the target swap places. It is off at first. On the same past year this lost 0.10% to 0.14% a trade after charges, and the rules
+themselves 0.06% to 0.10% ([why](EXPERIMENTS.md#why-the-rules-are-not-reversed)). **Show it reversed**, the button beside it, trades nothing:
+it only shows the book as its mirror image.
+
 ## The limits
 
 | Limit | Value |

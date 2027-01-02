@@ -35,6 +35,9 @@ Its author, chethanchintu, later changed the rules. Tick **Careful version** whe
 In the author's test it made 10.9% a year, against 10.5% for the usual version at the same size. They call that weak evidence. The
 tests below haven't been repeated for it: their figures are for the usual version only.
 
+**Size by risk**, the second box, buys more of calm shares and less of wild ones. In a test that was no better than simply buying less:
+[the rules and the results](PORTFOLIOS.md#size-by-risk).
+
 The settings are under `momentum` in [`config/india.json`](../config/india.json).
 
 ## How it did on past prices

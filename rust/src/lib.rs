@@ -20,6 +20,7 @@ mod budget;
 mod clock;
 mod crypto;
 mod execution;
+mod experiments;
 mod fleet;
 mod gate;
 mod indicators;
@@ -52,7 +53,7 @@ mod validation;
 mod wallets;
 
 /// Raised with every change to a request, a response or a rule. `rustcore.py` refuses any other version.
-const VERSION: c_int = 12;
+const VERSION: c_int = 13;
 
 #[derive(Debug)]
 pub struct Error(String);
@@ -153,6 +154,7 @@ fn answer(text: &str) -> Result<String> {
         Some("potential") => potential::rank(&request),
         Some("momentum") => momentum::rank(&request),
         Some("radar") => radar::scan(&request),
+        Some("experiment_levels") => experiments::levels(&request),
         Some("peaks") => peakwatch::cards(&request),
         Some("signals") => lab::signals(&request),
         Some("lab") => lab::run(&request),

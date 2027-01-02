@@ -89,14 +89,19 @@ function review() {
 const REFUSED = {SECTOR_CAP: 'its sector is unknown', ALREADY_LONG: 'held already', CORRELATION: 'moves too much like a share you hold',
   SESSION: 'too late in the day', MARKET_CONTROLS: 'price moved, spread too wide or not safe to trade', DEBATE: 'the AI said no', META_LABEL_SKIP: 'the second model said no',
   OPEN_CAP: 'too many positions are open', DAILY_CAP: 'too many trades that day', INACTIVE: 'fleet stopped', LOSS_COOLDOWN: 'lost on it less than an hour before',
-  REWARD_AFTER_CHARGES: 'experiment: too little gain after charges', OPEN_RISK: 'experiment: too much at risk already'};
+  REWARD_AFTER_CHARGES: 'experiment: too little gain after charges', OPEN_RISK: 'experiment: too much at risk already',
+  LATE_IN_THE_DAY: 'experiment: after 13:00', LOW_REWARD: 'experiment: too little gain for the risk'};
 async function loadRefused() {
   try {
     const {refused: f} = await api('pnl/signals'), result = g => `<td class="num">${g.signals}</td><td class="num">${g.ended}</td><td class="num">${g.ended ? Z.share(g.won / g.ended, 0) : '—'}</td>` +
       `<td class="num ${g.ended ? cls(g.average) : ''}">${pct(g.average)}</td></tr>`;
     $('w-refused').innerHTML = table(['Refused because', '#Signals', '#Ended', '#Won', '#Average after charges'], [...f.by.map(g => `<tr><td>${esc(REFUSED[g.why] || say(g.why.toLowerCase()))}</td>${result(g)}`),
       ...(f.all.signals ? [`<tr><td><b>All refused signals</b></td>${result(f.all)}`] : [])], 'No refused signal of the main account can be judged yet.') +
-      '<p class="note">Each one is followed on 15-minute prices as if it had been bought as planned, with its stop and target. A signal with two reasons counts under both. A minus sign means that the refusal saved money.</p>';
+      '<p class="note">Each one is followed on 15-minute prices as if it had been bought as planned, with its stop and target. A signal with two reasons counts under both. A minus sign means that the refusal saved money.</p>' +
+      `<h3>Is the AI worth asking?</h3>` + table(['Its answer', '#Signals', '#Ended', '#Won', '#Average after charges'], f.ai.all.signals ? [`<tr><td>Yes</td>${result(f.ai.approved)}`,
+        `<tr><td>No</td>${result(f.ai.rejected)}`, `<tr><td><b>Every signal it was asked about</b></td>${result(f.ai.all)}`] : [], 'The AI has not judged any signal of the main account yet.') +
+      `<p class="note">All of them followed in the same way, also those that a limit refused afterwards. ${f.ai.enough ? 'The AI helps if its yes did clearly better than its no.' :
+        'Too few to tell: it takes at least 20 ended signals for each answer.'}</p>`;
   } catch (e) { $('w-refused').innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
 }
 $('w-refused-box').addEventListener('toggle', e => { if (e.target.open) loadRefused(); });

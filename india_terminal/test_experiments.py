@@ -1,6 +1,7 @@
 """The switched-off experiments, and what refused signals would have made. Run: python -m unittest india_terminal.test_experiments"""
 import asyncio
 import json
+import random
 import tempfile
 import unittest
 from datetime import datetime, timedelta
@@ -59,9 +60,9 @@ class Entries(Home):
         self.assertAlmostEqual(experiments.net_reward("MIS", 100, 99, 101, 1000), expected)
         self.assertLess(expected, 1)
         plan = {"stop": 99.0, "target": 101.0}
-        self.assertEqual(experiments.refusal("MIS", plan, 100, [], 1e6, {"net_reward"}), "REWARD_AFTER_CHARGES")
-        self.assertIsNone(experiments.refusal("MIS", plan, 100, [], 1e6, {"open_risk"}))
-        self.assertIsNone(experiments.refusal("MIS", {"stop": 99.0, "target": 103.0}, 100, [], 1e6, {"net_reward"}))
+        self.assertEqual(experiments.refusal("MIS", plan, 100, [], 1e6, {"net_reward"}, NOW), "REWARD_AFTER_CHARGES")
+        self.assertIsNone(experiments.refusal("MIS", plan, 100, [], 1e6, {"open_risk"}, NOW))
+        self.assertIsNone(experiments.refusal("MIS", {"stop": 99.0, "target": 103.0}, 100, [], 1e6, {"net_reward"}, NOW))
 
     def test_the_limit_for_all_open_trades(self):
         held = lambda *risks: [{"entry": 100.0, "stop": 98.0, "qty": r/2} for r in risks]        # rupees lost at the stop
@@ -69,7 +70,17 @@ class Entries(Home):
         self.assertAlmostEqual(experiments.room(held(5000, 7500), 1e6), .5)
         self.assertEqual(experiments.room(held(5000, 9900), 1e6), 0)                             # too little left to be worth it
         self.assertEqual(experiments.room([{"entry": 100.0, "stop": 101.0, "qty": 999}], 1e6), 1)   # its stop lies above the price paid
-        self.assertEqual(experiments.refusal("CNC", {"stop": 98.0, "target": 104.0}, 100, held(15000), 1e6, {"open_risk"}), "OPEN_RISK")
+        self.assertEqual(experiments.refusal("CNC", {"stop": 98.0, "target": 104.0}, 100, held(15000), 1e6, {"open_risk"}, NOW), "OPEN_RISK")
+
+    def test_early_only(self):
+        ask = lambda product, target, now=NOW, chosen=("early_only",): experiments.refusal(product, {"stop": 99.0, "target": target}, 100, [], 1e6, set(chosen), now)
+        self.assertIsNone(ask("MIS", 101.2))
+        self.assertEqual(ask("MIS", 101.1), "LOW_REWARD")
+        self.assertIsNone(ask("CNC", 101.1))                                                     # only intraday trades need it
+        for product in ("MIS", "CNC"):
+            self.assertIsNone(ask(product, 102, NOW.replace(hour=12, minute=59)))
+            self.assertEqual(ask(product, 102, NOW.replace(hour=13, minute=0)), "LATE_IN_THE_DAY")
+            self.assertIsNone(ask(product, 102, NOW.replace(hour=14), ("trail",)))
 
     def test_levels_from_the_range(self):
         stop, target = experiments.own_levels(100.0, bars([100.0]*30), .02)
@@ -132,6 +143,48 @@ class Exits(Home):
         self.assertEqual(self.state["raised_targets.json"][f"ACME:{p['opened']}"]["stop"], 98)    # the first risk is remembered
         with self.ledger.tx() as db:
             self.assertIn("experiment: trail", db.execute("SELECT detail FROM events WHERE kind='ManualModify'").fetchone()[0])
+
+
+    def test_a_strong_riser_rides_behind_its_highest_price(self):
+        rows, first = self.riser(), {"stop": 98.0, "target": 103.1, "raised": 0}
+        p, opened = {"entry": 100.0, "stop": 98.0, "target": 103.1, "product": "CNC"}, rows[0]["t"]
+        go = lambda p, first, rows, overnight=True, chosen=("ride",): experiments.levels(p, first, rows, 130, set(chosen), opened, overnight)
+        new, spread = go(p, first, rows), experiments.indicators.atr(rows, 14, wilder=True)[-1]
+        self.assertEqual((new["who"], new["target"], new["first"]), ("ride", 107.1, {**first, "riding": rows[-1]["t"]}))      # the first target and twice the first risk
+        self.assertTrue(rows[-1]["c"]-spread-.02 < new["stop"] <= rows[-1]["c"]-spread)
+        self.assertIsNone(go(p, first, rows, overnight=False))                                    # a delivery share stays for its first day
+        self.assertEqual(go({**p, "product": "MIS"}, first, rows, overnight=False)["who"], "ride")
+        late = [{**b, "t": b["t"]+3*3600} for b in rows]
+        self.assertIsNone(go({**p, "product": "MIS"}, first, late, overnight=False))              # less than an hour until 15:00
+        on = {**p, "stop": new["stop"], "target": new["target"]}
+        more = rows+[{"t": rows[-1]["t"]+900*(k+1), "o": 103+k, "h": 104.2+k, "l": 103+k, "c": 104+k, "v": 1000} for k in range(3)]
+        followed = go(on, new["first"], more)
+        spread = experiments.indicators.atr(more, 14, wilder=True)[-1]
+        self.assertTrue(106.2-2.5*spread-.02 < followed["stop"] <= 106.2-2.5*spread and followed["target"] == 107.1)
+        self.assertIsNone(go(on, new["first"], more, chosen=("raise_target",)))                   # once it rides, nothing else moves it
+        self.assertIsNone(go({**on, "stop": followed["stop"]}, new["first"], more))
+
+    @unittest.skipUnless(experiments.rustcore.ready(), "Rust core not built")
+    def test_rust_sets_the_same_levels(self):
+        rng, moved = random.Random(7), {}
+        for k in range(600):
+            rows = self.riser()
+            for b in rows:
+                shift = rng.gauss(0, .05)
+                b.update({key: b[key]+shift for key in "ohlc"}, v=int(b["v"]*rng.uniform(.9, 1.1)))
+            for step in range(rng.choice([0, 0, 2, 6])):
+                last, c = rows[-1], rows[-1]["c"]+rng.gauss(.1, .2)
+                rows.append({"t": last["t"]+900, "o": last["c"], "h": max(c, last["c"])+.1, "l": min(c, last["c"])-.1, "c": c, "v": rng.randint(900, 5000)})
+            entry, stop = rng.uniform(99, 102), rng.uniform(97, 98.9)
+            target = rows[-1]["c"]+rng.uniform(.01, .2)
+            first = {"stop": stop, "target": rng.choice([target, target-.5]), "raised": rng.randint(0, 2), **({"riding": rng.choice(rows[-9:])["t"]} if k % 4 == 0 else {})}
+            p = {"entry": entry, "stop": stop, "target": target, "product": rng.choice(["MIS", "CNC"])}
+            args = p, first, rows, rng.choice([130, target+.3]), set(rng.sample(sorted(experiments.EXITS), rng.randint(1, 3))), float(rng.choice(rows[-12:])["t"]), rng.random() < .7
+            expected = experiments.python_levels(*args)
+            self.assertEqual(experiments.rustcore.call("experiment_levels", position=p, first=first, bars=rows, upper=args[3], chosen=sorted(args[4]), opened=args[5],
+                                                       overnight=args[6], rules=RULES), expected)
+            moved[expected and expected["who"]] = moved.get(expected and expected["who"], 0)+1
+        self.assertGreater(min(moved.get(k, 0) for k in (None, *experiments.EXITS)), 15, moved)
 
 
 class InTheFleet(Home):

@@ -104,7 +104,8 @@ def universe_job():
 
 
 def universe_scheduler(every=900):
-    """After 18:00 IST on a session day, refresh the universe once if it is older than the last close."""
+    """After 18:00 IST on a session day, refresh the universe once if it is older than the last close. Shares held overnight get NSE's
+    closing price here, so that the account is right while the bots are stopped."""
     def loop():
         checked = None
         while True:
@@ -127,6 +128,11 @@ def universe_scheduler(every=900):
                     universe_job()
             except Exception:
                 pass
+            try:
+                from . import overnight
+                overnight.step(Ledger(),datetime.now(IST))
+            except Exception:
+                pass                                       # asked again in 15 minutes
             time.sleep(every)
     threading.Thread(target=loop,name="universe-scheduler",daemon=True).start()
 
@@ -630,7 +636,8 @@ class Handler(BaseHTTPRequestHandler):
             elif path=="/api/momentum":
                 from . import momentum
                 if body.get("action")=="start":
-                    momentum.start(ledger,float(body["budget"]),now,body.get("careful") is True,body.get("book","momentum"))
+                    momentum.start(ledger,float(body["budget"]),now,body.get("careful") is True,body.get("book","momentum"),
+                                   body.get("by_risk") is True)
                 elif body.get("action")=="stop":
                     momentum.stop(ledger,now,body.get("book","momentum"))
                 else:
@@ -642,7 +649,7 @@ class Handler(BaseHTTPRequestHandler):
                     intraday.start(ledger,float(body["budget"]),body.get("shorts") is True,now)
                 elif action=="close":
                     intraday.close(ledger,str(body.get("symbol","")),now)
-                elif action in ("shorts","guard","resume","stop"):
+                elif action in ("shorts","guard","flip","resume","stop"):
                     intraday.switch(ledger,action,body.get("on") is True,now)
                 else:
                     raise ValueError("Unknown action")

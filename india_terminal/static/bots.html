@@ -31,7 +31,7 @@
         <label class="muted"><input type="checkbox" name="shorts" checked> Sell short too</label>
         <button class="btn primary">START BOOK</button>
       </form>
-      <span class="tools" id="i-switches" hidden><button class="btn" data-switch="shorts"></button><button class="btn" data-switch="guard"></button>
+      <span class="tools" id="i-switches" hidden><button class="btn" data-switch="shorts"></button><button class="btn" data-switch="guard"></button><button class="btn" data-switch="flip"></button>
         <button class="btn" id="i-mirror" aria-pressed="false">SHOW IT REVERSED</button>
         <button class="btn danger" data-switch="stop">STOP AND CLOSE</button></span></div>
     <div class="tiles" id="i-tiles"></div>
@@ -80,6 +80,7 @@
       <form id="f-momentum" class="tools" hidden>
         <label class="muted">Wallet ₹ <input type="number" name="budget" value="500000" min="100000" max="1000000" step="1" required style="width:110px"></label>
         <label class="muted"><input type="checkbox" name="careful"> Careful version</label>
+        <label class="muted"><input type="checkbox" name="by_risk"> Size by risk</label>
         <button class="btn primary">START PORTFOLIO</button>
       </form>
       <button id="p-stop" class="btn danger" hidden>STOP AND SELL</button></div>
@@ -92,12 +93,14 @@
       <p id="p-careful"></p>
       <p>Each month it ranks the 200 most traded shares by how steeply and steadily they rose over 90 sessions, and holds the best 12, three of a sector at most. A share is sold when it leaves the best 24, when a week ends below its 100-session average, or 25 % under its purchase price. It has its own paper wallet, apart from the main book and the bots above, and sees its own losses only.</p>
       <p>On NSE prices from January 2019 to April 2023, after charges, these rules made 21.6 % a year. The NIFTY 50 made 12.4 %. Those years had no part in choosing the rules. From May 2024 to December 2026 they made 10.8 % a year, against 6.4 %. The worst fall was 35 %, in the crash of 2020, and in 2025 they lost 14 % while the NIFTY 50 gained 10.5 %. A few big winners made most of the gain, so luck can't be ruled out. Past results don't tell you what comes next.</p>
+      <p><b>Size by risk</b> buys up to 1.15 times the usual amount of calm shares and down to 0.6 times of wild ones, leaves out a share that moves like one it holds, and buys less once the portfolio would swing by more than 18 % a year. In a simulation on prices from 2019 to 2026, the momentum rules made 19.5 % a year instead of 23.9 %, with a worst fall of 33 % instead of 38 %. Buying 29 % less of every share did about the same: 18.5 % and 28 %.</p>
     </details>
   </section>
   <section class="panel">
     <div class="ph"><span><b>MARKET LEADERS</b> <em>the 12 shares that rose furthest beyond the market, reviewed monthly</em></span>
       <form id="f-leader" class="tools" hidden>
         <label class="muted">Wallet ₹ <input type="number" name="budget" value="500000" min="100000" max="1000000" step="1" required style="width:110px"></label>
+        <label class="muted"><input type="checkbox" name="by_risk"> Size by risk</label>
         <button class="btn primary">START PORTFOLIO</button>
       </form>
       <button id="l-stop" class="btn danger" hidden>STOP AND SELL</button></div>
@@ -109,12 +112,14 @@
     <details class="how"><summary>The rules, and how they did on past prices</summary>
       <p>Each month it looks at the 200 most traded shares and asks how much of a share's rise over the last year, without the latest month, the NIFTY 50 does not explain. It divides that by how widely the share swings, and holds the best 12 that are above their 200-day average. A share is sold when it leaves the best 24. There is no stop, and all 12 may come from one sector.</p>
       <p>On NSE prices from January 2019 to December 2026, after charges, these rules made about 28 % a year. The NIFTY 50 made 11.7 %. The worst fall was 36 %, and 2025 lost money. Half of the trades did too: the profit came from a few large winners. It was the best of twelve strategies tried on the same prices, so expect less from now on. It may still be luck.</p>
+      <p><b>Size by risk</b> buys up to 1.15 times the usual amount of calm shares and down to 0.6 times of wild ones, leaves out a share that moves like one it holds, and buys less once the portfolio would swing by more than 18 % a year. In a simulation on prices from 2019 to 2026, these rules made 23.6 % a year instead of 29.4 %, with a worst fall of 32 % instead of 36 %. Buying 30 % less of every share did about the same: 22.1 % and 28 %.</p>
     </details>
   </section>
   <section class="panel">
     <div class="ph"><span><b>QUIET BREAKOUTS</b> <em>shares that reach a 20-day high out of a quiet spell, reviewed daily</em></span>
       <form id="f-quiet" class="tools" hidden>
         <label class="muted">Wallet ₹ <input type="number" name="budget" value="500000" min="100000" max="1000000" step="1" required style="width:110px"></label>
+        <label class="muted"><input type="checkbox" name="by_risk"> Size by risk</label>
         <button class="btn primary">START PORTFOLIO</button>
       </form>
       <button id="q-stop" class="btn danger" hidden>STOP AND SELL</button></div>
@@ -126,6 +131,7 @@
     <details class="how"><summary>The rules, and how they did on past prices</summary>
       <p>Every day it looks for shares, among the 200 most traded, that close above their highest price of 20 sessions while their daily swings were still close to the smallest of the last six months. It holds 12 at most and prefers those that rose most over the year. A share is sold when it closes below its lowest price of 10 sessions, or four usual daily swings below its best close, or after 60 sessions.</p>
       <p>On the same prices these rules made about 10 % a year, a little less than the NIFTY 50 with its 11.7 %, but their worst fall was 14 % against 39 %. They traded about 66 times a year. This is the weaker of the two: at higher trading costs it makes much less, and without its best trades it would have lost money.</p>
+      <p><b>Size by risk</b> buys up to 1.15 times the usual amount of calm shares and down to 0.6 times of wild ones, leaves out a share that moves like one it holds, and buys less once the portfolio would swing by more than 18 % a year. In a simulation on prices from 2019 to 2026, these rules made 10.1 % a year instead of 11.2 %, with the same worst fall of 13 %.</p>
     </details>
   </section>
 </main>

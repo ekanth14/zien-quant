@@ -32,6 +32,8 @@ Paper trading on live NSE prices from the broker chosen on the System page. Live
       C++ and OCaml engines, and the LLMs.
       You can also run them in the evening. NSE publishes the day's price report at about 16:30 and its surveillance list
       after 19:00; until then the check uses the list of the trading day before and names its date.
+      Two warnings don't stop a start: **Holiday list**, a month before NSE's known holidays end, and **Tradeable stocks**, when
+      fewer than five stocks pass the scanner, with the most common reasons.
    3. Press **START ALL**. The first check of the day sweeps exchange controls through the shared FYERS budget and
       takes several minutes; a check within 10 minutes of RUN CHECKS reuses that sweep and launches in about a
       minute, and the fleet's first rotation reuses it too, so picks appear right away.

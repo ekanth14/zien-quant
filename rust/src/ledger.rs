@@ -381,6 +381,29 @@ impl<'a> Book<'a> {
         Ok(p)
     }
 
+    /// Values the delivery positions at the closing prices of the session that ends now, all in one step. Nothing is sold.
+    /// The answer names the positions that had no newer price.
+    fn revalue(&self, closes: &Row) -> Result<Vec<String>> {
+        let (at, mut done) = (self.now.unix(), Vec::new());
+        for mut p in positions(self.db)? {
+            let symbol = text(&p, "symbol")?.to_owned();
+            let Some(price) = closes.get(&symbol).filter(|v| truthy(Some(v))) else { continue };
+            let fits = momentum::usual(Num::of(price)?.f() / num(&p, "mark")?.f());
+            if text(&p, "product")? != "CNC" || num(&p, "last_bar")?.f() >= at || !fits {
+                continue;
+            }
+            self.event("Revalued", &symbol, &json!({"from": get(&p, "mark")?, "to": price}))?;
+            p.insert("mark".into(), price.clone());
+            p.insert("last_bar".into(), at.into());
+            self.update(&symbol, &p)?;
+            done.push(symbol);
+        }
+        if !done.is_empty() {
+            self.breakers()?;
+        }
+        Ok(done)
+    }
+
     fn control(&self, action: &str, mode: &Value, generation: Option<i64>) -> Step<()> {
         let current = controls(self.db)?;
         let set = |sql: &str| self.db.execute(sql, []);
@@ -605,11 +628,13 @@ fn run(book: &Book, body: &Row) -> Step<(Value, bool)> {
             book.close(symbol()?, price, text(body, "reason")?, get(body, "actor")?, bids.as_ref())?.json()
         }
         "modify" => book.modify(symbol()?, num(body, "stop")?, num(body, "target")?, get(body, "actor")?)?.into(),
+        "revalue" => book.revalue(object(get(body, "closes")?)?)?.into(),
         "control" => book.control(text(body, "action")?, get(body, "mode")?, get(body, "generation")?.as_i64())?.into(),
         "create_bot" => wallets::create(book, body)?.into(),
         "advance_bot" => wallets::advance(book, get(body, "id")?, num(body, "price")?, num(body, "stamp")?)?.into(),
         "momentum_start" => {
-            momentum::start(book, momentum::named(body)?, num(body, "budget")?.f(), truthy(body.get("careful")))?.into()
+            let (careful, by_risk) = (truthy(body.get("careful")), truthy(body.get("by_risk")));
+            momentum::start(book, momentum::named(body)?, num(body, "budget")?.f(), careful, by_risk)?.into()
         }
         "momentum_stop" => momentum::stop(book, momentum::named(body)?)?.into(),
         "momentum_plan" => momentum::plan(book, body)?.into(),

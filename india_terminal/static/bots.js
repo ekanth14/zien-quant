@@ -34,6 +34,7 @@
     if (w) {
       document.querySelector('[data-switch=shorts]').textContent = w.shorts ? 'STOP SHORT SALES' : 'ALLOW SHORT SALES';
       document.querySelector('[data-switch=guard]').textContent = w.guard ? 'STOP GUARD: ON' : 'STOP GUARD: OFF';
+      document.querySelector('[data-switch=flip]').textContent = w.flip ? 'TRADE THE RULES AGAIN' : 'TRADE THE OPPOSITE';
     }
     const tile = (k, v, c = '') => `<div><span>${k}</span><b class="${c}">${v}</b></div>`, today = w ? w.worth - w.opening : 0;
     $('i-tiles').innerHTML = !w ? '' : tile('WORTH', money(w.worth)) + tile('NET', `${money(w.net)} · ${Z.pct(w.net / w.budget)}`, cls(w.net)) +
@@ -47,7 +48,7 @@
       : w.stopped ? 'Stopping: its positions are closed at the next prices.'
       : w.paused === 'day' ? `Paused until tomorrow: it lost ${pct(r.loss_limit)} today. Open positions keep their stops.`
       : w.paused === 'drawdown' ? `Paused: it is ${pct(r.drawdown_limit)} below its best. <button class="btn sm" data-switch="resume">TRADE AGAIN FROM HERE</button>`
-      : `${w.entries} of ${r.daily_cap} new trades used on its last trading day. ${w.shorts ? (p.margins ? `${Z.num(p.margins)} shares may be sold short, by Zerodha's list.` : "Zerodha's margin list is not loaded, so it cannot sell short or use margin yet.") : 'Short sales are off.'}`;
+      : `${w.flip ? '<b>It does the opposite of its rules.</b> On past prices that lost more than the rules themselves. ' : ''}${w.entries} of ${r.daily_cap} new trades used on its last trading day. ${w.shorts ? (p.margins ? `${Z.num(p.margins)} shares may be sold short, by Zerodha's list.` : "Zerodha's margin list is not loaded, so it cannot sell short or use margin yet.") : 'Short sales are off.'}`;
     $('i-held').innerHTML = idle ? '' : table(['Stock', 'Side', 'Rule', '#Shares', '#Price paid', '#Price now', '#Stop', '#Target', '#Margin', mirror ? '#Before charges' : '#Net', ''], w.held.map(l =>
       `<tr><td>${stockLink(l.symbol)}</td><td>${side(l.side)}</td><td>${esc(l.strategy)}</td><td class="num">${Z.num(l.qty)}</td><td class="num">${Z.num(l.entry, 2)}</td><td class="num">${Z.num(l.mark, 2)}</td>` +
       `<td class="num">${Z.num(l.stop, 2)}</td><td class="num">${Z.num(l.target, 2)}</td><td class="num">${money(l.margin)}</td><td class="num ${cls(result(l))}">${money(result(l))}</td>` +
@@ -94,6 +95,7 @@
     const name = s.dataset.switch;
     if (name === 'stop' && !confirm('Stop the intraday book and close all its positions at the next prices?')) return;
     if (name === 'guard' && book.wallet.guard && !confirm('Let the book go on after three stops within four hours?')) return;
+    if (name === 'flip' && !book.wallet.flip && !confirm('Do the opposite of every rule from the next trade on? On the past year of prices that lost 0.10 to 0.14 % a trade after charges; the rules themselves lost 0.06 to 0.10 %. Open positions stay as they are.')) return;
     if (name === 'resume' && !confirm('Allow new trades again? The fall is then counted from today\'s worth.')) return;
     change({action: name, on: name in book.wallet ? !book.wallet[name] : true}, 'Saved');
   });
@@ -210,13 +212,14 @@
       form.hidden = !idle; stop.hidden = !w || w.stopped;
       const tile = (k, v, c = '') => `<div><span>${k}</span><b class="${c}">${v}</b></div>`;
       el('tiles').innerHTML = !w ? '' : tile('WORTH', money(w.equity)) + tile('NET', `${money(w.net)} · ${Z.pct(w.net / w.budget)}`, cls(w.net)) +
-        tile('NIFTY 50 SINCE THEN', Z.pct(w.nifty), w.nifty == null ? '' : cls(w.nifty)) + tile('CASH', money(w.cash)) + tile('CHARGES PAID', money(w.charges)) + (w.careful ? tile('VERSION', 'careful') : '');
+        tile('NIFTY 50 SINCE THEN', Z.pct(w.nifty), w.nifty == null ? '' : cls(w.nifty)) + tile('CASH', money(w.cash)) + tile('CHARGES PAID', money(w.charges)) + (w.careful ? tile('VERSION', 'careful') : '') + (w.by_risk ? tile('PURCHASES', 'sized by risk') : '');
       const sells = w ? Object.entries(w.sells) : [], buys = w ? w.buys : [];
       el('note').textContent = !w ? 'Not started. It plans its first purchases on the next trading day, from the evening\'s closing prices, while the paper fleet runs.'
         : idle ? 'Stopped, and everything is sold. You can start it again.'
         : (w.days.length > 1 ? 'Green: the portfolio. Grey, dashed: the NIFTY 50. Both start at 100. ' : '') +
           (sells.length ? `To sell: ${sells.map(([s, why]) => `${s} (${WHY[why] || why})`).join(', ')}. ` : '') +
-          (buys.length ? `To buy: ${buys.map(b => b.symbol).join(', ')}. ` : '') +
+          (buys.length ? `To buy: ${buys.map(b => b.symbol + (b.size ? ` ×${Z.num(b.size, 2)}` : '')).join(', ')}. ` : '') +
+          (buys.some(b => b.size) ? 'The number is how many times the usual amount it buys. ' : '') +
           (w.paused ? 'It buys nothing for now, because of its loss limits. ' : '') +
           (!sells.length && !buys.length ? (w.as_of ? `No orders waiting. Last looked at the closing prices of ${day(w.as_of)}.`
             : 'Started. The first purchases are planned while the paper fleet runs in market hours.') : '');
@@ -253,7 +256,7 @@
     form.addEventListener('submit', e => {
       e.preventDefault();
       const d = new FormData(form);
-      change({action: 'start', budget: Number(d.get('budget')), careful: d.has('careful')}, `Started: ${name}`);
+      change({action: 'start', budget: Number(d.get('budget')), careful: d.has('careful'), by_risk: d.has('by_risk')}, `Started: ${name}`);
     });
     stop.addEventListener('click', () => {
       if (confirm(`Stop ${name} and sell all its paper shares at the next chance?`)) change({action: 'stop'}, 'Portfolio stopped. Its shares are sold while the market is open.');

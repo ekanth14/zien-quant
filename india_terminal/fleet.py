@@ -212,7 +212,7 @@ class Fleet:
 
     async def move_levels(self,quotes):
         """Lets the switched-on experiments move stops and targets, once for every closed quarter hour."""
-        chosen = experiments.on()&{"trail","raise_target"}
+        chosen = experiments.on()&experiments.EXITS
         for p in self.ledger.positions() if chosen else ():
             symbol,ticker = p["symbol"],"NSE:"+p["symbol"]+"-EQ"
             bars = self.current(quotes.get(ticker)) and await self.closed_bars(symbol,self.moved.get(symbol))
@@ -448,7 +448,7 @@ class Fleet:
             levels = "own_levels" in chosen and experiments.own_levels(price,v.get("bracket_bars") or bars,price*v["depth"]["spread"])
             if levels:
                 plan.update(stop=levels[0],target=levels[1])
-            why = experiments.refusal(product,plan,price,self.ledger.positions(),self.ledger.report()["nav"],chosen)
+            why = experiments.refusal(product,plan,price,self.ledger.positions(),self.ledger.report()["nav"],chosen,self.clock())
         order = dict(symbol=symbol,entry=price,stop=plan["stop"],target=plan["target"],
                      product=product,expires=plan["expires"],tier=row["tier"],strategy=v["strategy"],
                      confidence=v["confidence"],features=plan["features"],bar_time=bars[-1]["t"])

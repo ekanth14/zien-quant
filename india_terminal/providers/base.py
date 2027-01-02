@@ -20,7 +20,7 @@ import threading
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Optional
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -251,16 +251,23 @@ class FullQuotes:
 
     def ohlc_rows(self, tickers: List[str]) -> Dict[str, list]:
         """{ticker: [price, open, high, low, prev_close, avg price, cumulative volume]}."""
+        return {t: self._ohlc(r) for t, r in self._full_rows(tickers)}
+
+    def rows_and_books(self, tickers: List[str]) -> Tuple[Dict[str, list], Dict[str, Dict[str, Any]]]:
+        """ohlc_rows, and the order books that came in the same answers. Most providers would need more calls for those: none."""
+        return self.ohlc_rows(tickers), {}
+
+    def _full_rows(self, tickers: List[str]):
         tickers = list(dict.fromkeys(tickers))
-        out: Dict[str, list] = {}
         for i in range(0, len(tickers), self.quote_batch):
             chunk = tickers[i:i + self.quote_batch]
             got = self._full([split(t) for t in chunk])
             for t in chunk:
                 r = got.get(split(t))
-                if not r or not isinstance(r.get("last_price"), (int, float)) or r["last_price"] <= 0:
-                    continue
-                o = r.get("ohlc") or {}
-                out[t] = [float(r["last_price"]), o.get("open") or None, o.get("high") or None, o.get("low") or None,
-                          self._prev_close(r), r.get("average_price") or None, r.get("volume")]
-        return out
+                if r and isinstance(r.get("last_price"), (int, float)) and r["last_price"] > 0:
+                    yield t, r
+
+    def _ohlc(self, r: Dict[str, Any]) -> list:
+        o = r.get("ohlc") or {}
+        return [float(r["last_price"]), o.get("open") or None, o.get("high") or None, o.get("low") or None,
+                self._prev_close(r), r.get("average_price") or None, r.get("volume")]

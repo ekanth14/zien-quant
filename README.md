@@ -171,20 +171,22 @@ Each has its own paper money and its own limits, and stays off until you start i
 - **Fast desk:** eleven intraday rules on Kite's live prices, checked every second. On past prices none of the five that could be tested
   reliably paid for its charges, and the six that read the order book are untested. [The rules and the test](docs/FAST_DESK.md).
 
-The main account also has [five switches](docs/EXPERIMENTS.md) for different stops, targets and limits. All are off, and none of the
-four that could be tested made its rules profitable.
+The main account also has [seven switches](docs/EXPERIMENTS.md) for different stops, targets and limits. All are off, and none of the
+six that could be tested made its rules profitable.
 
 ### Tools that never trade
 
 - **Unusual buying and selling** (Flow page): 15-minute bars in which a share moved far more than the market, on far more volume than
-  usual. It also shows what followed earlier alerts. So far that is close to a coin toss.
+  usual. It also shows what followed earlier alerts, whether the move turned, and whether the order books backed it. So far that is close
+  to a coin toss.
 - **Peak watch** and **large deals** (Flow page): sharp rises that may have reached their top, and the bulk and block deals NSE publishes.
 - **Index board** (Markets page): 25 NIFTY indices with their moves, P/E, P/B and dividend yield, plus India VIX, from
   [NSE's own MCP servers](https://www.nseindia.com/nse-mcp). NSE offers this data for information, not for trading, so no bot uses it.
 - **What worked** (P&L page): which rules, sides and holding times made or lost money, and what the refused signals would have made.
 - **Practice** (Practice page): replay a past day with pretend money, without seeing what comes next. [How it works](docs/PRACTICE.md).
 
-These come from ideas by [chethanchintu](https://github.com/chethanchintu).
+These come from ideas by [chethanchintu](https://github.com/chethanchintu), whose terminal Avyakta is
+[compared with ZILLERS here](docs/AVYAKTA.md), feature by feature.
 
 ## The risk limits
 
@@ -196,8 +198,7 @@ The paper account starts with ₹10 lakh. These are the defaults in [`config/ind
 | Size of one position | 15% of the account |
 | Share of a stock's average daily turnover | 1% |
 | Distance to the stop | at least 0.6% of the price |
-| Open positions | 4, and 2 in one sector |
-| New positions a day | 8 |
+| Open positions, positions in one sector, new positions a day | no limit |
 | The fleet halts itself | after losing 2% in a day, or 10% from its peak |
 
 [Rattle](https://github.com/anthropics/rattle), a programming language from Anthropic, has proved that an order which passes

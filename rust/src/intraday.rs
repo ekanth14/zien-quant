@@ -18,7 +18,7 @@ use crate::{Error, Request, Result};
 const TICKS: [(f64, f64); 6] =
     [(250.0, 0.01), (1000.0, 0.05), (5000.0, 0.1), (10000.0, 0.5), (20000.0, 1.0), (f64::INFINITY, 5.0)];
 
-fn step(price: f64) -> f64 {
+pub fn step(price: f64) -> f64 {
     TICKS.iter().find(|(below, _)| price < *below).map_or(5.0, |(_, step)| *step)
 }
 
@@ -193,6 +193,17 @@ pub fn orders(request: &Request) -> Result<Value> {
             }
         }
     }
+    if truthy(body.get("flip")) {
+        for order in &mut found {
+            let buys = order["side"] == "LONG";
+            let name = format!("{}, reversed", order["strategy"].as_str().unwrap_or_default());
+            let (stop, target) = (order["target"].take(), order["stop"].take());
+            order["strategy"] = name.into();
+            order["side"] = if buys { "SHORT" } else { "LONG" }.into();
+            order["entry"] = if buys { bid } else { ask }.into();
+            (order["stop"], order["target"], order["flipped"]) = (stop, target, true.into());
+        }
+    }
     Ok(found.into())
 }
 
@@ -291,7 +302,7 @@ pub fn start(book: &Book, budget: f64, shorts: bool) -> Step<()> {
 pub fn switch(book: &Book, name: &str, on: bool) -> Step<()> {
     let mut w = needed(book)?;
     match name {
-        "shorts" | "guard" => w.insert(name.into(), on.into()),
+        "shorts" | "guard" | "flip" => w.insert(name.into(), on.into()),
         "resume" => {
             let value = worth(&w)?;
             w.insert("peak".into(), value.into())
@@ -371,7 +382,11 @@ pub fn enter(book: &Book, body: &Row) -> Step<Value> {
     let entries = f(&w, "entries")? as i64;
     let paper = active(&controls(book.db)?) && !truthy(w.get("stopped"));
     let intraday = session.open && minute < book.calendar.mis_cutoff;
-    let reward = target - price >= limit("long_reward_risk")? * (price - stop);
+    // The rules for purchases judge what the signal asked for, also when the book does the opposite.
+    let flipped = truthy(order.get("flipped"));
+    let buys = (sign > 0.0) != flipped;
+    let (hoped, feared) = if flipped { (stop - price, price - target) } else { (target - price, price - stop) };
+    let reward = hoped >= limit("long_reward_risk")? * feared;
     let mut rulings = vec![
         (paper, "INACTIVE"),
         (intraday, "SESSION"),
@@ -385,8 +400,8 @@ pub fn enter(book: &Book, body: &Row) -> Step<Value> {
         (entries < limits.daily_cap, "DAILY_CAP"),
         (last.is_none_or(|t| t.net >= 0.0 || t.age > 3600.0), "LOSS_COOLDOWN"),
         (!truthy(w.get("guard")) || past.iter().filter(|t| t.stopped && t.age < 4.0 * 3600.0).count() < 3, "STOP_GUARD"),
-        (sign < 0.0 || manual.is_some() || minute < minutes(text(rules, "last_long")?)?, "LATE_LONG"),
-        (sign < 0.0 || manual.is_some() || reward, "REWARD_RISK"),
+        (!buys || manual.is_some() || minute < minutes(text(rules, "last_long")?)?, "LATE_LONG"),
+        (!buys || manual.is_some() || reward, "REWARD_RISK"),
     ];
     let broken = |rulings: &[(bool, &'static str)]| rulings.iter().filter(|(ok, _)| !ok).map(|(_, why)| *why).collect::<Vec<_>>();
     let Some(decision) = decision else {

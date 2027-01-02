@@ -18,7 +18,7 @@ const LOAD: i64 = 420;
 const YEAR: f64 = 250.0;
 
 /// False when a price change is a split or bonus and not a move.
-fn usual(change: f64) -> bool {
+pub fn usual(change: f64) -> bool {
     (0.70..=1.45).contains(&change)
 }
 
@@ -195,6 +195,55 @@ impl Stock {
     }
 }
 
+/// How much of a usual purchase to buy of each wanted stock, 0 for none (`sizes` in `momentum.py`). `holdings`: each stock's part of
+/// the portfolio. What was sized counts as held for the next one.
+fn sizes<'a>(moves: &Row, mut held: Vec<(&'a str, f64)>, wanted: &[&'a str], rules: &Rules) -> Result<Vec<f64>> {
+    let risk = Rules(object(get(rules.0, "risk")?)?);
+    let base = rules.f("invest")? / rules.f("holdings")? * rules.f("size")?;
+    let (least, calm, limit, shrink) = (risk.n("least")?, risk.f("calm")?, risk.f("correlation")?, risk.f("shrink")?);
+    let (smallest, swings, range) = (risk.f("smallest")?, risk.f("swings")?, get(risk.0, "size")?);
+    let (low, high) = (range[0].as_f64().unwrap_or(1.0), range[1].as_f64().unwrap_or(1.0));
+    let (keep, most) = (1.0 - shrink, swings * swings);
+    let mut out = Vec::with_capacity(wanted.len());
+    for symbol in wanted {
+        let known = held.iter().map(|(s, _)| *s).chain([*symbol]).map(|s| moves.get(s).and_then(Value::as_array));
+        let rows: Vec<&Vec<Value>> = known.flatten().collect();
+        let length = rows.last().map_or(0, |row| row.len());
+        let days: Vec<usize> = (0..length).filter(|i| rows.iter().all(|row| row[*i].is_number())).collect();
+        if rows.len() <= held.len() || days.len() < least {
+            out.push(0.0); // not known, so not bought
+            continue;
+        }
+        let n = days.len() as f64;
+        let level = |row: &&Vec<Value>| {
+            let row: Vec<f64> = days.iter().filter_map(|i| row[*i].as_f64()).collect();
+            let mean = py_sum(row.iter().copied()) / n;
+            row.iter().map(|x| x - mean).collect::<Vec<f64>>()
+        };
+        let rows: Vec<Vec<f64>> = rows.iter().map(level).collect();
+        let link = |a: &[f64], b: &[f64]| py_sum(a.iter().zip(b).map(|(x, y)| x * y)) / (n - 1.0) * 252.0;
+        let own: Vec<f64> = rows.iter().map(|row| link(row, row)).collect();
+        let (new, var, before) = (&rows[held.len()], own[held.len()], &rows[..held.len()]);
+        let alike = || before.iter().zip(&own).any(|(row, v)| link(row, new) / (v * var).sqrt() >= limit);
+        if own.iter().any(|v| *v <= 1e-4) || alike() {
+            out.push(0.0);
+            continue;
+        }
+        let mut part = (calm / var.sqrt()).sqrt().max(low).min(high) * base;
+        let whole: Vec<f64> = (0..days.len()).map(|i| py_sum(held.iter().zip(before).map(|((_, p), row)| p * row[i]))).collect();
+        let now = keep * link(&whole, &whole) + shrink * py_sum(held.iter().zip(&own).map(|((_, p), v)| p * p * v));
+        let both = keep * link(&whole, new);
+        if now + 2.0 * both * part + var * part * part > most {
+            let inside = both * both - var * (now - most);
+            part = if inside > 0.0 { part.min((inside.sqrt() - both) / var) } else { 0.0 };
+        }
+        let fits = part >= smallest;
+        out.push(if fits { part / base } else { 0.0 });
+        held.extend(fits.then_some((*symbol, part)));
+    }
+    Ok(out)
+}
+
 pub fn rank(request: &Request) -> Result<Value> {
     let rules = Rules(object(&request.body["rules"])?);
     let asked = object(&request.body["held"])?;
@@ -321,6 +370,13 @@ pub fn rank(request: &Request) -> Result<Value> {
         ("held", held.into()),
     ];
     found.into_iter().for_each(|(key, value)| out[key] = value);
+    if truthy(request.body.get("by_risk")) {
+        let from = days.len().saturating_sub(1 + Rules(object(get(rules.0, "risk")?)?).n("sessions")?);
+        let chosen = ranked.iter().take(rules.n("keep")?).map(|(_, s)| *s).chain(asked.keys().map(String::as_str));
+        let change = |w: &[f64]| (!w[0].is_nan() && !w[1].is_nan()).then(|| (w[1] / w[0]).ln());
+        let moves = chosen.map(|s| (s.to_owned(), json!(stocks[s].closes[from..].windows(2).map(change).collect::<Vec<_>>())));
+        out["moves"] = moves.collect::<Row>().into();
+    }
     Ok(out)
 }
 
@@ -349,7 +405,7 @@ pub fn wallet(db: &Connection, name: &str) -> Result<Option<Row>> {
     }
     let found: Option<String> = db.query_row(query, [name], |r| r.get(0)).optional()?;
     let Some(data) = found else { return Ok(None) };
-    let mut wallet: Row = object(&json!({"careful": false}))?.clone(); // older wallets do not say
+    let mut wallet: Row = object(&json!({"careful": false, "by_risk": false}))?.clone(); // older wallets do not say
     wallet.extend(parse(&data)?);
     Ok(Some(wallet))
 }
@@ -418,7 +474,7 @@ fn paused(w: &Row, rules: &Rules) -> Result<bool> {
     Ok(now < last * (1.0 - rules.f("day_loss")?) || now < best * (1.0 - rules.f("drawdown")?))
 }
 
-pub fn start(book: &Book, name: &str, budget: f64, careful: bool) -> Step<()> {
+pub fn start(book: &Book, name: &str, budget: f64, careful: bool, by_risk: bool) -> Step<()> {
     let most = book.start()?.f();
     if !(100_000.0..=most).contains(&budget) {
         return refuse(format!("The wallet needs between Rs 1,00,000 and Rs {most:.0}"));
@@ -427,10 +483,10 @@ pub fn start(book: &Book, name: &str, budget: f64, careful: bool) -> Step<()> {
         return refuse(format!("The {name} portfolio is already running"));
     }
     book.db.execute_batch(TABLES)?;
-    let fresh = json!({"careful": careful, "budget": budget, "cash": budget, "started": book.now.iso(), "stopped": false, "planned": "", "month": "",
-                       "week": "", "as_of": null, "lots": {}, "sells": {}, "buys": [], "fills": [], "closed": [], "days": []});
+    let fresh = json!({"careful": careful, "by_risk": by_risk, "budget": budget, "cash": budget, "started": book.now.iso(),
+                       "stopped": false, "planned": "", "month": "", "week": "", "as_of": null, "lots": {}, "sells": {}, "buys": [], "fills": [], "closed": [], "days": []});
     write(book, name, object(&fresh)?.clone())?;
-    Ok(note(book, name, "Start", "", &json!({"budget": budget, "careful": careful}))?)
+    Ok(note(book, name, "Start", "", &json!({"budget": budget, "careful": careful, "by_risk": by_risk}))?)
 }
 
 pub fn stop(book: &Book, name: &str) -> Step<()> {
@@ -543,10 +599,31 @@ pub fn plan(book: &Book, body: &Row) -> Step<bool> {
             wanted.extend(rows.iter().find(|r| r.get("symbol") == order.get("symbol")).copied());
         }
     }
-    let names: Vec<Value> = wanted.iter().map(|r| get(r, "symbol").cloned()).collect::<Result<_>>()?;
-    let order =
-        |r: &&Row| Ok(json!({"symbol": get(r, "symbol")?, "sector": get(r, "sector")?, "close": get(r, "close")?, "day": as_of}));
-    let buys = wanted.iter().map(order).collect::<Result<Vec<Value>>>()?;
+    let mut size: Vec<Option<f64>> = vec![None; wanted.len()];
+    if truthy(w.get("by_risk")) {
+        let (value, nothing) = (worth(&w, "mark")?, Row::new());
+        let staying = lots.iter().filter(|(s, _)| !sells.contains_key(*s));
+        let part = |(s, lot): (&'_ String, &Value)| {
+            let lot = object(lot)?;
+            Ok((s.clone(), shares(lot)? as f64 * f(lot, "mark")? / value))
+        };
+        let staying = staying.map(part).collect::<Result<Vec<(String, f64)>>>()?;
+        let moves = ranking.get("moves").and_then(Value::as_object).unwrap_or(&nothing);
+        let names = wanted.iter().map(|r| text(r, "symbol")).collect::<Result<Vec<_>>>()?;
+        let staying = staying.iter().map(|(s, part)| (s.as_str(), *part)).collect();
+        size = sizes(moves, staying, &names, &Rules(&rules_of(&w, body)?))?.into_iter().map(Some).collect();
+    }
+    let bought = || wanted.iter().zip(&size).filter(|(_, size)| **size != Some(0.0));
+    let names: Vec<Value> = bought().map(|(r, _)| get(r, "symbol").cloned()).collect::<Result<_>>()?;
+    let order = |(r, size): (&&Row, &Option<f64>)| {
+        let mut order =
+            json!({"symbol": get(r, "symbol")?, "sector": get(r, "sector")?, "close": get(r, "close")?, "day": as_of});
+        if let Some(size) = size {
+            order["size"] = json!(size);
+        }
+        Ok(order)
+    };
+    let buys = bought().map(order).collect::<Result<Vec<Value>>>()?;
     let detail = json!({"as_of": as_of, "review": review, "sells": sells, "buys": names});
     let planned = [
         ("buys", buys.into()),
@@ -623,7 +700,8 @@ pub fn trade(book: &Book, body: &Row) -> Step<i64> {
         if paused(&w, &rules)? || bought_today(&w)? >= rules.n("buys_a_day")? {
             break;
         }
-        let place = worth(&w, "mark")? * rules.f("invest")? / rules.f("holdings")? * rules.f("size")?;
+        let size = order["size"].as_f64().unwrap_or(1.0);
+        let place = worth(&w, "mark")? * rules.f("invest")? / rules.f("holdings")? * rules.f("size")? * size;
         let cash = f(&w, "cash")?;
         if truthy(w.get("sells")) && cash < place {
             break; // the sales pay for the purchases

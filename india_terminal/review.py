@@ -119,6 +119,7 @@ def signals(ledger, limit=5000):
             out.append(row)
         if kind in ("DebateResult","IntradayDebate"):
             row["ai"] = d.get("conviction")
+            row["approved"] = d.get("verdict")=="APPROVE" and (row["ai"] or 0)>=6 and not d.get("meta_veto") if "verdict" in d else None
         plan = d if kind=="TradeIntent" else d.get("plan")      # an experiment refuses before there is an intent
         if plan:
             row["plan"] = {k:plan.get(k) for k in ("entry","stop","target","product","expires")}
@@ -162,15 +163,23 @@ def outcome(plan, bars, start, now):
 
 def refused(ledger, now):
     """What the main account's refused signals would have made: a summary for each reason, and in all. A signal with two reasons counts
-    for both. Only signals that got as far as a planned stop and target can be judged."""
+    for both. Only signals that got as far as a planned stop and target can be judged.
+
+    "ai" puts the AI to the test: the signals it was asked about, bought as planned, apart by its answer. Without a clear difference
+    between the two, its debates only cost time."""
     from . import service
-    groups,every = defaultdict(list),[]
+    groups,every,asked = defaultdict(list),[],{True:[],False:[]}
     for s in signals(ledger):
-        if s["outcome"]!="refused" or not s.get("plan"):
+        answer = s.get("approved")
+        if not s.get("plan") or s["outcome"]!="refused" and answer is None:
             continue
         start = datetime.fromisoformat(s["time"]).timestamp()
         found = outcome(s["plan"],service.records(s["symbol"],"15m",limit=400),start,now.timestamp())
-        if found:
+        if not found:
+            continue
+        if answer is not None:
+            asked[answer].append(found)
+        if s["outcome"]=="refused":
             every.append(found)
             for why in s["why"].split(", "):
                 groups[why].append(found)
@@ -178,4 +187,6 @@ def refused(ledger, now):
     def sum_up(rows):
         ended = [r for how,r in rows if how!="open"]
         return {"signals":len(rows),"ended":len(ended),"won":sum(r>0 for r in ended),"average":sum(ended)/len(ended) if ended else None}
-    return {"all":sum_up(every),"by":[{"why":k,**sum_up(v)} for k,v in sorted(groups.items(),key=lambda kv:-len(kv[1]))]}
+    ai = {"approved":sum_up(asked[True]),"rejected":sum_up(asked[False]),"all":sum_up(asked[True]+asked[False])}
+    ai["enough"] = min(ai["approved"]["ended"],ai["rejected"]["ended"])>=ENOUGH[0]
+    return {"ai":ai,"all":sum_up(every),"by":[{"why":k,**sum_up(v)} for k,v in sorted(groups.items(),key=lambda kv:-len(kv[1]))]}

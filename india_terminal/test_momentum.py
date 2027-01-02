@@ -71,8 +71,11 @@ class Ranking(unittest.TestCase):
         home, rules = home or self.home, {**RULES, **rules}
         with patch.object(data, "RUNTIME", home), patch.object(service, "STATE", home / "india"), patch.dict(CONFIG, momentum=rules):
             python = momentum.python_rank(held or {}, now)
-        rust = rustcore.call("momentum", now.timestamp(), runtime=str(home), held=held or {}, rules=rules)
-        self.assertEqual(json.dumps(python), json.dumps(rust))
+            full = momentum.python_rank(held or {}, now, by_risk=True)
+        rust, measured = (rustcore.call("momentum", now.timestamp(), runtime=str(home), held=held or {}, rules=rules, by_risk=x) for x in (False, True))
+        self.assertEqual(json.dumps([python, full]), json.dumps([rust, measured]))
+        self.assertEqual({k: v for k, v in full.items() if k != "moves"}, python)
+        self.moves = full.get("moves", {})
         return rust
 
     def test_the_steadiest_risers_come_first(self):
@@ -97,6 +100,8 @@ class Ranking(unittest.TestCase):
         self.assertIsNone(held["S00"]["rank"])
         self.assertEqual((held["GONE"]["close"], held["GONE"]["below"], held["GONE"]["gap"]), (None, None, True))
         self.assertTrue(held["HOLE"]["gap"])
+        self.assertTrue(all(len(run) == 63 for run in self.moves.values()))
+        self.assertEqual([sum(x is None for x in self.moves[s]) for s in ("S00", "GONE", "HOLE", "UNKNOWN")], [0, 4, 2, 63])
         self.assertEqual(held["UNKNOWN"], {"was": None, "close": None, "rank": None, "below": None, "gap": True})
         self.assertIsNone(held["S39"]["was"])
         self.assertGreater(held["SPLIT"]["was"], 0)
@@ -413,6 +418,62 @@ class Wallet(unittest.TestCase):
             self.assertGreaterEqual(self.wallet["cash"], 0)
 
 
+    # ------------------------------------------------------------------------------------------------- sizes by risk
+    @staticmethod
+    def changes(rng, yearly, market=(), beta=0.0):
+        """63 daily changes of a share that swings by `yearly`, partly with the market."""
+        return [rng.gauss(0, yearly / 252 ** .5) + beta * m for m in market or [0.0] * 63]
+
+    def test_sizes_by_risk(self):
+        rng, rules = random.Random(3), {**RULES, "invest": .96}
+        def scaled(yearly):                                                            # exactly this volatility
+            x = self.changes(rng, yearly)
+            mean = sum(x) / 63
+            factor = yearly / (sum((v - mean) ** 2 for v in x) / 62 * 252) ** .5
+            return [(v - mean) * factor for v in x]
+        moves = {"CALM": scaled(.15), "USUAL": scaled(.28), "WILD": scaled(.5), "MAD": scaled(1.2), "STILL": [0.0] * 63, "YOUNG": [None] * 30 + scaled(.3)[30:]}
+        moves["TWIN"] = [x + y / 20 for x, y in zip(moves["USUAL"], scaled(.28))]
+        size = lambda holdings, *wanted: momentum.sizes(moves, holdings, wanted, rules)
+        for name, expected in (("CALM", 1.15), ("USUAL", 1.0), ("WILD", (.28 / .5) ** .5), ("MAD", .6), ("STILL", 0), ("YOUNG", 0), ("NOBODY", 0)):
+            self.assertAlmostEqual(size({}, name)[name], expected, msg=name)
+        self.assertEqual(size({"USUAL": .08}, "TWIN"), {"TWIN": 0.0})                  # it moves like one it holds
+        self.assertEqual(size({}, "USUAL", "TWIN", "CALM")["TWIN"], 0.0)               # or like one it is about to buy
+        self.assertEqual(size({"YOUNG": .08}, "CALM"), {"CALM": 0.0})                  # a holding whose risk nobody knows
+        self.assertEqual(size({"MAD": .5}, "CALM"), {"CALM": 0.0})                     # it swings too much already
+        moves["ODD"], moves["EVEN"] = ([v if i % 2 == k and i < 62 else 0.0 for i, v in enumerate([.05, .05, -.05, -.05] * 16)][:63] for k in (0, 1))
+        part = size({"ODD": .318}, "EVEN")["EVEN"] * .08                                # only a part of it still fits under 18 %
+        self.assertTrue(0 < part < .6 * .08)
+        variance = lambda s: sum(x * x for x in moves[s]) / 62 * 252                   # both are about 0 on average
+        self.assertAlmostEqual((.318 ** 2 * variance("ODD") + part ** 2 * variance("EVEN")) ** .5, .18, places=3)
+
+    def test_random_months_by_risk(self):
+        rng, names, fills, sized = random.Random(8), [f"R{k}" for k in range(30)], 0, []
+        price = {s: rng.uniform(40, 3000) for s in names}
+        with patch.dict(CONFIG["calendar"], years=[2026, 2027]):
+            for book in self.books:
+                with patch.dict(os.environ, {"INDIA_RUST": "0"} if book is self.books[0] else {}):
+                    momentum.start(book, 1_000_000.0, self.now, False, "quiet", True)
+            self.assertTrue(momentum.wallet(self.books[1], "quiet")["by_risk"])
+            for _ in range(60):
+                as_of, closes = self.now.date().isoformat(), dict(price)
+                self.next()
+                price = {s: p * (1 + rng.uniform(-.04, .042)) for s, p in price.items()}
+                held = {s: {**state(closes[s]), "out": rng.choice([None] * 9 + ["low"])} for s in momentum.wallet(self.books[1], "quiet")["lots"]}
+                market, best = self.changes(rng, .15), rng.sample(names, 12)
+                moves = {s: self.changes(rng, rng.choice([.15, .3, .6]), market, rng.choice([.5, 1, 2])) for s in {*best, *held} if rng.random() < .97}
+                for run in moves.values():
+                    if rng.random() < .1:
+                        run[rng.randrange(63)] = None
+                found = {**ranking(as_of, [(s, f"sector {names.index(s) % 7}", closes[s]) for s in best], held), "moves": moves}
+                self.do("plan", found, book="quiet")
+                sized += [b["size"] for b in momentum.wallet(self.books[1], "quiet")["buys"]]
+                quotes = {s: {"price": price[s], "stamp": self.now.timestamp()} for s in names}
+                fills += self.do("trade", quotes, {s: {"bids": [[price[s] * .9996, 9000]], "asks": [[price[s], 9000]]} for s in names if rng.random() < .8}, book="quiet")
+        self.assertGreater(fills, 30)
+        self.assertTrue(all(0 < x <= 1.15 for x in sized) and min(sized) < .6 and max(sized) > 1, (min(sized), max(sized)))
+        lots = momentum.wallet(self.books[1], "quiet")
+        self.assertGreaterEqual(lots["cash"], 0)
+
     # ------------------------------------------------------------------------------------------------- the careful version
     def test_the_careful_version_buys_less_and_slower(self):
         for book in self.books:
@@ -527,7 +588,7 @@ class InTheFleet(unittest.TestCase):
         for name in momentum.BOOKS:
             momentum.start(book, 100_000.0, NOW, book=name)
         fleet = Fleet(book, Broker(), clock=lambda: moment[0])
-        def rank(held=None, now=None, careful=False, book="momentum", opened=None):
+        def rank(held=None, now=None, careful=False, book="momentum", opened=None, by_risk=False):
             if book == "leader":
                 raise ValueError("no prices")                                          # its trouble is its own
             return ranking("2026-12-01", [("SAME", "X", 100.0), (book.upper(), "Y", 100.0)])
@@ -556,7 +617,7 @@ class InTheFleet(unittest.TestCase):
         async def seen_exits(*a): order.append("main"); return await exits(*a)
         async def seen_trades(*a): order.append("portfolios"); return await trades(*a)
         fleet.exits, fleet.portfolio_trades = seen_exits, seen_trades
-        rank = lambda held=None, now=None, careful=False, book="momentum", opened=None: ranking("2026-12-01", [(f"{book[0].upper()}{k}", f"{k}", 100.0) for k in range(6)])
+        rank = lambda held=None, now=None, careful=False, book="momentum", opened=None, by_risk=False: ranking("2026-12-01", [(f"{book[0].upper()}{k}", f"{k}", 100.0) for k in range(6)])
         with patch.object(momentum, "rank", rank):
             for _ in range(5):
                 before = len(read)

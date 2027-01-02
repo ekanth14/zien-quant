@@ -123,6 +123,10 @@ class WithBackup(Provider):
         from ..moneyflow import quote_rows
         return self._ask(lambda p: quote_rows(p, tickers))
 
+    def rows_and_books(self, tickers):
+        from ..moneyflow import rows_and_books
+        return self._ask(lambda p: rows_and_books(p, tickers))
+
     def status(self):
         return self._ask(lambda p: p.status())
 

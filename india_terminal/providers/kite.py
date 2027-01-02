@@ -270,6 +270,16 @@ class Kite(FullQuotes, Provider):
                     continue
         return out
 
+    def rows_and_books(self, tickers: List[str]) -> Tuple[Dict[str, list], Dict[str, Dict[str, Any]]]:
+        rows, books = {}, {}
+        for t, r in self._full_rows(tickers):
+            rows[t] = self._ohlc(r)
+            try:
+                books[t] = self._book(r)
+            except ProviderError:                            # nobody is buying or nobody is selling
+                continue
+        return rows, books
+
     @staticmethod
     def _book(r: Dict[str, Any]) -> Dict[str, Any]:
         bids, asks = ([(float(x["price"]), int(x["quantity"])) for x in (r.get("depth") or {}).get(side) or []

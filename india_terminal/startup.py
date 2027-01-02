@@ -3,7 +3,8 @@ import asyncio
 import os
 import sys
 import time
-from datetime import datetime
+from collections import Counter
+from datetime import date, datetime
 from . import models, service, sidecar
 from .fleet import run
 from .ledger import Ledger
@@ -56,6 +57,32 @@ def daily_evidence(state,now):
     raise ValueError(f"{missing} of {of} stocks lack the prices of {day.day} {day:%b}, so the bots can't choose them. Run the checks again.")
 
 
+def calendar_horizon(now):
+    """A warning a month before NSE's holiday list ends: without the next year's list every day counts as closed."""
+    end = date(max(CONFIG["calendar"]["years"]),12,31)
+    left = (end-now.date()).days
+    if left<31:
+        raise ValueError(f"NSE's holidays are known until {end.day} {end:%b %Y}, {left} days from now. ZILLERS asks NSE for the next year "
+                         "every day; without it nothing trades after that day.")
+    return f"NSE's holidays are known until {end.day} {end:%b %Y}"
+
+
+ORDER_BOOK = {"spread_unknown","depth_unknown"}              # nobody can know these while the market is closed
+
+
+def tradeable_stocks(rows, is_open):
+    """How many stocks the scanner lets through, and what holds most of the others back. ValueError when almost none is left."""
+    later = {"risk_off"} if is_open else ORDER_BOOK|{"risk_off"}
+    ready = sum(not set(r["reasons"])-later for r in rows)
+    if ready<5:
+        why = Counter(x for r in rows for x in r["reasons"] if x not in later).most_common(2)
+        raise ValueError(f"Only {ready} of {len(rows)} stocks can be traded. Most often: "
+                         +", ".join(f"{name.replace('_',' ')} ({n})" for name,n in why))
+    weak = any("risk_off" in r["reasons"] for r in rows)
+    return (f"{ready} of {len(rows)} stocks pass every check"+("" if is_open else " that can be made before the open")
+            +(". The market is weak now, so the bots buy none of them until it recovers" if weak else ""))
+
+
 def check_all(mode="PAPER",launch=False,broker=None,ledger=None,defer_broker=False):
     fallback = None
     if not defer_broker and broker is None:
@@ -96,6 +123,7 @@ def check_all(mode="PAPER",launch=False,broker=None,ledger=None,defer_broker=Fal
     check("Broker","Real-time data",realtime)
     check("Broker","Instruments",lambda:len(service.markets()) or None)
     check("Broker","Exchange calendar",lambda:session(now)["status"] if session(now)["status"]!="Calendar unavailable" else None)
+    check("Broker","Holiday list",lambda:calendar_horizon(now),False)
     ticker = "NSE:RELIANCE-EQ"
     def quote():
         q = broker.quotes([ticker])[ticker]
@@ -146,6 +174,7 @@ def check_all(mode="PAPER",launch=False,broker=None,ledger=None,defer_broker=Fal
         return daily_evidence(bhav_history.catch_up(moneyflow.top_symbols(2000),now),now)
     check("Data","Daily prices",daily,False)
     check("Data","Scanner",lambda:len(service.scan()["rows"]) or None)
+    check("Data","Tradeable stocks",lambda:tradeable_stocks(service.scan()["rows"],session(now)["status"]=="Open"),False)
     check("Models","Rule desk",lambda:service.desk("BPCL","1d")["score"] is not None,False)
     check("Models","Promoted strategies",lambda:str(sum(len(v["strategies"]) for v in service.read("promoted_strategies.json",{}).values()))+" promoted",False)
     # Native engines (warnings only: the fleet never depends on them).

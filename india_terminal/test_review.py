@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
+from unittest.mock import patch
 
 from . import intraday, review
 from .ledger import Ledger
@@ -91,6 +92,26 @@ class Review(unittest.TestCase):
         got = [(r["symbol"], r["strategy"], r["side"], r["outcome"], r["why"], r["ai"]) for r in review.signals(self.ledger)]
         self.assertEqual(got, [("A", "EMA 9/21", "LONG", "traded", "", 8), ("B", "x", "LONG", "paused", "", None), ("A", "y", "LONG", "not finished", "", None),
                                ("C", "EMA 9/21", "SHORT", "refused", "SECTOR_CAP, DAILY_CAP", None), ("C", "Short failed rally", "SHORT", "refused", "AI", 3)])
+
+    def test_the_ai_against_the_rules(self):
+        """Both its yes and its no are followed as planned, whatever a limit said afterwards."""
+        plan = {"entry": 100.0, "stop": 98.0, "target": 104.0, "product": "MIS", "expires": (T0 + timedelta(hours=3)).isoformat()}
+        said = {"UP": ("APPROVE", 8, []), "DOWN": ("APPROVE", 7, ["SESSION"]), "NO": ("REJECT", 3, ["DEBATE"]), "UNSURE": ("APPROVE", 5, ["DEBATE"]), "EARLY": (None, 0, ["SECTOR_CAP"])}
+        with self.ledger.tx() as db:
+            for symbol, (verdict, conviction, vetoes) in said.items():
+                self.ledger.event(db, T0, "Signal", symbol, {"strategy": "EMA 9/21"})
+                self.ledger.event(db, T0, "TradeIntent", symbol, plan)
+                if verdict:
+                    self.ledger.event(db, T0, "DebateResult", symbol, {"verdict": verdict, "conviction": conviction})
+                self.ledger.event(db, T0, "RiskDecision", symbol, {"vetoes": vetoes})
+        ends = {"UP": 104.5, "DOWN": 97.0, "NO": 97.0, "UNSURE": 104.5, "EARLY": 97.0}
+        t = T0.timestamp() + 60
+        bars = lambda symbol, interval, limit: [{"t": t, "o": 100.0, "h": max(100.5, ends[symbol]), "l": min(99.5, ends[symbol]), "c": ends[symbol], "v": 1.0}]
+        with patch("india_terminal.service.records", bars):
+            found = review.refused(self.ledger, T0 + timedelta(days=1))
+        self.assertEqual([(found["ai"][k]["ended"], found["ai"][k]["won"]) for k in ("approved", "rejected", "all")], [(2, 1), (2, 1), (4, 2)])
+        self.assertFalse(found["ai"]["enough"])
+        self.assertEqual(found["all"]["signals"], 4)         # everything refused, also what the AI never saw
 
 
 if __name__ == "__main__":

@@ -13,6 +13,8 @@ import sqlite3
 from . import orderbook, risk_gate, rustcore
 from .market import CONFIG, IST, RUNTIME, annual_tax, charges_inr, session
 
+USUAL = (.70,1.45)                                           # a price change outside these is a split or bonus, not a move
+
 
 class Ledger:
     def __init__(self, path=None):
@@ -93,6 +95,11 @@ class Ledger:
         """Move an open paper position's stop / target: requires stop < last mark < target."""
         python = lambda: self.python_modify(symbol,stop,target,now,actor)
         return self._core("modify",python,now,symbol=symbol,stop=stop,target=target,actor=actor)
+
+    def revalue(self, closes, at):
+        """Values the delivery positions at NSE's closes of the session that ended at `at` ({stock: price}), all in one step. Nothing is
+        sold. The answer names the positions that had no newer price."""
+        return self._core("revalue",lambda: self.python_revalue(closes,at),at,closes=closes)
 
     def entry(self, proposal, decision, market, now):
         """APPROVED, DUPLICATE or the vetoes. When Rust approves an order, the OCaml gate tests its size against the limits
@@ -244,6 +251,21 @@ class Ledger:
             db.execute("UPDATE positions SET data=? WHERE symbol=?",(json.dumps(p),symbol))
             self.event(db,now,"ManualModify",symbol,{"actor":actor,"stop":stop,"target":target})
             return p
+
+    def python_revalue(self, closes, at):
+        done = []
+        with self.tx() as db:
+            for p in self.rows(db,"positions"):
+                price = closes.get(p["symbol"])
+                if not price or p["product"]!="CNC" or p["last_bar"]>=at.timestamp() or not USUAL[0]<=price/p["mark"]<=USUAL[1]:
+                    continue
+                self.event(db,at,"Revalued",p["symbol"],{"from":p["mark"],"to":price})
+                p.update(mark=price,last_bar=at.timestamp())
+                db.execute("UPDATE positions SET data=? WHERE symbol=?",(json.dumps(p),p["symbol"]))
+                done.append(p["symbol"])
+            if done:
+                self.breakers(db,at)
+        return done
 
     def breakers(self,db,now):
         positions,closed,cash,nav = self.account(db)

@@ -146,7 +146,10 @@
     "trail": 2.5,
     "trail_after": 1.0,
     "near": 0.35,
-    "raise": 0.75
+    "raise": 0.75,
+    "bars_left": 4,
+    "last_entry": "13:00",
+    "reward_risk": 1.15
   },
   "keep_awake": true,
   "backup": {
@@ -204,6 +207,7 @@
     "day_loss": 1.0,
     "drawdown": 1.0,
     "min_coverage": 0.0,
+    "risk": {"sessions": 63, "least": 40, "calm": 0.28, "size": [0.6, 1.15], "correlation": 0.85, "swings": 0.18, "shrink": 0.25, "smallest": 0.005},
     "careful": {
       "ranking": "blend",
       "size": 0.5,
@@ -277,6 +281,8 @@
     }
   },
   "radar": {
+    "turn": {"bars": 4, "back": 0.35},
+    "book": {"samples": 10, "spread": 0.0018, "depth": 40000, "lean": 0.25, "with": 0.65, "against": 0.4},
     "live": true,
     "stocks": 150,
     "least_sessions": 15,

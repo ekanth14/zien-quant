@@ -79,6 +79,27 @@ It ranks trading by the median of 126 sessions and the simulation above by 60, w
 - The figures leave out dividends and short-term capital gains tax.
 - They have not traded forward yet. That is what the paper wallets are for.
 
+## Size by risk
+
+Each portfolio, the momentum one included, can size its purchases by risk. Tick **Size by risk** when you start it. It is off otherwise.
+
+1. **Calm or wild:** up to 1.15 times the usual amount of a calm share, down to 0.6 times of a wild one, from its swings over 63 sessions.
+2. **Alike:** nothing that moves like a share it holds already (a correlation of 0.85 or more).
+3. **The whole portfolio:** a purchase shrinks, or is left out, once the portfolio would swing by more than 18% a year.
+
+In the simulation above, from 2019 to 2026:
+
+| | As it is | Sized by risk | Simply buying less |
+| --- | --- | --- | --- |
+| Momentum | +23.9% a year, worst fall 38% | +19.5%, 33% | +18.5%, 28% |
+| Momentum, careful ranking | +24.4%, 29% | +18.6%, 25% | +19.8%, 23% |
+| Market leaders | +29.4%, 36% | +23.6%, 32% | +22.1%, 28% |
+| Quiet breakouts | +11.2%, 13% | +10.1%, 13% | +10.0%, 12% |
+
+The last column buys less of every share, as much less as the sizing did on average. **It fell less hard and earned about the same**, so the
+sizing adds caution, not skill. The formulas come from a research note in chethanchintu's Avyakta, the settings are under
+`momentum.risk` in [`config/india.json`](../config/india.json).
+
 ## Where the ideas come from
 
 - **Market leaders:** residual momentum, after David Blitz, Joop Huij and Martin Martens, *Residual Momentum* (2011). Theirs uses three factors

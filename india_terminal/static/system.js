@@ -108,6 +108,8 @@ const TRY = {
   open_risk: ['One limit for all open trades', r => `Refuses or shrinks a trade when all open positions together could lose more than ${share(r.open_risk)} of the account at their stops.`],
   own_levels: ["Levels from the stock's own range", r => `Puts the stop ${r.range} times the average range away, or under the last low if that is further, and the target twice as far.`],
   trail: ['Stop that follows the price', r => `Once a trade is up by its first risk, the stop stays ${r.trail} average ranges below the latest high. It never moves down.`],
+  early_only: ['Buy only early in the day', r => `Buys nothing from ${r.last_entry} on, and no intraday trade whose gain at the target is less than ${r.reward_risk} times its loss at the stop.`],
+  ride: ['Let strong risers ride', r => `Once, when a share nears its target on a strong rise, the target moves up by twice the first risk, and the stop stays ${r.trail} average ranges below the highest price since. Delivery shares not on their first day.`],
   raise_target: ['Let strong risers run on', r => 'Moves target and stop up when a delivery share nears its target on a strong rise. Twice at most, and never on the first day.']};
 async function loadExperiments() {
   try {
