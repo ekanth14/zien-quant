@@ -460,7 +460,7 @@ class Wallet(unittest.TestCase):
                 price = {s: p * (1 + rng.uniform(-.04, .042)) for s, p in price.items()}
                 held = {s: {**state(closes[s]), "out": rng.choice([None] * 9 + ["low"])} for s in momentum.wallet(self.books[1], "quiet")["lots"]}
                 market, best = self.changes(rng, .15), rng.sample(names, 12)
-                moves = {s: self.changes(rng, rng.choice([.15, .3, .6]), market, rng.choice([.5, 1, 2])) for s in {*best, *held} if rng.random() < .97}
+                moves = {s: self.changes(rng, rng.choice([.15, .3, .6]), market, rng.choice([.5, 1, 2])) for s in sorted({*best, *held}) if rng.random() < .97}      # a set's order differs from run to run
                 for run in moves.values():
                     if rng.random() < .1:
                         run[rng.randrange(63)] = None
