@@ -238,6 +238,7 @@ class Replay(unittest.TestCase):
             self.assertEqual(buy(symbol, at(day, f"10:{i}0")), "APPROVED")
             quote(symbol, 97.9, at(day, f"10:{i}5"))
         self.assertEqual(buy("R", at(day, "10:30")), "LOSS_COOLDOWN,STOP_GUARD")
+        self.assertEqual(buy("OLD", at("2026-04-07", "10:40"), sector="Paper"), "STOP_GUARD")
         for i, symbol in enumerate("STUVW"):
             self.assertEqual(buy(symbol, at(day, f"14:{i}5"), sector=symbol, expires=at(day, "14:00").isoformat()), "APPROVED")
             quote(symbol, 100.4, at(day, f"14:{i}8"))
@@ -250,6 +251,26 @@ class Replay(unittest.TestCase):
         self.assertEqual(reasons(), ["manual_close"] * 4 + ["square_off"] + ["gap_stop"] * 3 + ["time"] * 5 + ["gap_stop"])
         for name in ("report", "controls", "positions"):
             check(name)
+
+    def test_stops_of_older_positions_do_not_pause_purchases(self):
+        pair, at = Pair(self.dir), lambda day, hm: datetime.fromisoformat(f"{day}T{hm}:00+05:30")
+        bar_time = iter(range(1000))
+        def buy(symbol, now):
+            proposal = dict(symbol=symbol, entry=100, stop=98, target=106, product="CNC", tier="TREND", bar_time=next(bar_time), expires=(now + timedelta(days=9)).isoformat())
+            market = dict(fresh=True, exclusions=[], halted=False, lower=1, upper=1000, sector=symbol, adv=1e9, multiplier=1, max_correlation=.1)
+            return json.loads(pair.check(self, "entry", proposal, {"verdict": "APPROVE", "conviction": 9}, market, now)[1])
+        def quote(symbol, price, now):
+            pair.check(self, "quote", symbol, dict(t=now.timestamp(), **dict.fromkeys("ohlc", price)), now, lower=1, upper=1000)
+        pair.check(self, "control", "start", at("2026-04-06", "10:00"))
+        self.assertEqual([buy(s, at("2026-04-06", "10:00")) for s in "ABC"], ["APPROVED"] * 3)
+        for symbol in "ABC":
+            quote(symbol, 97.9, at("2026-04-07", "09:16"))                                  # all three fell overnight
+        self.assertEqual([t["reason"] for t in pair.rust.report()["trades"]], ["gap_stop"] * 3)
+        self.assertEqual(buy("NEW", at("2026-04-07", "10:00")), "APPROVED")
+        for symbol in "DEF":                                                                # today's own stops still do
+            self.assertEqual(buy(symbol, at("2026-04-08", "10:00")), "APPROVED")
+            quote(symbol, 97.9, at("2026-04-08", "10:05"))
+        self.assertEqual(buy("LATE", at("2026-04-08", "10:10")), "STOP_GUARD")
 
     def test_a_copy_of_the_real_ledger(self):
         source = RUNTIME / "india_terminal.db"

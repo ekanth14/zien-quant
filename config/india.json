@@ -214,6 +214,39 @@
       "min_coverage": 0.9
     }
   },
+  "portfolios": {
+    "leader": {
+      "ranking": "beyond",
+      "lookback": 253,
+      "skip": 21,
+      "trend": 200,
+      "max_move": 1000,
+      "sector_cap": 12,
+      "stop": 1.0,
+      "trend_exit": false,
+      "invest": 0.97
+    },
+    "quiet": {
+      "ranking": "quiet",
+      "lookback": 253,
+      "skip": 21,
+      "trend": 200,
+      "max_move": 1000,
+      "sector_cap": 12,
+      "stop": 1.0,
+      "trend_exit": false,
+      "invest": 0.97,
+      "daily": true,
+      "breakout": 20,
+      "range": 10,
+      "calm_for": 126,
+      "calm_within": 1.1,
+      "exit_low": 10,
+      "trail": 4.0,
+      "trail_range": 14,
+      "hold": 60
+    }
+  },
   "intraday": {
     "note": "The intraday paper book (india_terminal/intraday.py). Rules and limits are those of pull request 6 by chethanchintu.",
     "risk_fraction": 0.005,

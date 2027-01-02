@@ -50,8 +50,8 @@ class Fleet:
         self.bars = {}                                  # symbol -> its 15-minute history up to the last closed bar
         self.depths = {}                                # ticker -> (read at, order book)
         self.unsold = set()                             # positions that are due to be sold but have no buyers
-        self.ranked_at = 0.                             # the momentum portfolio's last ranking
-        self.offered = {}                               # momentum order -> when its order book was last read
+        self.ranked_at = {}                             # portfolio -> when it was last ranked
+        self.offered = {}                               # (portfolio, stock) of an order -> when its order book was last read
         self.noted = set()                              # what went wrong with the other books today
         self.desk = intraday_desk.Desk(self)            # the intraday book
         self.follower = bigplayer_desk.Desk(self)       # the Big Player Bot
@@ -130,22 +130,21 @@ class Fleet:
         symbols = {r["symbol"]:r for r in self.selected}
         for p in open_positions:
             symbols.setdefault(p["symbol"],p)
-        portfolio = await asyncio.to_thread(self.momentum_plan,now)
+        portfolios = await asyncio.to_thread(self.portfolio_plans,now)
         listed = [b["symbol"] for b in bots]+list(symbols)
         await self.aside("intraday watch",self.desk.begin(now))
         listed += self.desk.symbols()
         await self.aside("Big Player Bot",self.follower.begin())
         listed += self.follower.symbols()+self.fast.symbols()
-        if portfolio:
-            listed += [*portfolio["lots"],*(b["symbol"] for b in portfolio["buys"])]
+        for wallet in portfolios.values():
+            listed += [*wallet["lots"],*(b["symbol"] for b in wallet["buys"])]
         quotes = await self.quotes(listed)
         for bot in bots:
             quote = quotes.get("NSE:"+bot["symbol"]+"-EQ")
             if quote:
                 paperbots.advance(self.ledger,bot["id"],quote["price"],quote["stamp"],self.clock())
-        if portfolio and (portfolio["lots"] or portfolio["buys"]):
-            await self.momentum_trade(portfolio,quotes)
         await self.exits(open_positions,quotes)
+        await self.portfolio_trades(portfolios,quotes)
         await self.aside("intraday exits",self.desk.trade(quotes))
         await self.aside("Big Player Bot exits",self.follower.trade(quotes))
         await self.aside("fast desk exits",self.fast.trade(quotes))
@@ -168,8 +167,7 @@ class Fleet:
             depth = await self.book(ticker,self.BOOK_AGE)
             await self.bus.send(Event("MarketUpdate",symbol,{"row":row,"bars":bars,"quote":quote,"depth":depth}))
         await self.aside("asking the AI ahead",self.think_ahead())
-        if portfolio and (portfolio["lots"] or portfolio["buys"]):          # after the main book, which must not wait for it
-            await self.momentum_trade(portfolio,quotes)
+        await self.portfolio_trades(portfolios,quotes)
         await self.aside("intraday signals",self.desk.look())
         await self.aside("intraday order",self.desk.decide())
         if self.radar and self.radar.due(self.clock()):
@@ -309,7 +307,7 @@ class Fleet:
                           bids=e.values.get("bids"))
 
     RANK_AGAIN = 1800        # seconds until a ranking is tried again when the daily prices were too old
-    BOOKS_A_POLL = 3         # momentum orders whose book is read in one poll; each at most every DEPTH_EVERY
+    BOOKS_A_POLL = 3         # portfolio orders whose book is read in one go; each at most every DEPTH_EVERY
 
     def failed(self,step,exc):
         """Whatever goes wrong with another book, the main one goes on. Each problem is written down once a day."""
@@ -326,39 +324,46 @@ class Fleet:
         except Exception as exc:
             self.failed(step,exc)
 
-    def momentum_plan(self,now):
-        """The momentum wallet, with today's orders planned. None without a portfolio."""
-        try:
-            wallet = momentum.wallet(self.ledger)
-            if not wallet or wallet["stopped"] and not wallet["lots"]:
-                return None
-            if wallet["planned"]!=now.date().isoformat() and now.timestamp()-self.ranked_at>=self.RANK_AGAIN:
-                self.ranked_at = now.timestamp()
-                try:
-                    momentum.plan(self.ledger,momentum.rank({s:lot["day"] for s,lot in wallet["lots"].items()},careful=wallet["careful"]),now)
-                except Exception as exc:
-                    self.failed("momentum plan",exc)
-                wallet = momentum.wallet(self.ledger)
-            return wallet
-        except Exception as exc:
-            self.failed("momentum wallet",exc)
-            return None
+    def portfolio_plans(self,now):
+        """The wallets of the running portfolios, with today's orders planned."""
+        found = {}
+        for name in momentum.BOOKS:
+            try:
+                wallet = momentum.wallet(self.ledger,name)
+                if not wallet or wallet["stopped"] and not wallet["lots"]:
+                    continue
+                if wallet["planned"]!=now.date().isoformat() and now.timestamp()-self.ranked_at.get(name,0)>=self.RANK_AGAIN:
+                    self.ranked_at[name] = now.timestamp()
+                    try:
+                        momentum.plan(self.ledger,momentum.rank_for(wallet,name),now,name)
+                    except Exception as exc:
+                        self.failed(f"{name} portfolio's plan",exc)
+                    wallet = momentum.wallet(self.ledger,name)
+                found[name] = wallet
+            except Exception as exc:
+                self.failed("portfolio wallet",exc)
+        return found
 
-    async def momentum_trade(self,wallet,quotes):
-        await self.aside("momentum orders",self.momentum_orders(wallet,quotes))
+    async def portfolio_trades(self,portfolios,quotes):
+        """All portfolios share one limit, so that more of them don't slow the rounds down."""
+        now,left = self.clock().timestamp(),self.BOOKS_A_POLL
+        for name,wallet in portfolios.items():
+            if wallet["lots"] or wallet["buys"]:
+                due = [s for s in momentum.waiting(wallet,name) if now-self.offered.get((name,s),0)>=self.DEPTH_EVERY][:left]
+                left -= len(due)
+                self.offered.update({(name,s):now for s in due})
+                await self.aside(f"{name} portfolio's orders",self.portfolio_orders(name,wallet,quotes,due))
 
-    async def momentum_orders(self,wallet,quotes):
-        now = self.clock().timestamp()
+    async def portfolio_orders(self,name,wallet,quotes,due):
         books = {}
-        for symbol in [s for s in momentum.waiting(wallet) if now-self.offered.get(s,0)>=self.DEPTH_EVERY][:self.BOOKS_A_POLL]:
-            self.offered[symbol] = now
+        for symbol in due:
             try:
                 books[symbol] = await self.book("NSE:"+symbol+"-EQ",0)
             except ValueError:                             # one-sided at a circuit limit: try again later
                 continue
         prices = {s:quotes["NSE:"+s+"-EQ"] for s in wallet["lots"] if "NSE:"+s+"-EQ" in quotes}
         books = {s:{"bids":b.get("bids"),"asks":b.get("asks")} for s,b in books.items()}
-        await asyncio.to_thread(momentum.trade,self.ledger,prices,books,self.clock())
+        await asyncio.to_thread(momentum.trade,self.ledger,prices,books,self.clock(),name)
 
     async def signal(self,e,strategy,confidence):
         await self.bus.send(Event("Signal",e.symbol,{**e.values,"strategy":strategy,"confidence":confidence}))

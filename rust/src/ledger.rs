@@ -135,6 +135,7 @@ pub struct Trade {
     pub net: Num,
     symbol: String,
     reason: String,
+    opened: String,
     closed: String,
 }
 
@@ -143,7 +144,7 @@ impl Trade {
         let fields = Fields::of(&entry)?;
         let (net, symbol) = (fields.num("net")?, fields.text("symbol")?);
         let (reason, closed) = (fields.text("reason")?, fields.text("closed")?);
-        Ok(Self { entry, net, symbol, reason, closed })
+        Ok(Self { net, symbol, reason, opened: fields.text("opened")?, closed, entry })
     }
 }
 
@@ -462,7 +463,9 @@ impl<'a> Book<'a> {
         let trades: Vec<&Trade> = closed.iter().filter(|t| t.symbol == symbol).collect();
         let last_five = Num::sum(trades.iter().rev().take(5).rev().map(|t| t.net));
         let mut recent_stops = 0;
-        for t in &closed {
+        // Only what was bought today: the stop of an older position says nothing about today's market.
+        let today = self.today();
+        for t in closed.iter().filter(|t| t.opened.starts_with(&today)) {
             recent_stops += usize::from(age(t)? < 4.0 * 3600.0 && ["stop", "gap_stop"].contains(&t.reason.as_str()));
         }
         let cooling = match trades.last() {
@@ -605,8 +608,10 @@ fn run(book: &Book, body: &Row) -> Step<(Value, bool)> {
         "control" => book.control(text(body, "action")?, get(body, "mode")?, get(body, "generation")?.as_i64())?.into(),
         "create_bot" => wallets::create(book, body)?.into(),
         "advance_bot" => wallets::advance(book, get(body, "id")?, num(body, "price")?, num(body, "stamp")?)?.into(),
-        "momentum_start" => momentum::start(book, num(body, "budget")?.f(), truthy(body.get("careful")))?.into(),
-        "momentum_stop" => momentum::stop(book)?.into(),
+        "momentum_start" => {
+            momentum::start(book, momentum::named(body)?, num(body, "budget")?.f(), truthy(body.get("careful")))?.into()
+        }
+        "momentum_stop" => momentum::stop(book, momentum::named(body)?)?.into(),
         "momentum_plan" => momentum::plan(book, body)?.into(),
         "momentum_trade" => momentum::trade(book, body)?.into(),
         "intraday_start" => intraday::start(book, num(body, "budget")?.f(), truthy(body.get("shorts")))?.into(),
@@ -644,7 +649,7 @@ pub fn call(request: &Request) -> Result<String> {
             "controls" => json!(controls(&tx)?).to_string(),
             "positions" => json!(positions(&tx)?).to_string(),
             "bots" => json!(wallets::snapshot(&tx)?).to_string(),
-            "momentum" => json!(momentum::wallet(&tx)?).to_string(),
+            "momentum" => json!(momentum::wallet(&tx, momentum::named(body)?)?).to_string(),
             "intraday" => json!(intraday::wallet(&tx)?).to_string(),
             "bigplayer" => json!(bigplayer::wallet(&tx, bigplayer::bot(body)?)?).to_string(),
             _ => report::report(&tx, num(object(get(body, "risk")?)?, "initial_nav")?, get(body, "tax")?)?,

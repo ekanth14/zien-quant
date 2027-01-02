@@ -2,7 +2,8 @@
 
 A paper portfolio that holds up to 12 shares which have been rising steadily. You start and stop it yourself on the
 [Bots page](http://127.0.0.1:8900/bots). It has its own paper wallet of ₹1 lakh to ₹10 lakh, so it can't touch the main paper
-account, and the main account's risk limits don't apply to it. Like everything in ZILLERS, it never sends a real order.
+account, and the main account's risk limits don't apply to it. Like everything in ZILLERS, it never sends a real order. Two
+[more portfolios](PORTFOLIOS.md) work the same way with other rules.
 
 ## The rules
 

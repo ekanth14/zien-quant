@@ -81,6 +81,9 @@ def check(moment, candles):
     bad += compare("momentum", lambda: rustcore.call("momentum", stamp, held=held, rules=CONFIG["momentum"]), lambda: momentum.python_rank(held, now))
     bad += compare("careful", lambda: rustcore.call("momentum", stamp, held=held, rules=momentum.rules_for(True)),
                    lambda: momentum.python_rank(held, now, True))
+    for book in ("leader", "quiet"):
+        bad += compare(book, lambda: rustcore.call("momentum", stamp, held=held, opened=held, rules=momentum.rules_for(False, book)),
+                       lambda: momentum.python_rank(held, now, book=book, opened=held))
     alerts = lambda found: {"rows": found["alerts"], **found}
     bad += compare("radar", lambda: alerts(rustcore.call("radar", stamp, live={}, rules=CONFIG["radar"])), lambda: alerts(radar.python_scan({}, now)))
     names, day = universe.members(), now.date().isoformat()

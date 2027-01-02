@@ -1,4 +1,4 @@
-/* ZILLERS India Bots: SIP and grid paper wallets, the intraday book, the Big Player Bot, the fast desk and the momentum portfolio. */
+/* ZILLERS India Bots: SIP and grid paper wallets, the intraday book, the Big Player Bot, the fast desk and the paper portfolios. */
 (() => {
   const {$, money, esc, cls, stockLink, kv, table, api, toast} = Z;
   Z.header('BOTS');
@@ -187,73 +187,90 @@
         : f.problem ? `Live prices broke off: ${f.problem}` : FEED[f.state] || `Live: ${Z.num(f.rate, 1)} price updates a second, ${f.ready} of ${f.stocks} stocks ready.`;
     },
   });
-  // ---------------------------------------------------------------- momentum portfolio
-  const WHY = {stop: '25 % under its price', trend: 'below its average', rank: 'left the best 24', stopped: 'portfolio stopped'};
+  // ---------------------------------------------------------------- the paper portfolios: 12 shares each, every one with its own money
+  const WHY = {stop: '25 % under its price', trend: 'below its average', rank: 'left the best 24', stopped: 'portfolio stopped',
+    low: 'closed below its 10-day low', trail: 'fell far below its best close', time: 'held for 60 sessions'};
   const day = d => d ? new Date(d.slice(0, 10) + 'T00:00:00').toLocaleDateString('en-IN', {day: 'numeric', month: 'short', year: 'numeric'}) : '—';
-  let portfolio = null;
-  function drawPortfolio() {
-    const w = portfolio && portfolio.wallet, enough = !!w && w.days.length > 1;
-    $('p-chart-box').hidden = !enough;
-    if (!enough) return;
-    const index = i => w.days.map(d => d[i] / w.days[0][i] * 100);
-    ZP.lines($('p-chart'), [{values: index(2), color: '#8b919e', dash: '4 3'}, {values: index(1), color: '#2ee6a6', width: 2}],
-      {h: 180, base: 100, labels: w.days.map(d => day(d[0]))});
-  }
-  function paintPortfolio(p) {
-    portfolio = p;
-    const w = p.wallet, r = p.ranking, idle = !w || (w.stopped && !w.lots.length), c = p.careful;
-    $('p-careful').innerHTML = `<b>The careful version</b> ranks by a blend: half the score below, a quarter each the rise over 6 and 12 months. It buys ${Z.num(c.size * 100)} % of the usual amount of each share, ${c.buys_a_day} a day at most, ` +
-      `and only while buyers and sellers are within ${Z.num(c.max_spread * 100, 1)} % of each other. After a loss of ${Z.num(c.day_loss * 100)} % in a day or ${Z.num(c.drawdown * 100)} % from its best it stops buying. ` +
-      `In its author's test it made about as much as the usual version at the same size (10.9 % against 10.5 % a year), so what it adds is caution, not profit.`;
-    $('f-momentum').hidden = !idle; $('p-stop').hidden = !w || w.stopped;
-    const tile = (k, v, c = '') => `<div><span>${k}</span><b class="${c}">${v}</b></div>`;
-    $('p-tiles').innerHTML = !w ? '' : tile('WORTH', money(w.equity)) + tile('NET', `${money(w.net)} · ${Z.pct(w.net / w.budget)}`, cls(w.net)) +
-      tile('NIFTY 50 SINCE THEN', Z.pct(w.nifty), w.nifty == null ? '' : cls(w.nifty)) + tile('CASH', money(w.cash)) + tile('CHARGES PAID', money(w.charges)) + (w.careful ? tile('VERSION', 'careful') : '');
-    const sells = w ? Object.entries(w.sells) : [], buys = w ? w.buys : [];
-    $('p-note').textContent = !w ? 'Not started. It plans its first purchases on the next trading day, from the evening\'s closing prices, while the paper fleet runs.'
-      : idle ? 'Stopped, and everything is sold. You can start it again.'
-      : (w.days.length > 1 ? 'Green: the portfolio. Grey, dashed: the NIFTY 50. Both start at 100. ' : '') +
-        (sells.length ? `To sell: ${sells.map(([s, why]) => `${s} (${WHY[why] || why})`).join(', ')}. ` : '') +
-        (buys.length ? `To buy: ${buys.map(b => b.symbol).join(', ')}. ` : '') +
-        (w.paused ? 'It buys nothing for now, because of its loss limits. ' : '') +
-        (!sells.length && !buys.length ? (w.as_of ? `No orders waiting. Last looked at the closing prices of ${day(w.as_of)}.`
-          : 'Started. The first purchases are planned while the paper fleet runs in market hours.') : '');
-    $('p-lots').innerHTML = idle ? '' : table(['Stock', 'Sector', 'Bought', '#Shares', '#Paid', '#Price now', '#Worth', '#Net'], w.lots.map(l =>
-      `<tr><td>${stockLink(l.symbol)}</td><td>${esc(l.sector)}</td><td>${day(l.opened)}</td><td class="num">${Z.num(l.qty)}</td><td class="num">${Z.num(l.entry, 2)}</td>` +
-      `<td class="num">${Z.num(l.mark, 2)}</td><td class="num">${money(l.worth)}</td><td class="num ${cls(l.net)}">${money(l.net)}</td></tr>`), 'Nothing held yet.') +
-      (w.closed.length ? '<p class="note">Latest sales</p>' + table(['Stock', 'Sold', 'Because', '#Shares', '#Paid', '#Got', '#Net'], w.closed.slice(-8).reverse().map(t =>
-        `<tr><td>${stockLink(t.symbol)}</td><td>${day(t.closed)}</td><td>${esc(WHY[t.why] || t.why)}</td><td class="num">${Z.num(t.qty)}</td>` +
-        `<td class="num">${Z.num(t.entry, 2)}</td><td class="num">${Z.num(t.exit, 2)}</td><td class="num ${cls(t.net)}">${money(t.net)}</td></tr>`)) : '');
-    $('p-ranking').innerHTML = `<p class="note">${r.as_of ? `Closing prices of ${day(r.as_of)}: of ${Z.num(r.members)} shares, ${r.liquid} are traded enough and ${r.ranked} also rose without a jump.` : 'There are no daily prices yet.'}</p>` +
-      table(['#Rank', 'Stock', 'Sector', '#Close', '#Score'], r.rows.map(x =>
-        `<tr><td class="num">${x.rank}</td><td>${stockLink(x.symbol)}</td><td>${esc(x.sector)}</td><td class="num">${Z.num(x.close, 2)}</td><td class="num">${Z.num(x.score, 2)}</td></tr>`), 'Nothing qualifies.', true);
-    drawPortfolio();
-  }
-  async function loadPortfolio() {
-    const signed = Z.maySee();
-    $('p-ranking-box').hidden = !signed;
-    if (!signed) {
-      portfolio = null;
-      for (const id of ['f-momentum', 'p-stop']) $(id).hidden = true;
-      $('p-chart-box').hidden = true; $('p-tiles').innerHTML = $('p-lots').innerHTML = '';
-      $('p-note').textContent = 'Sign in to start a momentum portfolio or see yours.';
-      return;
+  /* `book`: its name on the server; `id`: the first letter of its elements' ids; `also`: what a share needs besides enough trade. */
+  function sharesPanel({book, id, name, also, extra = () => {}}) {
+    const form = $('f-' + book), stop = $(id + '-stop'), el = part => $(`${id}-${part}`);
+    let shown = null;
+    function draw() {
+      const w = shown && shown.wallet, enough = !!w && w.days.length > 1;
+      el('chart-box').hidden = !enough;
+      if (!enough) return;
+      const index = i => w.days.map(d => d[i] / w.days[0][i] * 100);
+      ZP.lines(el('chart'), [{values: index(2), color: '#8b919e', dash: '4 3'}, {values: index(1), color: '#2ee6a6', width: 2}],
+        {h: 180, base: 100, labels: w.days.map(d => day(d[0]))});
     }
-    try { paintPortfolio(await api('momentum')); } catch (e) { $('p-note').textContent = e.message; }
+    function paint(p) {
+      shown = p;
+      const w = p.wallet, r = p.ranking, idle = !w || (w.stopped && !w.lots.length);
+      extra(p);
+      form.hidden = !idle; stop.hidden = !w || w.stopped;
+      const tile = (k, v, c = '') => `<div><span>${k}</span><b class="${c}">${v}</b></div>`;
+      el('tiles').innerHTML = !w ? '' : tile('WORTH', money(w.equity)) + tile('NET', `${money(w.net)} · ${Z.pct(w.net / w.budget)}`, cls(w.net)) +
+        tile('NIFTY 50 SINCE THEN', Z.pct(w.nifty), w.nifty == null ? '' : cls(w.nifty)) + tile('CASH', money(w.cash)) + tile('CHARGES PAID', money(w.charges)) + (w.careful ? tile('VERSION', 'careful') : '');
+      const sells = w ? Object.entries(w.sells) : [], buys = w ? w.buys : [];
+      el('note').textContent = !w ? 'Not started. It plans its first purchases on the next trading day, from the evening\'s closing prices, while the paper fleet runs.'
+        : idle ? 'Stopped, and everything is sold. You can start it again.'
+        : (w.days.length > 1 ? 'Green: the portfolio. Grey, dashed: the NIFTY 50. Both start at 100. ' : '') +
+          (sells.length ? `To sell: ${sells.map(([s, why]) => `${s} (${WHY[why] || why})`).join(', ')}. ` : '') +
+          (buys.length ? `To buy: ${buys.map(b => b.symbol).join(', ')}. ` : '') +
+          (w.paused ? 'It buys nothing for now, because of its loss limits. ' : '') +
+          (!sells.length && !buys.length ? (w.as_of ? `No orders waiting. Last looked at the closing prices of ${day(w.as_of)}.`
+            : 'Started. The first purchases are planned while the paper fleet runs in market hours.') : '');
+      el('lots').innerHTML = idle ? '' : table(['Stock', 'Sector', 'Bought', '#Shares', '#Paid', '#Price now', '#Worth', '#Net'], w.lots.map(l =>
+        `<tr><td>${stockLink(l.symbol)}</td><td>${esc(l.sector)}</td><td>${day(l.opened)}</td><td class="num">${Z.num(l.qty)}</td><td class="num">${Z.num(l.entry, 2)}</td>` +
+        `<td class="num">${Z.num(l.mark, 2)}</td><td class="num">${money(l.worth)}</td><td class="num ${cls(l.net)}">${money(l.net)}</td></tr>`), 'Nothing held yet.') +
+        (w.closed.length ? '<p class="note">Latest sales</p>' + table(['Stock', 'Sold', 'Because', '#Shares', '#Paid', '#Got', '#Net'], w.closed.slice(-8).reverse().map(t =>
+          `<tr><td>${stockLink(t.symbol)}</td><td>${day(t.closed)}</td><td>${esc(WHY[t.why] || t.why)}</td><td class="num">${Z.num(t.qty)}</td>` +
+          `<td class="num">${Z.num(t.entry, 2)}</td><td class="num">${Z.num(t.exit, 2)}</td><td class="num ${cls(t.net)}">${money(t.net)}</td></tr>`)) : '');
+      el('ranking').innerHTML = `<p class="note">${r.as_of ? `Closing prices of ${day(r.as_of)}: of ${Z.num(r.members)} shares, ${r.liquid} are traded enough and ${r.ranked} also ${also}.` : 'There are no daily prices yet.'}</p>` +
+        table(['#Rank', 'Stock', 'Sector', '#Close', '#Score'], r.rows.map(x =>
+          `<tr><td class="num">${x.rank}</td><td>${stockLink(x.symbol)}</td><td>${esc(x.sector)}</td><td class="num">${Z.num(x.close, 2)}</td><td class="num">${Z.num(x.score, 2)}</td></tr>`), 'Nothing qualifies.', true);
+      draw();
+    }
+    async function load() {
+      const signed = Z.maySee();
+      el('ranking-box').hidden = !signed;
+      if (!signed) {
+        shown = null;
+        form.hidden = stop.hidden = el('chart-box').hidden = true;
+        el('tiles').innerHTML = el('lots').innerHTML = '';
+        el('note').textContent = 'Sign in to start this portfolio or see yours.';
+        return;
+      }
+      try {
+        const p = await api(`momentum?book=${book}`);
+        if (p.book !== book) throw new Error('Restart ZILLERS to use this portfolio: it is still running an older version.');
+        paint(p);
+      } catch (e) { form.hidden = true; el('note').textContent = e.message; }
+    }
+    async function change(body, done) {
+      try { await api('momentum', {book, ...body}); toast(done); load(); } catch (err) { toast(err.message, false); }
+    }
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      const d = new FormData(form);
+      change({action: 'start', budget: Number(d.get('budget')), careful: d.has('careful')}, `Started: ${name}`);
+    });
+    stop.addEventListener('click', () => {
+      if (confirm(`Stop ${name} and sell all its paper shares at the next chance?`)) change({action: 'stop'}, 'Portfolio stopped. Its shares are sold while the market is open.');
+    });
+    return {load, draw, repaint: () => shown && paint(shown)};
   }
-  $('f-momentum').addEventListener('submit', async e => {
-    e.preventDefault();
-    const d = new FormData(e.target);
-    try { await api('momentum', {action: 'start', budget: Number(d.get('budget')), careful: d.has('careful')}); toast('Momentum portfolio started'); loadPortfolio(); }
-    catch (err) { toast(err.message, false); }
-  });
-  $('p-stop').addEventListener('click', async () => {
-    if (!confirm('Stop the momentum portfolio and sell all its paper shares at the next chance?')) return;
-    try { await api('momentum', {action: 'stop'}); toast('Portfolio stopped. Its shares are sold while the market is open.'); loadPortfolio(); }
-    catch (err) { toast(err.message, false); }
-  });
+  const portfolios = [
+    sharesPanel({book: 'momentum', id: 'p', name: 'the momentum portfolio', also: 'rose without a jump', extra: ({careful: c}) => {
+      $('p-careful').innerHTML = `<b>The careful version</b> ranks by a blend: half the score below, a quarter each the rise over 6 and 12 months. It buys ${Z.num(c.size * 100)} % of the usual amount of each share, ${c.buys_a_day} a day at most, ` +
+        `and only while buyers and sellers are within ${Z.num(c.max_spread * 100, 1)} % of each other. After a loss of ${Z.num(c.day_loss * 100)} % in a day or ${Z.num(c.drawdown * 100)} % from its best it stops buying. ` +
+        `In its author's test it made about as much as the usual version at the same size (10.9 % against 10.5 % a year), so what it adds is caution, not profit.`;
+    }}),
+    sharesPanel({book: 'leader', id: 'l', name: 'the market leaders', also: 'are above their 200-day average'}),
+    sharesPanel({book: 'quiet', id: 'q', name: 'the quiet breakouts', also: 'broke out of a quiet spell'}),
+  ];
   let resized = 0;
-  addEventListener('resize', () => { clearTimeout(resized); resized = setTimeout(drawPortfolio, 150); });
+  addEventListener('resize', () => { clearTimeout(resized); resized = setTimeout(() => portfolios.forEach(p => p.draw()), 150); });
   $('f-bot').addEventListener('submit', async e => {
     e.preventDefault();
     if (!Z.signedIn()) return Z.signIn();
@@ -262,7 +279,7 @@
     try { await api('bots', b); toast('Paper bot created'); load(); } catch (err) { toast(err.message, false); }
   });
   api('markets').then(m => { $('symbols').innerHTML = m.rows.filter(r => r.universe_rank).map(r => `<option value="${esc(r.symbol)}">`).join(''); }).catch(() => {});
-  const loadAll = () => load().then(() => Promise.all([loadBook(), big.load(), fast.load(), loadPortfolio()]));
-  Z.on(what => what === 'units' && portfolio ? (load(), book && paintBook(book), big.repaint(), fast.repaint(), paintPortfolio(portfolio)) : loadAll());
+  const loadAll = () => load().then(() => Promise.all([loadBook(), big.load(), fast.load(), ...portfolios.map(p => p.load())]));
+  Z.on(what => what === 'units' && Z.maySee() ? (load(), book && paintBook(book), big.repaint(), fast.repaint(), portfolios.forEach(p => p.repaint())) : loadAll());
   loadAll();
 })();

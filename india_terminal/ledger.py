@@ -303,7 +303,9 @@ class Ledger:
             check(entries<limits["daily_cap"],"DAILY_CAP")
             last = [t for t in closed if t["symbol"]==symbol]
             check(not last or last[-1]["net"]>=0 or now-datetime.fromisoformat(last[-1]["closed"])>timedelta(hours=1),"LOSS_COOLDOWN")
-            check(sum(t["reason"] in ("stop","gap_stop") for t in closed if now-datetime.fromisoformat(t["closed"])<timedelta(hours=4))<3,"STOP_GUARD")
+            # Only what was bought today: the stop of an older position says nothing about today's market.
+            stopped = [t for t in closed if t["reason"] in ("stop","gap_stop") and t["opened"][:10]==now.date().isoformat()]
+            check(sum(now-datetime.fromisoformat(t["closed"])<timedelta(hours=4) for t in stopped)<3,"STOP_GUARD")
             check(len(last)<5 or sum(t["net"] for t in last[-5:])>0,"LOW_PROFIT")
             qty = 0
             def sized(price):

@@ -117,6 +117,63 @@ class Ranking(unittest.TestCase):
         self.assertTrue(found["held"]["YOUNG"]["gap"])                                 # 200 sessions: too few for 12 months
         self.rank(ranking="blend", universe=3)
 
+    def named(self, book, held=None, opened=None, home=None, now=NOW):
+        home = home or self.home
+        with patch.object(data, "RUNTIME", home), patch.object(service, "STATE", home / "india"):
+            python = momentum.python_rank(held or {}, now, book=book, opened=opened)
+        rust = rustcore.call("momentum", now.timestamp(), runtime=str(home), held=held or {}, opened=opened or {}, rules=momentum.rules_for(False, book))
+        self.assertEqual(json.dumps(python), json.dumps(rust))
+        return rust
+
+    def test_the_leaders_beat_the_market(self):
+        found = self.named("leader", {"S00": "2026-12-01"})
+        names = [r["symbol"] for r in found["rows"]]
+        self.assertGreater(len(names), 10)
+        self.assertGreater(sum(int(n[1:]) for n in names if n[1:].isdigit()) / sum(n[1:].isdigit() for n in names), 20)       # S39 rises most
+        self.assertNotIn("out", found["held"]["S00"])
+        market = [100 * 1.001 ** k * (1 + .01 * (k % 3)) for k in range(253)]
+        self.assertAlmostEqual(momentum.beyond([5 * m for m in market], market, 21), 0)                                      # moves with the market
+        self.assertGreater(momentum.beyond([m * 1.001 ** k for k, m in enumerate(market)], market, 21), 1)
+        self.assertEqual(momentum.beyond([7.0] * 253, market, 21), 0.0)
+
+    def test_a_break_out_of_a_quiet_spell(self):
+        def archive(home, last, wide=.002, spell=30):
+            """A steady rise with ranges of 2 %, then `spell` sessions with ranges of `wide`, then a last close `last` above them."""
+            make_archive(home)
+            daily, rows, price = [stamp(d) for d in DAYS], [], 100.0
+            for i, t in enumerate(daily):
+                calm = i >= len(daily) - spell
+                price *= 1.002 if not calm else 1.0
+                half = wide / 2 if calm else .01
+                rows.append(("CALM", 1440, t, price, price * (1 + half), price * (1 - half), price, 5e7, "NSE"))
+            rows[-1] = (*rows[-1][:4], price * (1 + max(last, 0) + .001), price * (1 + min(last, 0) - .001), price * (1 + last), 5e7, "NSE")
+            with closing(sqlite3.connect(home / "candles.db")) as db, db:
+                db.executemany("INSERT INTO candles VALUES (?,?,?,?,?,?,?,?,?)", rows)
+            with closing(sqlite3.connect(home / "stock_master.db")) as db, db:
+                db.execute("INSERT INTO stocks VALUES ('CALM','CALM','EQ','IT','INECALM','NSE')")
+            path = home / "india" / "universe.json"
+            path.write_text(json.dumps({"symbols": json.loads(path.read_text())["symbols"] + [{"symbol": "CALM", "rank": 99}]}))
+        for case, last, more, bought, out in (("breaks out", .02, {}, True, None), ("stays inside", .0005, {}, False, None), ("was not quiet", .06, {"wide": .05}, False, None),
+                                              ("falls out", -.02, {}, False, "low")):
+            with self.subTest(case), tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+                archive(Path(tmp), last, **more)
+                found = self.named("quiet", {"CALM": "2026-12-01"}, {"CALM": DAYS[-5].isoformat()}, Path(tmp))
+                self.assertEqual("CALM" in [r["symbol"] for r in found["rows"]], bought)
+                self.assertEqual(found["held"]["CALM"]["out"], out)
+
+    def test_when_the_quiet_one_sells(self):
+        rules, flat = momentum.rules_for(False, "quiet"), [100.0] * 15
+        spans = [(101.0, 99.0)] * 15
+        self.assertIsNone(momentum.weakness(flat, spans, flat, rules))
+        self.assertEqual(momentum.weakness([*flat[:-1], 98.9], spans, flat, rules), "low")
+        self.assertEqual(momentum.weakness(flat, spans, [108.5, 100.0], rules), "trail")                                     # 4 ranges of 2 below its best
+        self.assertIsNone(momentum.weakness(flat, spans, [107.5, 100.0], rules))
+        self.assertEqual([momentum.weakness(flat, spans, [100.0] * n, rules) for n in (0, 59, 60)], [None, None, "time"])
+        self.assertEqual([momentum.weakness(None, None, [100.0] * n, rules) for n in (59, 60)], [None, "time"])
+        days = {f"S{k:02}": DAYS[-1 - 3 * k].isoformat() for k in range(40)}
+        held = self.named("quiet", {s: "2026-12-01" for s in (*days, "GONE", "HOLE", "UNKNOWN", "SPLIT")}, {**days, "GONE": DAYS[-70].isoformat(), "HOLE": "2027-01-01"})["held"]
+        self.assertEqual({h["out"] for h in held.values()}, {None, "low", "trail", "time"})
+
     def test_nothing_to_rank(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             self.assertIsNone(self.rank({"A": "2026-12-01"}, home=Path(tmp))["as_of"])
@@ -141,12 +198,12 @@ class Wallet(unittest.TestCase):
             book.control("start", NOW)
         self.now = NOW
 
-    def do(self, name, *args):
+    def do(self, name, *args, **which):
         """The operation in Python on one ledger and in Rust on the other. Their answers and files must be equal."""
         python, rust = self.books
         def outcome(fn, book):
             try:
-                return json.dumps(fn(book, *args, self.now))
+                return json.dumps(fn(book, *args, self.now, **which))
             except ValueError as exc:
                 return "refused: " + str(exc)
         rustcore._failure = None
@@ -159,8 +216,8 @@ class Wallet(unittest.TestCase):
     @staticmethod
     def stored(book):
         with closing(sqlite3.connect(book.path)) as db:
-            made = db.execute("SELECT 1 FROM sqlite_master WHERE name='momentum'").fetchone()
-            return db.execute("SELECT * FROM momentum").fetchall() if made else [], db.execute("SELECT * FROM events ORDER BY id").fetchall()
+            made = {r[0] for r in db.execute("SELECT name FROM sqlite_master")}
+            return [db.execute(f"SELECT * FROM {t} ORDER BY 1").fetchall() for t in ("momentum", "portfolios", "events") if t in made]
 
     @property
     def wallet(self):
@@ -378,8 +435,137 @@ class Wallet(unittest.TestCase):
         self.assertEqual(self.trade(**fair), 4)
 
 
+    # ------------------------------------------------------------------------------------------------- the other two
+    def test_every_portfolio_has_its_own_money(self):
+        for name in momentum.BOOKS:
+            self.assertEqual(self.do("stop", book=name), f"refused: There is no {name} portfolio")
+        self.do("start", 200_000.0, book="leader")
+        self.assertIn("leader portfolio is already running", self.do("start", 200_000.0, book="leader"))
+        self.assertIsNone(self.wallet)
+        self.do("start", 300_000.0, book="quiet")
+        self.do("start", 400_000.0)
+        for name, stock in zip(momentum.BOOKS, "ABC"):
+            self.do("plan", ranking("2026-12-01", [(stock, "X", 100.0)]), book=name)
+            offers = {s: {"bids": [], "asks": [[100.0, 9000]]} for s in "ABC"}
+            self.assertEqual(self.do("trade", {}, offers, book=name), 1)
+        self.do("stop", book="quiet")
+        wallets = [momentum.wallet(self.books[1], name) for name in momentum.BOOKS]
+        self.assertEqual([(w["budget"], [*w["lots"]], w["stopped"]) for w in wallets],
+                         [(400_000.0, ["A"], False), (200_000.0, ["B"], False), (300_000.0, ["C"], True)])
+        self.assertEqual([w["lots"][s]["qty"] for w, s in zip(wallets, "ABC")], [316, 161, 242])          # 95 % and 97 % of the money
+        for call in (momentum.wallet, momentum.stop):
+            with self.assertRaisesRegex(ValueError, "Unknown portfolio"):
+                call(self.books[1], *([] if call is momentum.wallet else [self.now]), book="other")
+
+    def test_the_leader_sells_by_rank_only(self):
+        self.do("start", 1_000_000.0, book="leader")
+        names = ("KEEP", "WEAK", "RANK")
+        self.do("plan", ranking("2026-12-01", [(s, "One", 100.0) for s in names]), book="leader")                 # one sector is fine
+        self.assertEqual(self.do("trade", {}, {s: {"asks": [[100.0, 9000]]} for s in names}, book="leader"), 3)
+        weak = {"KEEP": state(120.0), "WEAK": state(40.0 / .55, below=True), "RANK": state(99.0, rank=25)}
+        self.now = datetime(2026, 12, 14, 9, 30, tzinfo=IST)
+        self.do("plan", ranking("2026-12-11", held=weak), book="leader")
+        self.assertEqual(momentum.wallet(self.books[1], "leader")["sells"], {})
+        self.now = datetime(2027, 1, 4, 9, 30, tzinfo=IST)
+        self.do("plan", ranking("2027-01-01", held=weak), book="leader")
+        self.assertEqual(momentum.wallet(self.books[1], "leader")["sells"], {"RANK": "rank"})
+
+    def test_the_quiet_one_buys_and_sells_every_day(self):
+        wallet = lambda: momentum.wallet(self.books[1], "quiet")
+        offer = lambda *names: {s: {"asks": [[100.0, 9000]], "bids": [[100.0, 9000]]} for s in names}
+        self.do("start", 1_000_000.0, book="quiet")
+        self.do("plan", ranking("2026-12-01", [("A", "X", 100.0), ("LATE", "X", 100.0)]), book="quiet")
+        self.assertEqual(self.do("trade", {}, offer("A"), book="quiet"), 1)
+        day = self.next()
+        self.do("plan", ranking(day, [("B", "X", 100.0)], {"A": state(99.0, rank=None, below=True)}), book="quiet")
+        self.assertEqual(([b["symbol"] for b in wallet()["buys"]], wallet()["sells"]), (["B"], {}))               # LATE's day is over
+        self.assertEqual(self.do("trade", {}, offer("B", "LATE"), book="quiet"), 1)
+        for why, stock in (("low", "A"), ("trail", "B")):
+            day = self.next()
+            held = {s: {**state(99.0, rank=None), "out": why if s == stock else None} for s in wallet()["lots"]}
+            self.do("plan", ranking(day, held=held), book="quiet")
+            self.assertEqual(wallet()["sells"], {stock: why})
+            self.assertEqual(self.do("trade", {}, offer(stock), book="quiet"), 1)
+        self.assertEqual([t["why"] for t in wallet()["closed"]], ["low", "trail"])
+
+    def test_random_weeks_of_the_other_two(self):
+        rng, names = random.Random(7), [f"R{k}" for k in range(30)]
+        for name in ("leader", "quiet"):
+            price, fills, start = {s: rng.uniform(40, 3000) for s in names}, 0, self.now
+            with patch.dict(CONFIG["calendar"], years=[2026, 2027]):
+                self.do("start", 1_000_000.0, book=name)
+                for _ in range(60 if name == "quiet" else 200):                        # the leader reviews once a month
+                    as_of, closes = self.now.date().isoformat(), dict(price)
+                    self.next()
+                    price = {s: p * (1 + rng.uniform(-.05, .052)) for s, p in price.items()}
+                    held = {s: state(closes[s], rank=rng.choice([1, 24, 25, None]), below=rng.random() < .2, gap=rng.random() < .1) for s in momentum.wallet(self.books[1], name)["lots"]}
+                    if name == "quiet":
+                        for h in held.values():
+                            h["out"] = rng.choice([None] * 9 + ["low", "trail", "time"])
+                    best = rng.sample(names, rng.choice([0, 3, 24]))
+                    self.do("plan", ranking(as_of, [(s, "One", closes[s]) for s in best], held, 25000.0), book=name)
+                    side = lambda s, way: [[round(price[s] * (1 + way * .0004 * k), 2), rng.choice([0, 90, 2000, 40_000])] for k in range(1, 5)]
+                    quotes = {s: {"price": price[s], "stamp": self.now.timestamp()} for s in names if rng.random() < .9}
+                    fills += self.do("trade", quotes, {s: {"bids": side(s, -1), "asks": side(s, 1)} for s in names if rng.random() < .8}, book=name)
+            w = momentum.wallet(self.books[1], name)
+            self.assertGreater(fills, 30)
+            self.assertGreaterEqual(w["cash"], 0)
+            self.assertEqual({t["why"] for t in w["closed"]}, {"rank"} if name == "leader" else {"low", "trail", "time"})
+            self.now = start
+
+
 class InTheFleet(unittest.TestCase):
     """From the first poll of the day to a filled order, with a fake broker."""
+    def test_three_portfolios_side_by_side(self):
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(tmp.cleanup)
+        book, moment = Ledger(Path(tmp.name) / "t.db"), [NOW]
+        class Broker:
+            def quotes(self, tickers): return {t: {"price": 100.0, "stamp": moment[0].timestamp(), "volume": 1} for t in tickers}
+            def depth(self, ticker): return {"bid": 99.9, "ask": 100.0, "lower": 90.0, "upper": 110.0, "bids": [[99.9, 5000]], "asks": [[100.0, 5000]]}
+        book.control("start", NOW)
+        for name in momentum.BOOKS:
+            momentum.start(book, 100_000.0, NOW, book=name)
+        fleet = Fleet(book, Broker(), clock=lambda: moment[0])
+        def rank(held=None, now=None, careful=False, book="momentum", opened=None):
+            if book == "leader":
+                raise ValueError("no prices")                                          # its trouble is its own
+            return ranking("2026-12-01", [("SAME", "X", 100.0), (book.upper(), "Y", 100.0)])
+        with patch.object(momentum, "rank", rank):
+            for _ in range(3):
+                moment[0] += timedelta(seconds=11)
+                asyncio.run(fleet.bus.send(Event("Poll", "", {})))
+        self.assertEqual([sorted(momentum.wallet(book, name)["lots"]) for name in momentum.BOOKS], [["MOMENTUM", "SAME"], [], ["QUIET", "SAME"]])
+        self.assertEqual(book.report()["funnel"]["SystemAlert"], 1)
+        self.assertEqual([momentum.view(book, name)["book"] for name in momentum.BOOKS], list(momentum.BOOKS))
+
+    def test_portfolios_share_the_order_books_of_a_round_and_wait_for_the_main_account(self):
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(tmp.cleanup)
+        book, moment, read = Ledger(Path(tmp.name) / "t.db"), [NOW], []
+        class Broker:
+            def quotes(self, tickers): return {t: {"price": 100.0, "stamp": moment[0].timestamp(), "volume": 1} for t in tickers}
+            def depth(self, ticker):
+                read.append(ticker)
+                return {"bid": 99.9, "ask": 100.0, "lower": 90.0, "upper": 110.0, "bids": [[99.9, 5000]], "asks": [[100.0, 5000]]}
+        book.control("start", NOW)
+        for name in momentum.BOOKS:
+            momentum.start(book, 1_000_000.0, NOW, book=name)
+        fleet, order = Fleet(book, Broker(), clock=lambda: moment[0]), []
+        exits, trades = fleet.exits, fleet.portfolio_trades
+        async def seen_exits(*a): order.append("main"); return await exits(*a)
+        async def seen_trades(*a): order.append("portfolios"); return await trades(*a)
+        fleet.exits, fleet.portfolio_trades = seen_exits, seen_trades
+        rank = lambda held=None, now=None, careful=False, book="momentum", opened=None: ranking("2026-12-01", [(f"{book[0].upper()}{k}", f"{k}", 100.0) for k in range(6)])
+        with patch.object(momentum, "rank", rank):
+            for _ in range(5):
+                before = len(read)
+                moment[0] += timedelta(seconds=11)
+                asyncio.run(fleet.bus.send(Event("Poll", "", {})))
+                self.assertLessEqual(len(read) - before, 2 * fleet.BOOKS_A_POLL)
+        self.assertEqual(order[:2], ["main", "portfolios"])
+        self.assertEqual([len(momentum.wallet(book, name)["lots"]) for name in momentum.BOOKS], [6, 6, 6])
+
     def test_plans_and_fills(self):
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(tmp.cleanup)

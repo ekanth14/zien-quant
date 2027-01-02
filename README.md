@@ -161,6 +161,9 @@ Each has its own paper money and its own limits, and stays off until you start i
 
 - **Momentum portfolio** (Bots page): holds the 12 steadiest risers among the 200 most traded shares. On prices from 2019 to April 2023, which had no part in choosing its rules, it made 21.6% a year against 12.4% for
   the NIFTY 50. From May 2024 on it was 10.8% against 6.4%. It fell 35% in 2020, lost 14% in 2025, and it can still be luck. [The rules and the full test](docs/MOMENTUM.md).
+- **Market leaders and Quiet breakouts** (Bots page): the two of twelve published strategies that passed a test on prices from 2019 to 2026. The finished code
+  made about 28% and 10% a year there, the NIFTY 50 11.7%. Their worst falls were 36% and 14%, against 39%. They are the best of twelve, so expect less.
+  [The rules, and all twelve results](docs/PORTFOLIOS.md).
 - **Intraday book:** short trades in both directions, closed the same day. On past prices every one of its rules lost money after charges.
   [The rules and the test](docs/INTRADAY.md).
 - **Big Player Bot:** seven rules that follow or bet against the Flow page's strongest alerts. The four plain ones clearly lost money on
@@ -307,7 +310,7 @@ GitHub runs them on Windows and Linux for every change, checks that Rust, C++ an
 | `rattle/` | The proof of the risk limits |
 | `scripts/` | FYERS login, start scripts and builds |
 | `installer/macos/` | Mac installer |
-| `docs/` | Guides: [mornings](docs/ZILLERS_INDIA_MORNING.md), [Quant page](docs/ZILLERS_INDIA_QUANT.md), [Telegram](docs/ZILLERS_INDIA_TELEGRAM.md), [momentum portfolio](docs/MOMENTUM.md), [intraday book](docs/INTRADAY.md), [Big Player Bot](docs/BIG_PLAYER_BOT.md), [fast desk](docs/FAST_DESK.md), [experiments](docs/EXPERIMENTS.md), [practice](docs/PRACTICE.md), [data providers](docs/ZILLERS_INDIA_DATA_PROVIDERS.md), [FYERS login](docs/FYERS_CONNECTION.md), [Zerodha Kite login](docs/KITE_CONNECTION.md), [C++ and OCaml](docs/NATIVE_BUILDS.md), [LEAN](docs/ZILLERS_INDIA_LEAN.md), [backtest engines](docs/OPEN_SOURCE_ENGINES.md) |
+| `docs/` | Guides: [mornings](docs/ZILLERS_INDIA_MORNING.md), [Quant page](docs/ZILLERS_INDIA_QUANT.md), [Telegram](docs/ZILLERS_INDIA_TELEGRAM.md), [momentum portfolio](docs/MOMENTUM.md), [two more portfolios](docs/PORTFOLIOS.md), [intraday book](docs/INTRADAY.md), [Big Player Bot](docs/BIG_PLAYER_BOT.md), [fast desk](docs/FAST_DESK.md), [experiments](docs/EXPERIMENTS.md), [practice](docs/PRACTICE.md), [data providers](docs/ZILLERS_INDIA_DATA_PROVIDERS.md), [FYERS login](docs/FYERS_CONNECTION.md), [Zerodha Kite login](docs/KITE_CONNECTION.md), [C++ and OCaml](docs/NATIVE_BUILDS.md), [LEAN](docs/ZILLERS_INDIA_LEAN.md), [backtest engines](docs/OPEN_SOURCE_ENGINES.md) |
 | `work/` | Your local environments and data, ignored by Git |
 
 ## Good to know

@@ -430,7 +430,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not self.may_see():
                     return self.send(401,{"error":"Sign in to view your paper account"})
                 from . import momentum
-                response = momentum.view(ledger)
+                response = momentum.view(ledger,args.get("book","momentum"))
             elif path=="/api/intraday":
                 if not self.may_see():
                     return self.send(401,{"error":"Sign in to view your paper account"})
@@ -630,9 +630,9 @@ class Handler(BaseHTTPRequestHandler):
             elif path=="/api/momentum":
                 from . import momentum
                 if body.get("action")=="start":
-                    momentum.start(ledger,float(body["budget"]),now,body.get("careful") is True)
+                    momentum.start(ledger,float(body["budget"]),now,body.get("careful") is True,body.get("book","momentum"))
                 elif body.get("action")=="stop":
-                    momentum.stop(ledger,now)
+                    momentum.stop(ledger,now,body.get("book","momentum"))
                 else:
                     raise ValueError("Unknown action")
             elif path=="/api/intraday":

@@ -1,4 +1,4 @@
-"""A momentum portfolio in its own paper wallet: the 12 steadiest risers among the 200 most traded NSE stocks.
+"""Paper portfolios of 12 stocks, each in its own wallet. The first is momentum: the steadiest risers among the 200 most traded NSE stocks.
 
 The ranking is Andreas Clenow's ("Stocks on the Move", 2015): the yearly slope of a straight line through the logs of the last 90
 closes, times its R squared. Rules and parameters are those of pull request 6 by chethanchintu, taken over without tuning. What they
@@ -10,6 +10,11 @@ did on NSE prices, and how weak the evidence is, stands in docs/MOMENTUM.md.
 
 The careful version, the author's later rules, ranks by a blend (half the score above, a quarter each the rise over 6 and 12 months
 without the last one, for their volatility), buys half as much of each stock and four a day at most, and pauses purchases after a loss.
+
+Two more came out of a test of twelve published rules (docs/PORTFOLIOS.md). They share the wallet, the orders and the 200 stocks:
+
+  leader   once a month, the stocks that rose furthest beyond what the market explains, for their volatility (after Blitz, Huij and Martens)
+  quiet    every day, stocks that rise above their 20-day high right after an unusually quiet spell; sold on weakness or after 60 sessions
 
 Decisions use closed daily bars only; orders fill from the live order book during the next session. Nothing here touches the main
 book, its risk limits or a broker account. Rust (rust/src/momentum.rs) does the work; the `python_...` functions are the reference
@@ -29,10 +34,11 @@ from . import data, orderbook, rustcore, service, universe
 from .market import CONFIG, IST, charges_inr, session
 
 NIFTY = "NSE:NIFTY50-INDEX"
+BOOKS = ("momentum","leader","quiet")
 LOAD = 420                       # daily bars read for a ranking
 YEAR = 250                       # sessions the slope is extended to
 RESTORED = (.70,1.45)            # a price change outside these is a split, not a move
-_CACHE = {"key":None,"at":0.0,"value":None}
+_CACHE = {}
 
 
 # ------------------------------------------------------------------------------------------------------------------- ranking
@@ -41,14 +47,15 @@ def _day(t):
 
 
 def history(bars):
-    """Closes on today's price basis, and turnover, by day."""
-    closes,worth,factor = {},{},1.0
+    """Closes on today's price basis, turnover, and (high, low) on the same basis, by day."""
+    closes,worth,spans,factor = {},{},{},1.0
     for i in range(len(bars)-1,-1,-1):
         b = bars[i]
-        closes[_day(b["t"])],worth[_day(b["t"])] = b["c"]*factor,b["c"]*b["v"]
+        day = _day(b["t"])
+        closes[day],worth[day],spans[day] = b["c"]*factor,b["c"]*b["v"],(b["h"]*factor,b["l"]*factor)
         if i and not RESTORED[0]<=b["o"]/bars[i-1]["c"]<=RESTORED[1]:
             factor *= b["o"]/bars[i-1]["c"]
-    return closes,worth
+    return closes,worth,spans
 
 
 def steadiness(closes):
@@ -62,8 +69,58 @@ def steadiness(closes):
     return math.expm1(slope*YEAR)*(slope*slope*wide/rough) if rough>0 else 0.0
 
 
-def rules_for(careful):
+def beyond(closes, index, skip):
+    """The rise that the market's own rise does not explain, without the last `skip` sessions, for the stock's volatility."""
+    own,its = ([math.log(b/a) for a,b in zip(x,x[1:])] for x in (closes,index))
+    n = len(own)
+    mean,usual = sum(own)/n,sum(its)/n
+    wide = sum((x-usual)*(x-usual) for x in its)
+    rough = math.sqrt(sum((y-mean)*(y-mean) for y in own)/n)
+    if not (wide>0 and rough>0):
+        return 0.0
+    beta = sum((x-usual)*(y-mean) for x,y in zip(its,own))/wide
+    return (sum(own[:n-skip])-beta*sum(its[:n-skip]))/rough
+
+
+def true_ranges(closes, spans):
+    """How far the price moved each session, the jump from the last close included. The first session has none."""
+    return [max(h,before)-min(l,before) for before,(h,l) in zip(closes,spans[1:])]
+
+
+def quiet_break(closes, spans, rules):
+    """The rise over the last year, when the last close is above the highs of the sessions before it and the session before it still
+    belonged to an unusually quiet spell. Else None."""
+    if not closes[-1]>max(h for h,_ in spans[-1-rules["breakout"]:-1]):
+        return None
+    moves,n = true_ranges(closes,spans),rules["range"]
+    calm = [sum(moves[i-n:i])/n/closes[i] for i in range(len(closes)-2-rules["calm_for"],len(closes)-1)]
+    if not calm[-1]<=min(calm[:-1])*rules["calm_within"]:
+        return None
+    return closes[-1-rules["skip"]]/closes[0]-1
+
+
+def weakness(closes, spans, since, rules):
+    """Why a stock bought `since` sessions ago, that one included, is sold: it closed under its lows, far under its best close, or has
+    been held long enough. `closes` and `spans` are None when a session is missing."""
+    if closes is not None:
+        low,n = min(l for _,l in spans[-1-rules["exit_low"]:-1]),rules["trail_range"]
+        if closes[-1]<low:
+            return "low"
+        if closes[-1]<max(since,default=closes[-1])-rules["trail"]*(sum(true_ranges(closes,spans)[-n:])/n):
+            return "trail"
+    return "time" if len(since)>=rules["hold"] else None
+
+
+def named(book):
+    if book not in BOOKS:
+        raise ValueError("Unknown portfolio")
+    return book
+
+
+def rules_for(careful, book="momentum"):
     rules = CONFIG["momentum"]
+    if book!="momentum":
+        return {**rules,**CONFIG["portfolios"][named(book)]}
     return {**rules,**rules["careful"]} if careful else rules
 
 
@@ -86,8 +143,9 @@ def blend(ranked):
     return sorted(((score,r[1]) for score,r in zip(scores,ranked)),key=lambda x:(-x[0],x[1]))
 
 
-def python_rank(held, now=None, careful=False):
-    rules = rules_for(careful)
+def python_rank(held, now=None, careful=False, book="momentum", opened=None):
+    rules = rules_for(careful,book)
+    kind = rules["ranking"]
     members = universe.members()
     out = {"as_of":None,"nifty":None,"members":len(members),"liquid":0,"ranked":0,"coverage":0.0,"rows":[],"held":{}}
     path = data.RUNTIME / "candles.db"
@@ -109,13 +167,16 @@ def python_rank(held, now=None, careful=False):
         closes = [known[symbol][0].get(day) for day in days[-n:]]
         return closes if len(closes)==n and None not in closes else None
 
+    def spans(symbol, n):
+        return [known[symbol][2][day] for day in days[-n:]]
+
     def below(symbol):
         closes = window(symbol,rules["trend"])
         return None if closes is None else not closes[-1]>sum(closes)/len(closes)
 
     liquid = []
     for symbol in members:
-        closes,worth = known[symbol]
+        closes,worth,_ = known[symbol]
         month,half = ([worth[day] for day in days[-n:] if day in worth] for n in (20,126))
         if (sectors.get(symbol) not in (None,"","General") and closes.get(last,0)>=rules["min_price"]
                 and sum(day in closes for day in days)>=rules["min_history"] and len(month)>=15 and len(half)>=60
@@ -128,132 +189,166 @@ def python_rank(held, now=None, careful=False):
         if closes is None or below(symbol) is not False:
             continue
         if math.expm1(max(abs(math.log(b/a)) for a,b in zip(closes,closes[1:])))<rules["max_move"]:
-            ranked.append((steadiness(closes),symbol))
-    span = BLEND[0] if rules["ranking"]=="blend" else rules["lookback"]
-    if rules["ranking"]=="blend":
+            if kind=="beyond":
+                score = beyond(closes,[index[day] for day in days[-rules["lookback"]:]],rules["skip"])
+            elif kind=="quiet":
+                score = quiet_break(closes,spans(symbol,rules["lookback"]),rules)
+            else:
+                score = steadiness(closes)
+            if score is not None:
+                ranked.append((score,symbol))
+    span = BLEND[0] if kind=="blend" else rules["lookback"]
+    if kind=="blend":
         ranked = blend([(score,s,window(s,span)) for score,s in ranked if window(s,span)])
     ranked.sort(key=lambda x:-x[0])
     place = {s:i+1 for i,(_,s) in enumerate(ranked)}
     rows = [{"symbol":s,"rank":place[s],"score":score,"sector":sectors[s],"close":known[s][0][last]} for score,s in ranked[:rules["keep"]]]
     kept = {s:{"was":known[s][0].get(day),"close":known[s][0].get(last),"rank":place.get(s),"below":below(s),
                "gap":window(s,span) is None} for s,day in held.items()}
+    if kind=="quiet":
+        need = max(rules["exit_low"],rules["trail_range"])+1
+        for s,h in kept.items():
+            since = [known[s][0][day] for day in days if day>=(opened or {}).get(s,last) and day in known[s][0]]
+            closes = window(s,need)
+            h["out"] = weakness(closes,closes and spans(s,need),since,rules)
     return {**out,"as_of":last,"nifty":index[last],"liquid":len(liquid),"ranked":len(ranked),"coverage":coverage,"rows":rows,"held":kept}
 
 
-def rank(held=None, now=None, careful=False):
-    """Today's best ranked stocks. `held` maps stocks to the day of the close they were last valued at."""
-    return rustcore.run("momentum",lambda: python_rank(held or {},now,careful),held=held or {},rules=rules_for(careful),
-                        **({"now":now.timestamp()} if now else {}))
+def rank(held=None, now=None, careful=False, book="momentum", opened=None):
+    """Today's best ranked stocks. `held` maps stocks to the day of the close they were last valued at, `opened` to the day they were bought."""
+    return rustcore.run("momentum",lambda: python_rank(held or {},now,careful,book,opened),held=held or {},opened=opened or {},
+                        rules=rules_for(careful,book),**({"now":now.timestamp()} if now else {}))
+
+
+def rank_for(w, book="momentum"):
+    """The ranking that the wallet's next plan needs."""
+    lots = w["lots"].items()
+    return rank({s:lot["day"] for s,lot in lots},careful=w["careful"],book=book,opened={s:lot["opened"] for s,lot in lots})
 
 
 # -------------------------------------------------------------------------------------------------------------------- wallet
 def schema(db):
+    """Momentum was there first and keeps its own table."""
     db.execute("CREATE TABLE IF NOT EXISTS momentum(id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL)")
+    db.execute("CREATE TABLE IF NOT EXISTS portfolios(name TEXT PRIMARY KEY, data TEXT NOT NULL)")
 
 
-def wallet(ledger):
-    return ledger._core("momentum",lambda: python_wallet(ledger))
+def wallet(ledger, book="momentum"):
+    return ledger._core("momentum",lambda: python_wallet(ledger,book),book=named(book))
 
 
-def start(ledger, budget, now, careful=False):
-    return ledger._core("momentum_start",lambda: python_start(ledger,budget,now,careful),now,budget=budget,careful=careful)
+def start(ledger, budget, now, careful=False, book="momentum"):
+    return ledger._core("momentum_start",lambda: python_start(ledger,budget,now,careful,book),now,budget=budget,careful=careful,book=named(book))
 
 
-def stop(ledger, now):
+def stop(ledger, now, book="momentum"):
     """Sells everything during the next open session and ends the portfolio."""
-    return ledger._core("momentum_stop",lambda: python_stop(ledger,now),now)
+    return ledger._core("momentum_stop",lambda: python_stop(ledger,now,book),now,book=named(book))
 
 
-def plan(ledger, ranking, now):
+def plan(ledger, ranking, now, book="momentum"):
     """Queues the orders that follow from the closes in `ranking`."""
-    return ledger._core("momentum_plan",lambda: python_plan(ledger,ranking,now),now,ranking=ranking,rules=CONFIG["momentum"])
+    return ledger._core("momentum_plan",lambda: python_plan(ledger,ranking,now,book),now,ranking=ranking,rules=rules_for(False,book),book=book)
 
 
-def trade(ledger, quotes, books, now):
+def trade(ledger, quotes, books, now, book="momentum"):
     """Marks the holdings to `quotes` and fills queued orders from `books`: {stock: {"bids": [...], "asks": [...]}}."""
-    return ledger._core("momentum_trade",lambda: python_trade(ledger,quotes,books,now),now,quotes=quotes,books=books,
-                        rules=CONFIG["momentum"])
+    return ledger._core("momentum_trade",lambda: python_trade(ledger,quotes,books,now,book),now,quotes=quotes,books=books,
+                        rules=rules_for(False,book),book=book)
 
 
-def _read(db):
-    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='momentum'").fetchone():
+def _read(db, book):
+    table = "momentum" if book=="momentum" else "portfolios"
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(table,)).fetchone():
         return None
-    row = db.execute("SELECT data FROM momentum").fetchone()
+    row = db.execute(*("SELECT data FROM momentum",) if book=="momentum" else ("SELECT data FROM portfolios WHERE name=?",(book,))).fetchone()
     return {"careful":False,**json.loads(row[0])} if row else None
 
 
-def _write(db, w):
-    db.execute("INSERT OR REPLACE INTO momentum VALUES(1,?)",(json.dumps(w),))
+def _write(db, w, book):
+    if book=="momentum":
+        db.execute("INSERT OR REPLACE INTO momentum VALUES(1,?)",(json.dumps(w),))
+    else:
+        db.execute("INSERT OR REPLACE INTO portfolios VALUES(?,?)",(book,json.dumps(w)))
 
 
-def _needed(db):
-    w = _read(db)
+def _needed(db, book):
+    w = _read(db,book)
     if w is None:
-        raise ValueError("There is no momentum portfolio")
+        raise ValueError(f"There is no {book} portfolio")
     return w
+
+
+def _note(ledger, db, now, book, what, symbol="", detail=None):
+    if book=="momentum":
+        ledger.event(db,now,"Momentum"+what,symbol,detail)
+    else:
+        ledger.event(db,now,"Portfolio"+what,symbol,{"book":book,**(detail or {})})
 
 
 def _worth(w, price):
     return w["cash"]+sum(lot["qty"]*lot[price] for lot in w["lots"].values())
 
 
-def _place(w):
+def _place(w, book="momentum"):
     """What one holding may cost."""
-    rules = rules_for(w["careful"])
+    rules = rules_for(w["careful"],book)
     return _worth(w,"mark")*rules["invest"]/rules["holdings"]*rules["size"]
 
 
-def paused(w):
+def paused(w, book="momentum"):
     """Whether it lost too much today, or since its best close, to buy more."""
-    rules,worth = rules_for(w["careful"]),_worth(w,"mark")
+    rules,worth = rules_for(w["careful"],book),_worth(w,"mark")
     closes = [w["budget"],*(d[1] for d in w["days"])]
     return worth<closes[-1]*(1-rules["day_loss"]) or worth<max(closes)*(1-rules["drawdown"])
 
 
-def waiting(w):
+def waiting(w, book="momentum"):
     """The shares whose order book is needed now: sales first, and purchases once there is money for a whole place."""
     buys = [b["symbol"] for b in w["buys"]]
-    return [*w["sells"],*(buys if not w["sells"] or w["cash"]>=_place(w) else [])]
+    return [*w["sells"],*(buys if not w["sells"] or w["cash"]>=_place(w,book) else [])]
 
 
-def python_wallet(ledger):
+def python_wallet(ledger, book="momentum"):
     with ledger.tx() as db:
-        return _read(db)
+        return _read(db,book)
 
 
-def python_start(ledger, budget, now, careful=False):
+def python_start(ledger, budget, now, careful=False, book="momentum"):
     if not 100_000<=budget<=CONFIG["risk"]["initial_nav"]:
         raise ValueError(f"The wallet needs between Rs 1,00,000 and Rs {CONFIG['risk']['initial_nav']:.0f}")
     with ledger.tx() as db:
-        w = _read(db)
+        w = _read(db,book)
         if w and (not w["stopped"] or w["lots"]):
-            raise ValueError("The momentum portfolio is already running")
+            raise ValueError(f"The {book} portfolio is already running")
         schema(db)
         _write(db,{"careful":careful,"budget":float(budget),"cash":float(budget),"started":now.isoformat(),"stopped":False,"planned":"","month":"",
-                   "week":"","as_of":None,"lots":{},"sells":{},"buys":[],"fills":[],"closed":[],"days":[]})
-        ledger.event(db,now,"MomentumStart",detail={"budget":float(budget),"careful":careful})
+                   "week":"","as_of":None,"lots":{},"sells":{},"buys":[],"fills":[],"closed":[],"days":[]},book)
+        _note(ledger,db,now,book,"Start",detail={"budget":float(budget),"careful":careful})
 
 
-def python_stop(ledger, now):
+def python_stop(ledger, now, book="momentum"):
     with ledger.tx() as db:
-        w = _needed(db)
+        w = _needed(db,book)
         w.update(stopped=True,buys=[],sells={**{s:"stopped" for s in w["lots"]},**w["sells"]})
-        _write(db,w)
-        ledger.event(db,now,"MomentumStop")
+        _write(db,w,book)
+        _note(ledger,db,now,book,"Stop")
 
 
-def python_plan(ledger, ranking, now):
-    rules,today,week = CONFIG["momentum"],now.date().isoformat(),now.strftime("%G-W%V")
+def python_plan(ledger, ranking, now, book="momentum"):
+    rules,today,week = rules_for(False,book),now.date().isoformat(),now.strftime("%G-W%V")
     as_of = ranking["as_of"]
     if as_of is None or not 0<(now.date()-date.fromisoformat(as_of)).days<=rules["stale_days"]:
         raise ValueError(f"Daily prices end on {as_of}: refresh them first")
     with ledger.tx() as db:
-        w = _needed(db)
+        w = _needed(db,book)
         if w["planned"]==today:
             return False
-        if ranking.get("coverage",1.0)<rules_for(w["careful"])["min_coverage"]:
+        if ranking.get("coverage",1.0)<rules_for(w["careful"],book)["min_coverage"]:
             raise ValueError("The daily prices of the last sessions are incomplete: refresh them first")
-        review,checked = w["month"]!=today[:7],w["week"]!=week
+        monthly,checked = w["month"]!=today[:7],w["week"]!=week
+        daily = rules.get("daily",False)                                       # buys every day, and sells by what the ranking says
+        review = daily or monthly
         for symbol,lot in list(w["lots"].items()):
             h = ranking["held"].get(symbol) or {}
             was,close = h.get("was"),h.get("close")
@@ -273,9 +368,11 @@ def python_plan(ledger, ranking, now):
             lot.update(close=close,day=as_of,mark=close)                        # so a long pause never looks like a split
             if close<=lot["entry"]*(1-rules["stop"]):
                 why = "stop"
-            elif checked and h["below"]:
+            elif h.get("out"):
+                why = h["out"]
+            elif checked and rules.get("trend_exit",True) and h["below"]:
                 why = "trend"
-            elif review and not h["gap"] and (h["rank"] is None or h["rank"]>rules["keep"]):
+            elif monthly and not daily and not h["gap"] and (h["rank"] is None or h["rank"]>rules["keep"]):
                 why = "rank"
             else:
                 continue
@@ -298,19 +395,19 @@ def python_plan(ledger, ranking, now):
         w.update(planned=today,month=today[:7],week=week,as_of=as_of)
         if not w["days"] or w["days"][-1][0]<as_of:
             w["days"].append([as_of,_worth(w,"close"),ranking["nifty"]])
-        _write(db,w)
-        ledger.event(db,now,"MomentumPlan",detail={"as_of":as_of,"review":review,"sells":w["sells"],"buys":wanted})
+        _write(db,w,book)
+        _note(ledger,db,now,book,"Plan",detail={"as_of":as_of,"review":review,"sells":w["sells"],"buys":wanted})
         return True
 
 
-def python_trade(ledger, quotes, books, now):
+def python_trade(ledger, quotes, books, now, book="momentum"):
     today,moment = now.date().isoformat(),now.timestamp()
     with ledger.tx() as db:
-        w = _needed(db)
+        w = _needed(db,book)
         control = db.execute("SELECT * FROM controls").fetchone()
         if not control["running"] or control["halted"] or control["mode"]!="PAPER" or session(now)["status"]!="Open":
             return 0
-        filled,rules = 0,rules_for(w["careful"])
+        filled,rules = 0,rules_for(w["careful"],book)
         usual = lambda price,before: RESTORED[0]<=price/before<=RESTORED[1]    # else a split the next plan accounts for
         for symbol,lot in w["lots"].items():
             q = quotes.get(symbol)
@@ -334,21 +431,21 @@ def python_trade(ledger, quotes, books, now):
             if not lot["qty"]:
                 del w["lots"][symbol],w["sells"][symbol]
             filled += 1
-            ledger.event(db,now,"MomentumFill",symbol,{"side":"SELL","price":price,"qty":qty,"why":why})
+            _note(ledger,db,now,book,"Fill",symbol,{"side":"SELL","price":price,"qty":qty,"why":why})
         midnight = datetime(now.year,now.month,now.day,tzinfo=IST).timestamp()
         for order in list(w["buys"]):
-            if paused(w) or sum(f[1]=="BUY" and f[0]>=midnight for f in w["fills"])>=rules["buys_a_day"]:
+            if paused(w,book) or sum(f[1]=="BUY" and f[0]>=midnight for f in w["fills"])>=rules["buys_a_day"]:
                 break
-            if w["sells"] and w["cash"]<_place(w):                             # the sales pay for the purchases
+            if w["sells"] and w["cash"]<_place(w,book):                        # the sales pay for the purchases
                 break
-            symbol,book = order["symbol"],books.get(order["symbol"],{})
-            asks,bids = book.get("asks"),book.get("bids")
+            symbol,offer = order["symbol"],books.get(order["symbol"],{})
+            asks,bids = offer.get("asks"),offer.get("bids")
             if not asks or not usual(asks[0][0],order["close"]):
                 continue
             if rules["max_spread"]<1 and (not bids or (asks[0][0]-bids[0][0])/((asks[0][0]+bids[0][0])/2)>rules["max_spread"]):
                 continue
             best = asks[0][0]
-            amount = min(w["cash"],_place(w))
+            amount = min(w["cash"],_place(w,book))
             wanted = math.floor(amount/best)
             if wanted<1:
                 w["buys"].remove(order)                                        # one share costs more than a place
@@ -368,25 +465,25 @@ def python_trade(ledger, quotes, books, now):
             w["lots"][symbol] = {"qty":qty,"entry":price,"cost":qty*price+fee,"mark":price,"sector":order["sector"],
                                  "close":order["close"],"day":order["day"],"opened":today,"sold":""}
             filled += 1
-            ledger.event(db,now,"MomentumFill",symbol,{"side":"BUY","price":price,"qty":qty})
-        _write(db,w)
+            _note(ledger,db,now,book,"Fill",symbol,{"side":"BUY","price":price,"qty":qty})
+        _write(db,w,book)
         return filled
 
 
 # ---------------------------------------------------------------------------------------------------------------------- page
-def view(ledger):
+def view(ledger, book="momentum"):
     """The portfolio and today's ranking for the Bots page. The ranking is kept for 30 minutes."""
-    w = wallet(ledger)
+    w = wallet(ledger,book)
     careful = bool(w and w["careful"])
-    key = (str(data.RUNTIME),careful)
-    if _CACHE["key"]!=key or time.time()-_CACHE["at"]>1800:
-        _CACHE.update(key=key,at=time.time(),value=rank(careful=careful))
-    found = _CACHE["value"]
-    out = {"ranking":{k:found[k] for k in ("as_of","members","liquid","ranked","rows")},"rules":rules_for(careful),"careful":CONFIG["momentum"]["careful"],"wallet":None}
+    key = (str(data.RUNTIME),book,careful)
+    if key not in _CACHE or time.time()-_CACHE[key][0]>1800:
+        _CACHE[key] = time.time(),rank(careful=careful,book=book)
+    found = _CACHE[key][1]
+    out = {"book":book,"ranking":{k:found[k] for k in ("as_of","members","liquid","ranked","rows")},"rules":rules_for(careful,book),"careful":CONFIG["momentum"]["careful"],"wallet":None}
     if w:
         equity = _worth(w,"mark")
         first = w["days"][0] if w["days"] else None
-        out["wallet"] = {**{k:w[k] for k in ("careful","budget","cash","started","stopped","as_of","sells","buys","days")},"equity":equity,"paused":paused(w),
+        out["wallet"] = {**{k:w[k] for k in ("careful","budget","cash","started","stopped","as_of","sells","buys","days")},"equity":equity,"paused":paused(w,book),
                          "net":equity-w["budget"],"charges":sum(f[5] for f in w["fills"]),"closed":w["closed"][-50:],
                          "nifty":w["days"][-1][2]/first[2]-1 if first else None,
                          "lots":[{"symbol":s,**lot,"worth":lot["qty"]*lot["mark"],"net":lot["qty"]*lot["mark"]-lot["cost"]}

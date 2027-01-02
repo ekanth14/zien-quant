@@ -329,7 +329,7 @@ class PaperTests(unittest.TestCase):
             for i in range(CONFIG["risk"]["daily_cap"]):
                 self.book.fill(db,self.now,"ACME","BUY","MIS",100,1,{"total":0})
             for i in range(5):
-                trade = dict(symbol="ACME",reason="stop",net=-1,closed=self.now.isoformat())
+                trade = dict(symbol="ACME",reason="stop",net=-1,opened=self.now.isoformat(),closed=self.now.isoformat())
                 db.execute("INSERT INTO closed(data) VALUES(?)",(json.dumps(trade),))
         rejected=self.entry()
         for reason in ("DAILY_CAP","STOP_GUARD","LOSS_COOLDOWN","LOW_PROFIT"):
